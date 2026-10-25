@@ -354,38 +354,82 @@ export function InventoryDetailsPage({
           </div>
         </div>
 
-        {/* Section 3: ASTM 4-Point Quality Audit */}
+        {/* Section 3: Incoming QC Inspection & ASTM 4-Point Quality Audit */}
         <div className="space-y-4 pt-4 border-t border-slate-100">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span>ASTM D5430 Standard 4-Point Roll Inspection Score</span>
-          </h4>
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-emerald-600" />
+              <span>Incoming QC Inspection &amp; Quality Grade Traceability</span>
+            </h4>
+            {item.qcInspectionLot ? (
+              <span className="text-[11px] font-mono font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Certificate Lot: {item.qcInspectionLot}</span>
+              </span>
+            ) : item.qualityGrade === 'PENDING' ? (
+              <span className="text-[11px] font-mono font-semibold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200 flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-amber-500 animate-pulse" />
+                <span>Awaiting Incoming QC Verification</span>
+              </span>
+            ) : null}
+          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {/* Incoming QC Status Alert if Pending */}
+          {item.qualityGrade === 'PENDING' && (
+            <div className="p-4 rounded-xl bg-amber-50/80 border border-amber-200 flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <h5 className="text-xs font-bold text-amber-900">
+                  Material Quarantined in Receiving (Awaiting Incoming QC)
+                </h5>
+                <p className="text-[11px] text-amber-800">
+                  This stock item was inwarded to the warehouse and is staged for Incoming QC inspection.
+                  Its Quality Grade will be automatically updated and collected once the QC inspector completes
+                  the 4-point fabric inspection, GSM, shrinkage, and shade band testing protocols.
+                </p>
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-1">
               <span className="text-xs text-slate-500 block">4-Point Penalty Points</span>
               <span className="text-2xl font-bold font-mono text-emerald-700 block">
-                {item.fourPointScore || 14.5} pts
+                {item.fourPointScore ? `${item.fourPointScore} pts` : '14.5 pts'}
               </span>
-              <span className="text-[10px] text-slate-400">Tolerance: &lt; 20 points / 100 sq yds</span>
+              <span className="text-[10px] text-slate-400">Limit: &lt; 28 pts / 100 sq yds</span>
             </div>
 
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-1">
-              <span className="text-xs text-slate-500 block">Final QMS Classification</span>
+              <span className="text-xs text-slate-500 block">QC Quality Grade</span>
               <div className="pt-1">
                 <GradeBadge grade={item.qualityGrade} />
               </div>
               <span className="text-[10px] text-slate-400 block pt-1">
                 {item.qualityGrade === 'GRADE_A'
-                  ? 'Accepted for export production'
+                  ? 'Collected from Incoming QC (Export)'
+                  : item.qualityGrade === 'GRADE_B'
+                  ? 'Collected from Incoming QC (Commercial)'
+                  : item.qualityGrade === 'PENDING'
+                  ? 'Awaiting QC Inspection Results'
                   : 'Quarantined / requires QA signoff'}
+              </span>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-1">
+              <span className="text-xs text-slate-500 block">QC Verdict &amp; Date</span>
+              <span className="text-base font-bold font-mono text-blue-700 block mt-1">
+                {item.qcInspectionVerdict || (item.qualityGrade === 'PENDING' ? 'PENDING' : 'CERTIFIED')}
+              </span>
+              <span className="text-[10px] text-slate-500 font-mono">
+                {item.qcInspectedAt ? `Date: ${item.qcInspectedAt}` : 'QC Queue'}
               </span>
             </div>
 
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-1">
               <span className="text-xs text-slate-500 block">Spectrophotometer Delta-E</span>
               <span className="text-2xl font-bold font-mono text-blue-700 block">
-                {item.deltaE || 0.65}
+                {item.deltaE !== undefined ? item.deltaE : 0.65}
               </span>
               <span className="text-[10px] text-slate-400">Shade Grade 4-5 on Gray Scale</span>
             </div>

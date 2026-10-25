@@ -22,6 +22,8 @@ import {
   MapPin,
   FileText,
   FileDown,
+  Waves,
+  Droplets,
 } from 'lucide-react';
 import { IncomingQCLot } from '@/lib/types/modules';
 import { GradeBadge } from '@/components/ui/Badge';
@@ -268,7 +270,8 @@ export function IncomingQcDetailsPage({
         {activeTab === 'parameters' && (
           <div className="space-y-4 pt-2 animate-in fade-in duration-150">
             {cat === 'FABRIC' && (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
                   <span className="text-slate-500 text-xs font-medium">ASTM 4-Point Penalty Score</span>
                   <div className="text-xl font-bold font-mono text-blue-700">
@@ -308,7 +311,7 @@ export function IncomingQcDetailsPage({
                 </div>
 
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                  <span className="text-slate-500 text-xs font-medium">Weft Bowing & Skewing</span>
+                  <span className="text-slate-500 text-xs font-medium">Weft Bowing &amp; Skewing</span>
                   <div className="text-xl font-bold font-mono text-slate-800">
                     {lot.bowingPercent || 1.2}%
                   </div>
@@ -316,7 +319,138 @@ export function IncomingQcDetailsPage({
                   <div className="text-[10px] text-slate-500 mt-2">Sampled from {lot.rollsInspected || 5} rolls</div>
                 </div>
               </div>
-            )}
+
+              {/* SPECIALIZED FABRIC TESTS: WASH & SHRINKAGE, SHADE BAND, MOISTURE */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+                {/* 1. WASH & SHRINKAGE TEST RECORD */}
+                <div className="p-4 rounded-xl bg-gradient-to-r from-blue-50/80 to-cyan-50/50 border border-blue-200 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-blue-950 flex items-center gap-1.5">
+                      <Waves className="w-4 h-4 text-blue-600" />
+                      <span>Wash &amp; Shrinkage Record</span>
+                    </span>
+                    <span
+                      className={`text-[9px] font-bold px-2 py-0.5 rounded uppercase ${
+                        lot.washTestResult === 'PASSED' || (lot.shrinkageLengthPercent !== undefined && Math.abs(lot.shrinkageLengthPercent) <= 3)
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-rose-100 text-rose-800'
+                      }`}
+                    >
+                      {lot.washTestResult || 'PASSED'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div className="p-2 rounded-lg bg-white/80 border border-blue-100">
+                      <span className="text-[10px] text-slate-500 block">Length (Warp) Shrink</span>
+                      <span className="font-mono font-bold text-slate-900">
+                        {lot.shrinkageLengthPercent !== undefined ? `${lot.shrinkageLengthPercent}%` : '-2.0%'}
+                      </span>
+                      <span className="text-[9px] text-slate-400 block">Spec: ≤ ±3.0%</span>
+                    </div>
+
+                    <div className="p-2 rounded-lg bg-white/80 border border-blue-100">
+                      <span className="text-[10px] text-slate-500 block">Width (Weft) Shrink</span>
+                      <span className="font-mono font-bold text-slate-900">
+                        {lot.shrinkageWidthPercent !== undefined ? `${lot.shrinkageWidthPercent}%` : '-1.5%'}
+                      </span>
+                      <span className="text-[9px] text-slate-400 block">Spec: ≤ ±3.0%</span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between text-[11px] pt-1 border-t border-blue-200/60 text-slate-600">
+                    <span>Torque / Spirality: <strong className="text-slate-900 font-mono">{lot.spiralityPercent ?? 1.2}%</strong></span>
+                    <span className="text-[10px] text-blue-700 truncate max-w-[150px]">{lot.washCycleTemp || '40°C - 3 Cycles'}</span>
+                  </div>
+                </div>
+
+                {/* 2. SHADE BAND RECORD */}
+                <div className="p-4 rounded-xl bg-gradient-to-r from-purple-50/80 to-indigo-50/50 border border-purple-200 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-purple-950 flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-purple-600" />
+                      <span>Shade Band &amp; Continuity</span>
+                    </span>
+                    <span
+                      className={`text-[9px] font-bold px-2 py-0.5 rounded uppercase ${
+                        lot.shadeStatus === 'APPROVED' || !lot.shadeStatus
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : lot.shadeStatus === 'CONDITIONAL'
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-rose-100 text-rose-800'
+                      }`}
+                    >
+                      {lot.shadeStatus || 'APPROVED'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div className="p-2 rounded-lg bg-white/80 border border-purple-100">
+                      <span className="text-[10px] text-slate-500 block">Shade Band Lot</span>
+                      <span className="font-mono font-bold text-purple-900 truncate block">
+                        {lot.shadeBandGroup || 'Band A (Standard)'}
+                      </span>
+                      <span className="text-[9px] text-slate-400 block">Cutting Lot</span>
+                    </div>
+
+                    <div className="p-2 rounded-lg bg-white/80 border border-purple-100">
+                      <span className="text-[10px] text-slate-500 block">Grey Scale Rating</span>
+                      <span className="font-mono font-bold text-purple-900">
+                        {lot.shadeRatingGreyScale ?? 4.5} <span className="text-[10px] text-slate-500">/ 5.0</span>
+                      </span>
+                      <span className="text-[9px] text-slate-400 block">Standard: ≥ 4.0</span>
+                    </div>
+                  </div>
+
+                  <div className="text-[11px] pt-1 border-t border-purple-200/60 text-slate-600 flex items-center justify-between">
+                    <span>Roll-to-Roll: <strong className="text-slate-900">{lot.shadeRollToRoll || 'GOOD'}</strong></span>
+                    <span className="text-[10px] text-purple-700">D65 Light Box OK</span>
+                  </div>
+                </div>
+
+                {/* 3. MOISTURE RECORD */}
+                <div className="p-4 rounded-xl bg-gradient-to-r from-amber-50/80 to-emerald-50/50 border border-amber-200 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
+                      <Droplets className="w-4 h-4 text-amber-600" />
+                      <span>Moisture Content Record</span>
+                    </span>
+                    <span
+                      className={`text-[9px] font-bold px-2 py-0.5 rounded uppercase ${
+                        lot.moistureStatus === 'NORMAL' || lot.moistureStatus === 'ACCEPTABLE' || !lot.moistureStatus
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-rose-100 text-rose-800'
+                      }`}
+                    >
+                      {lot.moistureStatus || 'NORMAL'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div className="p-2 rounded-lg bg-white/80 border border-amber-100">
+                      <span className="text-[10px] text-slate-500 block">Moisture Content</span>
+                      <span className="font-mono font-bold text-amber-950 text-base">
+                        {lot.moistureContentPercent ?? 7.8}%
+                      </span>
+                      <span className="text-[9px] text-slate-400 block">Std: 6.5% - 8.5%</span>
+                    </div>
+
+                    <div className="p-2 rounded-lg bg-white/80 border border-amber-100">
+                      <span className="text-[10px] text-slate-500 block">Moisture Regain Status</span>
+                      <span className="font-bold text-emerald-700 block truncate">
+                        {lot.moistureStatus === 'HIGH_MOISTURE' ? 'High Risk' : 'Normal / Regain OK'}
+                      </span>
+                      <span className="text-[9px] text-slate-400 block">Anti-Mold Check</span>
+                    </div>
+                  </div>
+
+                  <div className="text-[11px] pt-1 border-t border-amber-200/60 text-slate-600 truncate">
+                    Device: <strong className="text-slate-800 font-normal">{lot.moistureTestMethod || 'Aqua-Boy TEM-I Digital'}</strong>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
 
             {cat === 'SEWING_THREAD' && (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">

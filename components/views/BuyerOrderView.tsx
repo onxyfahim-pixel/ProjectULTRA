@@ -79,9 +79,30 @@ export function BuyerOrderView({
   onReceiveMaterial,
 }: BuyerOrderViewProps = {}) {
   const [viewMode, setViewMode] = useState<ModuleViewMode>('summary');
-  const [orders, setOrders] = useState<BuyerOrder[]>(propOrders && propOrders.length > 0 ? propOrders : MOCK_BUYER_ORDERS);
-  const [inventory, setInventory] = useState<InventoryItem[]>(propInventory && propInventory.length > 0 ? propInventory : INITIAL_INVENTORY);
-  const [receiveRecords, setReceiveRecords] = useState<ReceiveRecord[]>(propReceiveRecords && propReceiveRecords.length > 0 ? propReceiveRecords : INITIAL_RECEIVE_REGISTRY);
+  const [orders, setOrders] = useState<BuyerOrder[]>(() => {
+    if (propOrders !== undefined) return propOrders;
+    if (typeof window !== 'undefined') {
+      if (localStorage.getItem('erp_zero_state') === 'true') return [];
+      try {
+        const raw = localStorage.getItem('erp_buyer_orders_v1') || localStorage.getItem('erp_buyer_orders');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch {}
+    }
+    return [];
+  });
+  const [inventory, setInventory] = useState<InventoryItem[]>(() => {
+    if (propInventory !== undefined) return propInventory;
+    if (typeof window !== 'undefined' && localStorage.getItem('erp_zero_state') === 'true') return [];
+    return INITIAL_INVENTORY;
+  });
+  const [receiveRecords, setReceiveRecords] = useState<ReceiveRecord[]>(() => {
+    if (propReceiveRecords !== undefined) return propReceiveRecords;
+    if (typeof window !== 'undefined' && localStorage.getItem('erp_zero_state') === 'true') return [];
+    return INITIAL_RECEIVE_REGISTRY;
+  });
   const [buyers, setBuyers] = useState<BuyerProfile[]>(MOCK_BUYER_PROFILES);
 
   const { user } = useErpAuth();
@@ -89,22 +110,56 @@ export function BuyerOrderView({
 
   // Sync prop changes
   React.useEffect(() => {
-    if (propOrders && propOrders.length > 0) {
+    if (propOrders !== undefined) {
       setOrders(propOrders);
     }
   }, [propOrders]);
 
   React.useEffect(() => {
-    if (propInventory && propInventory.length > 0) {
+    if (propInventory !== undefined) {
       setInventory(propInventory);
     }
   }, [propInventory]);
 
   React.useEffect(() => {
-    if (propReceiveRecords && propReceiveRecords.length > 0) {
+    if (propReceiveRecords !== undefined) {
       setReceiveRecords(propReceiveRecords);
     }
   }, [propReceiveRecords]);
+
+  // Real-time synchronization and system reset listeners
+  React.useEffect(() => {
+    const handleSyncOrders = () => {
+      try {
+        if (localStorage.getItem('erp_zero_state') === 'true') {
+          setOrders([]);
+          return;
+        }
+        const raw = localStorage.getItem('erp_buyer_orders_v1') || localStorage.getItem('erp_buyer_orders');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            setOrders(parsed);
+            return;
+          }
+        }
+        setOrders([]);
+      } catch {
+        setOrders([]);
+      }
+    };
+    const handleResetBlank = () => {
+      setOrders([]);
+      setInventory([]);
+      setReceiveRecords([]);
+    };
+    window.addEventListener('erp_buyer_orders_updated', handleSyncOrders);
+    window.addEventListener('erp_system_reset_blank', handleResetBlank);
+    return () => {
+      window.removeEventListener('erp_buyer_orders_updated', handleSyncOrders);
+      window.removeEventListener('erp_system_reset_blank', handleResetBlank);
+    };
+  }, []);
 
   // Dedicated Separate Pages for Orders (Details, Add, Edit)
   const [orderSubView, setOrderSubView] = useState<OrderSubView>({ type: 'none' });
@@ -171,9 +226,23 @@ export function BuyerOrderView({
   const totalActiveBuyers = buyers.filter((b) => b.status === 'ACTIVE').length;
 
   // Order CRUD Handlers
-  const handleCreateOrder = (newOrder: BuyerOrder) => {
-    const updated = [newOrder, ...orders];
+  const handleCreateOrder = (newOrder: BuyerOrder, navigateTo: 'table' | 'details' = 'table') => {
+    const filtered = orders.filter((o) => o.id !== newOrder.id && o.orderNumber !== newOrder.orderNumber);
+    const updated = [newOrder, ...filtered];
     setOrders(updated);
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('erp_zero_state');
+        localStorage.setItem('erp_buyer_orders_v1', JSON.stringify(updated));
+        localStorage.setItem('erp_buyer_orders', JSON.stringify(updated));
+        window.dispatchEvent(new CustomEvent('erp_buyer_orders_updated'));
+      }
+      fetch('/api/buyer-orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newOrder),
+      }).catch(() => {});
+    } catch {}
     onUpdateOrders?.(updated);
     trackEntityCreate(
       'BUYER_ORDER',
@@ -187,7 +256,12 @@ export function BuyerOrderView({
         summary: `Created Purchase Order ${newOrder.orderNumber} for ${newOrder.buyerName} (${newOrder.orderQuantity.toLocaleString()} pcs)`,
       }
     );
-    setOrderSubView({ type: 'details', order: newOrder });
+    if (navigateTo === 'details') {
+      setOrderSubView({ type: 'details', order: newOrder });
+    } else {
+      setOrderSubView({ type: 'none' });
+      setViewMode('records');
+    }
     showToast(`Successfully created purchase order ${newOrder.orderNumber}`);
   };
 
@@ -195,6 +269,19 @@ export function BuyerOrderView({
     const oldOrder = orders.find((o) => o.id === updatedOrder.id);
     const updated = orders.map((o) => (o.id === updatedOrder.id ? updatedOrder : o));
     setOrders(updated);
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('erp_zero_state');
+        localStorage.setItem('erp_buyer_orders_v1', JSON.stringify(updated));
+        localStorage.setItem('erp_buyer_orders', JSON.stringify(updated));
+        window.dispatchEvent(new CustomEvent('erp_buyer_orders_updated'));
+      }
+      fetch('/api/buyer-orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updatedOrder),
+      }).catch(() => {});
+    } catch {}
     onUpdateOrders?.(updated);
     trackEntityUpdate(
       'BUYER_ORDER',
@@ -324,6 +411,11 @@ export function BuyerOrderView({
     const idsToDelete = new Set(orderDeleteModal.orders.map((o) => o.id));
     const updated = orders.filter((o) => !idsToDelete.has(o.id));
     setOrders(updated);
+    try {
+      localStorage.setItem('erp_buyer_orders_v1', JSON.stringify(updated));
+      localStorage.setItem('erp_buyer_orders', JSON.stringify(updated));
+      window.dispatchEvent(new CustomEvent('erp_buyer_orders_updated'));
+    } catch {}
     onUpdateOrders?.(updated);
 
     // Call server DELETE endpoint to remove from MySQL & Central Host Store
@@ -906,9 +998,7 @@ export function BuyerOrderView({
           buyerNames={buyers.map((b) => b.name)}
           buyers={buyers}
           onSave={(newOrder) => {
-            setOrders([newOrder, ...orders]);
-            setOrderSubView({ type: 'none' });
-            showToast(`Successfully created purchase order ${newOrder.orderNumber}`);
+            handleCreateOrder(newOrder, 'table');
           }}
           onCancel={() => setOrderSubView({ type: 'none' })}
           showToast={showToast}
@@ -919,9 +1009,7 @@ export function BuyerOrderView({
           buyerNames={buyers.map((b) => b.name)}
           buyers={buyers}
           onSave={(updated) => {
-            setOrders(orders.map((o) => (o.id === updated.id ? updated : o)));
-            setOrderSubView({ type: 'details', order: updated });
-            showToast(`Saved all updates to order ${updated.orderNumber}`);
+            handleUpdateOrder(updated);
           }}
           onCancel={() => setOrderSubView({ type: 'details', order: orderSubView.order })}
           showToast={showToast}

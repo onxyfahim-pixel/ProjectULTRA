@@ -144,11 +144,15 @@ export function calculateSmvFromHourlyTarget(hourlyTarget: number, manpower: num
 export function getDefaultSectionTargets(
   baseSmv: number = 18.5,
   dailyTarget?: number,
-  washApplicable: boolean = false
+  washApplicable: boolean = false,
+  explicitHourlyTarget?: number
 ): SectionWiseTargets {
   const safeBaseSmv = baseSmv > 0 ? baseSmv : 18.5;
   const safeDailyTarget = dailyTarget && dailyTarget > 0 ? dailyTarget : 1200;
-  const sewingHourlyPace = Math.max(1, Math.round(safeDailyTarget / 8));
+  const sewingHourlyPace =
+    explicitHourlyTarget && explicitHourlyTarget > 0
+      ? explicitHourlyTarget
+      : Math.max(1, Math.round(safeDailyTarget / 8));
 
   // Compute realistic section SMVs based on apparel engineering ratios
   const sewingSmv = Math.round(safeBaseSmv * 10) / 10;
@@ -288,16 +292,26 @@ export function getSectionTargetForOrder(
     order?.wipRecord?.sectionTargets?.[key];
 
   if (existingConfig && existingConfig.hourlyTarget > 0 && existingConfig.smv > 0) {
+    // If it's sewing and order has a specific hourlyTarget, guarantee sync
+    const finalHourly =
+      (key === 'sewing' && order?.hourlyTarget && order.hourlyTarget > 0)
+        ? order.hourlyTarget
+        : existingConfig.hourlyTarget;
+
     return {
       ...existingConfig,
+      hourlyTarget: finalHourly,
+      dailyTarget: finalHourly * (existingConfig.workingHours || 8),
       targetEfficiency: existingConfig.targetEfficiency || existingConfig.efficiency,
     };
   }
 
+  const explicitHourly = order?.hourlyTarget && order.hourlyTarget > 0 ? order.hourlyTarget : undefined;
   const defaults = getDefaultSectionTargets(
     order?.smv,
-    order?.productionTarget || order?.dailyTarget,
-    Boolean(order?.wipRecord?.washApplicable)
+    order?.productionTarget || order?.dailyTarget || (explicitHourly ? explicitHourly * 8 : undefined),
+    Boolean(order?.wipRecord?.washApplicable),
+    explicitHourly
   );
 
   return defaults[key];

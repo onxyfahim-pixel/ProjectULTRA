@@ -41,7 +41,6 @@ import {
   DefectCountEntry,
   TopDefectSummary,
 } from '@/lib/types/erp';
-import { MOCK_BUYER_ORDERS } from '@/lib/db/modules-mock-data';
 import { BuyerOrder } from '@/lib/types/modules';
 import {
   getProductionUnits,
@@ -77,57 +76,6 @@ export interface AddProductionRecordPageProps {
   onCancel: () => void;
   showToast: (msg: string) => void;
 }
-
-const MANUFACTURING_UNITS = [
-  'Unit 01 (Dhaka Complex)',
-  'Unit 02 (Chittagong SEZ)',
-  'Unit 03 (Ashulia Modern Plant)',
-  'Unit 04 (Gazipur Export Zone)',
-];
-
-const STANDARD_SECTIONS = [
-  'Sewing Floor',
-  'Cutting Floor',
-  'Finishing & Packing',
-  'Industrial Washing',
-  'Packing & Warehouse',
-  'Quality Assurance (QA)',
-];
-
-const SECTION_LINE_PRESETS: Record<string, Array<{ id: string; name: string; chief: string; qc: string }>> = {
-  'Sewing Floor': [
-    { id: 'Line 01', name: 'Sewing Line 01 (Knit Tops)', chief: 'Kabir Hossain', qc: 'Md. Rafiqul Islam' },
-    { id: 'Line 02', name: 'Sewing Line 02 (Knit Polo & Fleece)', chief: 'Jahangir Alam', qc: 'Mizanur Rahman' },
-    { id: 'Line 03', name: 'Sewing Line 03 (Woven Bottoms)', chief: 'Abul Kashem', qc: 'Nasir Uddin' },
-    { id: 'Line 04', name: 'Sewing Line 04 (Heavy Denim)', chief: 'Mahbubur Rahman', qc: 'Al-Amin Hossain' },
-    { id: 'Line 05', name: 'Sewing Line 05 (Precision Knit)', chief: 'Shahinur Islam', qc: 'Suman Roy' },
-    { id: 'Line 06', name: 'Sewing Line 06 (Fleece Assembly)', chief: 'Delowar Hossain', qc: 'Rokonuzzaman' },
-    { id: 'Line 07', name: 'Sewing Line 07 (Cargo & Utility)', chief: 'Kamrul Hasan', qc: 'Mehedi Hasan' },
-    { id: 'Line 08', name: 'Sewing Line 08 (Intimates & Activewear)', chief: 'Shahadat Hossain', qc: 'Anisur Rahman' },
-  ],
-  'Cutting Floor': [
-    { id: 'CUT-01', name: 'Cutting Table 01 (Gerber CNC Auto-Cutter)', chief: 'Monir Hossain', qc: 'Harunur Rashid' },
-    { id: 'CUT-02', name: 'Cutting Table 02 (Manual Spreader & Band Knife)', chief: 'Selim Reza', qc: 'Biplob Hossain' },
-    { id: 'CUT-03', name: 'Cutting Table 03 (Precision Laser Cutter)', chief: 'Tanvir Ahmed', qc: 'Faruk Hossain' },
-  ],
-  'Finishing & Packing': [
-    { id: 'FIN-01', name: 'Finishing Line 01 (Steam Tunnel Pressing)', chief: 'Golam Rabbani', qc: 'Zahirul Islam' },
-    { id: 'FIN-02', name: 'Finishing Line 02 (Thread Trimming & Ironing)', chief: 'Moklesur Rahman', qc: 'Shakil Khan' },
-    { id: 'FIN-03', name: 'Needle & Metal Detection Station 01', chief: 'Anwar Parvez', qc: 'Nazrul Islam' },
-  ],
-  'Industrial Washing': [
-    { id: 'WASH-01', name: 'Industrial Washing Bay 01 (Enzyme & Stone)', chief: 'Shah Alam', qc: 'Habibur Rahman' },
-    { id: 'WASH-02', name: 'Industrial Washing Bay 02 (Ozone & Laser)', chief: 'Nurul Islam', qc: 'Mamunur Rashid' },
-  ],
-  'Packing & Warehouse': [
-    { id: 'PACK-01', name: 'Carton Boxing & Barcode Packing Line 01', chief: 'Saiful Islam', qc: 'Ashikur Rahman' },
-    { id: 'PACK-02', name: 'Polybag & Retail Hanger Line 02', chief: 'Belal Hossain', qc: 'Sohel Rana' },
-  ],
-  'Quality Assurance (QA)': [
-    { id: 'QA-01', name: 'AQL Pre-Final & Final Audit Chamber 01', chief: 'Md. Rafiqul Islam', qc: 'Senior QA Manager' },
-    { id: 'QA-02', name: 'End-Line 100% Quality Inspection Post', chief: 'Tareq Mahmud', qc: 'QC Lead Auditor' },
-  ],
-};
 
 const SHIFT_OPTIONS = [
   'Shift A (Morning 08:00 - 16:30)',
@@ -199,18 +147,18 @@ export function AddProductionRecordPage({
   const [orderNumber, setOrderNumber] = useState<string>(
     initialOrder?.orderNumber || ''
   );
-  const [buyer, setBuyer] = useState<string>(initialOrder?.buyer || 'Inditex (Zara)');
+  const [buyer, setBuyer] = useState<string>(initialOrder?.buyer || '');
   const [styleName, setStyleName] = useState<string>(
-    initialOrder?.styleName || 'Slim Tapered Slub Denim Trouser'
+    initialOrder?.styleName || ''
   );
   const [styleNumber, setStyleNumber] = useState<string>(
-    initialOrder?.styleNumber || 'STY-DN-502'
+    initialOrder?.styleNumber || ''
   );
   const [itemInfo, setItemInfo] = useState<string>(
-    initialOrder?.itemInfo || '98% Cotton 2% Spandex Indigo Denim 12oz'
+    initialOrder?.itemInfo || ''
   );
   const [smvTarget, setSmvTarget] = useState<number>(
-    initialOrder?.smvTarget || 18.5
+    initialOrder?.smvTarget || 0
   );
   const [unit, setUnit] = useState<string>(
     initialOrder?.unit || 'Unit 01 (Dhaka Complex)'
@@ -224,14 +172,14 @@ export function AddProductionRecordPage({
   const [lineId, setLineId] = useState<string>(initialOrder?.lineId || 'L-01');
   const [status, setStatus] = useState<LineStatus>(initialOrder?.status || 'RUNNING');
   const [targetQuantity, setTargetQuantity] = useState<number>(
-    initialOrder?.targetQuantity || 15000
+    initialOrder?.targetQuantity || 0
   );
   const [hourlyTarget, setHourlyTarget] = useState<number>(() => {
     if (initialOrder?.hourlyTarget && initialOrder.hourlyTarget > 0) return initialOrder.hourlyTarget;
     if (initialOrder?.targetQuantity && initialOrder.targetQuantity > 0 && initialOrder.targetQuantity <= 2500) {
       return Math.round(initialOrder.targetQuantity / 8);
     }
-    return 150;
+    return 0;
   });
   const [shiftTarget, setShiftTarget] = useState<number>(() => {
     if (initialOrder?.shiftTarget && initialOrder.shiftTarget > 0) return initialOrder.shiftTarget;
@@ -320,18 +268,113 @@ export function AddProductionRecordPage({
     return () => window.removeEventListener('erp_production_management_updated', loadManagedData);
   }, [initialOrder]);
 
+  // Strictly active Units from Management Tab
+  const availableUnits = useMemo(() => {
+    return managedUnits.filter((u) => u.status === 'ACTIVE' || !u.status);
+  }, [managedUnits]);
+
+  // Strictly Sections from Management Tab belonging to the currently selected Unit
+  const availableSectionsForUnit = useMemo(() => {
+    const selectedUnitObj = managedUnits.find((u) => u.name === unit || u.id === unit);
+    const matchingSections = managedSections.filter((s) => {
+      if (!selectedUnitObj) return true;
+      return s.unitId === selectedUnitObj.id || s.unitName === selectedUnitObj.name;
+    });
+
+    const lineSectionsInUnit = new Set(
+      managedLines
+        .filter((l) => !selectedUnitObj || l.unitId === selectedUnitObj.id || l.unitName === selectedUnitObj.name)
+        .map((l) => l.sectionName)
+    );
+
+    const merged = matchingSections.map((s) => s.name);
+    lineSectionsInUnit.forEach((secName) => {
+      if (secName && !merged.includes(secName)) {
+        merged.push(secName);
+      }
+    });
+
+    return merged.length > 0 ? merged : managedSections.map((s) => s.name);
+  }, [managedUnits, managedSections, managedLines, unit]);
+
+  // Strictly Lines from Management Tab belonging to the currently selected Unit AND Section
+  const availableLinesForSection = useMemo(() => {
+    const selectedUnitObj = managedUnits.find((u) => u.name === unit || u.id === unit);
+    const matching = managedLines.filter((l) => {
+      const matchUnit = !selectedUnitObj || l.unitId === selectedUnitObj.id || l.unitName === selectedUnitObj.name;
+      const matchSec = !section || l.sectionName === section;
+      return matchUnit && matchSec;
+    });
+
+    if (matching.length > 0) {
+      return matching.map((l) => ({
+        id: l.id,
+        lineCode: l.lineCode || l.id,
+        name: `${l.name} (${l.lineCode || l.id})`,
+        rawName: l.name,
+        chief: l.lineChief,
+        qc: l.qualityController,
+        operators: l.operatorCount,
+        capacity: l.targetCapacityPerHour,
+      }));
+    }
+
+    // Fallback within unit if section has no specific line
+    const unitOnly = managedLines.filter(
+      (l) => !selectedUnitObj || l.unitId === selectedUnitObj.id || l.unitName === selectedUnitObj.name
+    );
+    if (unitOnly.length > 0) {
+      return unitOnly.map((l) => ({
+        id: l.id,
+        lineCode: l.lineCode || l.id,
+        name: `${l.name} (${l.lineCode || l.id})`,
+        rawName: l.name,
+        chief: l.lineChief,
+        qc: l.qualityController,
+        operators: l.operatorCount,
+        capacity: l.targetCapacityPerHour,
+      }));
+    }
+
+    return managedLines.map((l) => ({
+      id: l.id,
+      lineCode: l.lineCode || l.id,
+      name: `${l.name} (${l.lineCode || l.id})`,
+      rawName: l.name,
+      chief: l.lineChief,
+      qc: l.qualityController,
+      operators: l.operatorCount,
+      capacity: l.targetCapacityPerHour,
+    }));
+  }, [managedUnits, managedLines, unit, section]);
+
   const handleSelectUnit = (newUnit: string) => {
     setUnit(newUnit);
-    // Find lines associated with this unit
-    const matchingLines = managedLines.filter(
-      (l) => l.unitName === newUnit || (l.unitId && l.unitId.includes(newUnit.slice(0, 7)))
+    const selectedUnitObj = managedUnits.find((u) => u.name === newUnit || u.id === newUnit);
+    // Find sections in this unit
+    const sectionsInUnit = managedSections.filter(
+      (s) => !selectedUnitObj || s.unitId === selectedUnitObj.id || s.unitName === selectedUnitObj.name
     );
-    if (matchingLines.length > 0) {
-      const lineInCurrentSection = matchingLines.find((l) => l.sectionName === section);
-      if (lineInCurrentSection) {
-        handleSelectLine(lineInCurrentSection.id);
-      } else {
-        handleSelectLine(matchingLines[0].id);
+    const hasCurrentSec = sectionsInUnit.some((s) => s.name === section);
+    let targetSec = section;
+    if (!hasCurrentSec && sectionsInUnit.length > 0) {
+      targetSec = sectionsInUnit[0].name;
+      setSection(targetSec);
+    }
+    // Find lines in this unit and section
+    const linesInUnitSec = managedLines.filter(
+      (l) =>
+        (!selectedUnitObj || l.unitId === selectedUnitObj.id || l.unitName === selectedUnitObj.name) &&
+        (!targetSec || l.sectionName === targetSec)
+    );
+    if (linesInUnitSec.length > 0) {
+      handleSelectLine(linesInUnitSec[0].id);
+    } else {
+      const anyInUnit = managedLines.filter(
+        (l) => !selectedUnitObj || l.unitId === selectedUnitObj.id || l.unitName === selectedUnitObj.name
+      );
+      if (anyInUnit.length > 0) {
+        handleSelectLine(anyInUnit[0].id);
       }
     }
   };
@@ -358,11 +401,11 @@ export function AddProductionRecordPage({
       }))
     );
 
-    const presets = SECTION_LINE_PRESETS[newSection] || [];
+    const selectedUnitObj = managedUnits.find((u) => u.name === unit || u.id === unit);
     const matchingManaged = managedLines.filter(
       (l) =>
         (l.sectionName === newSection || l.name.toLowerCase().includes(newSection.toLowerCase().slice(0, 3))) &&
-        (!unit || l.unitName === unit)
+        (!selectedUnitObj || l.unitName === selectedUnitObj.name || l.unitId === selectedUnitObj.id)
     );
     if (matchingManaged.length > 0) {
       handleSelectLine(matchingManaged[0].id);
@@ -372,15 +415,10 @@ export function AddProductionRecordPage({
       );
       if (anyMatchingSec.length > 0) {
         handleSelectLine(anyMatchingSec[0].id);
-      } else if (presets.length > 0) {
-        handleSelectLine(presets[0].id);
-      } else {
-        setLineId('L-01');
-        setSewingLine(newSection);
       }
     }
 
-    showToast(`✓ Switched to ${secTarget.sectionName}: Hourly Target ${secTarget.hourlyTarget} pcs/hr (SMV ${secTarget.smv}m) linked from WIP/IE`);
+    showToast(`✓ Switched to ${secTarget.sectionName}: Hourly Target ${secTarget.hourlyTarget} pcs/hr (SMV ${secTarget.smv}m) linked from Management & WIP`);
   };
 
   const handleSelectLine = (selectedIdOrName: string) => {
@@ -396,42 +434,16 @@ export function AddProductionRecordPage({
       if (foundManaged.lineChief) setSupervisorName(foundManaged.lineChief);
       if (foundManaged.qualityController) setQualityInspector(foundManaged.qualityController);
       if (foundManaged.operatorCount) setOperatorCount(foundManaged.operatorCount);
-      showToast(`Linked ${foundManaged.name} — Chief: ${foundManaged.lineChief}, QC: ${foundManaged.qualityController}`);
+      if (foundManaged.targetCapacityPerHour) {
+        setHourlyTarget(foundManaged.targetCapacityPerHour);
+        setShiftTarget(foundManaged.targetCapacityPerHour * 8);
+      }
+      showToast(`Linked Management Line: ${foundManaged.name} — Chief: ${foundManaged.lineChief}, QC: ${foundManaged.qualityController}`);
       return;
     }
-
-    const allPresets = Object.values(SECTION_LINE_PRESETS).flat();
-    const foundPreset = allPresets.find((p) => p.id === selectedIdOrName || p.name === selectedIdOrName);
-    if (foundPreset) {
-      setLineId(foundPreset.id);
-      setSewingLine(foundPreset.name);
-      if (foundPreset.chief) setSupervisorName(foundPreset.chief);
-      if (foundPreset.qc) setQualityInspector(foundPreset.qc);
-      showToast(`Linked ${foundPreset.name} — Chief: ${foundPreset.chief}, QC: ${foundPreset.qc}`);
-    } else {
-      setLineId(selectedIdOrName);
-      setSewingLine(selectedIdOrName);
-    }
+    setLineId(selectedIdOrName);
+    setSewingLine(selectedIdOrName);
   };
-
-  const availableLinesForSection = useMemo(() => {
-    const matchingManaged = managedLines.filter((l) => {
-      const matchSec =
-        !section ||
-        l.sectionName === section ||
-        l.name.toLowerCase().includes(section.toLowerCase().slice(0, 3));
-      return matchSec;
-    });
-    if (matchingManaged.length > 0) {
-      return matchingManaged.map((l) => ({
-        id: l.id,
-        name: `${l.name} (${l.lineCode || l.id})`,
-        chief: l.lineChief,
-        qc: l.qualityController,
-      }));
-    }
-    return SECTION_LINE_PRESETS[section] || SECTION_LINE_PRESETS['Sewing Floor'] || [];
-  }, [managedLines, section]);
 
   // PO Auto-Suggest State
   const [poSearchFocus, setPoSearchFocus] = useState<boolean>(false);
@@ -449,26 +461,52 @@ export function AddProductionRecordPage({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Available Buyer Orders (from MOCK_BUYER_ORDERS + localStorage if any)
-  const availableBuyerOrders = useMemo(() => {
-    let list: BuyerOrder[] = [...MOCK_BUYER_ORDERS];
-    try {
-      if (typeof window !== 'undefined') {
-        const stored = localStorage.getItem('erp_buyer_orders');
+  // Available Buyer Orders (strictly loaded from live Order Module, zero mock fallback)
+  const [availableBuyerOrders, setAvailableBuyerOrders] = useState<BuyerOrder[]>(() => {
+    if (typeof window !== 'undefined') {
+      if (localStorage.getItem('erp_zero_state') === 'true') return [];
+      try {
+        const stored =
+          localStorage.getItem('erp_buyer_orders_v1') ||
+          localStorage.getItem('erp_buyer_orders');
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            const existingIds = new Set(list.map((o) => o.id));
-            parsed.forEach((po) => {
-              if (!existingIds.has(po.id)) list.unshift(po);
-            });
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch {}
+    }
+    return [];
+  });
+
+  // Keep live orders updated immediately across modules
+  useEffect(() => {
+    const handleSync = () => {
+      try {
+        if (localStorage.getItem('erp_zero_state') === 'true') {
+          setAvailableBuyerOrders([]);
+          return;
+        }
+        const stored =
+          localStorage.getItem('erp_buyer_orders_v1') ||
+          localStorage.getItem('erp_buyer_orders');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) {
+            setAvailableBuyerOrders(parsed);
+            return;
           }
         }
+        setAvailableBuyerOrders([]);
+      } catch {
+        setAvailableBuyerOrders([]);
       }
-    } catch {
-      // ignore
-    }
-    return list;
+    };
+    window.addEventListener('erp_buyer_orders_updated', handleSync);
+    window.addEventListener('erp_system_reset_blank', handleSync);
+    return () => {
+      window.removeEventListener('erp_buyer_orders_updated', handleSync);
+      window.removeEventListener('erp_system_reset_blank', handleSync);
+    };
   }, []);
 
   // Filtered PO Suggestions
@@ -501,9 +539,10 @@ export function AddProductionRecordPage({
 
     // Section-Wise Target & SMV resolution linked from Order WIP & IE Planning
     const secTarget = getSectionTargetForOrder(bo, section);
+    const chosenHourly = bo.hourlyTarget && bo.hourlyTarget > 0 ? bo.hourlyTarget : secTarget.hourlyTarget;
     setSmvTarget(secTarget.smv);
-    setHourlyTarget(secTarget.hourlyTarget);
-    setShiftTarget(secTarget.dailyTarget || secTarget.hourlyTarget * 8);
+    setHourlyTarget(chosenHourly);
+    setShiftTarget(chosenHourly * 8);
     if (secTarget.manpower) setOperatorCount(secTarget.manpower);
     if (secTarget.targetEfficiency) setEfficiencyPercent(secTarget.targetEfficiency);
 
@@ -511,13 +550,13 @@ export function AddProductionRecordPage({
     setHourlyReports((prev) =>
       prev.map((h) => ({
         ...h,
-        targetQty: secTarget.hourlyTarget,
+        targetQty: chosenHourly,
       }))
     );
 
     setPoSearchFocus(false);
     showToast(
-      `✓ Linked ${secTarget.sectionName} WIP: Hourly Target ${secTarget.hourlyTarget} pcs/hr (SMV ${secTarget.smv}m, ${secTarget.manpower} Ops) from PO: ${bo.orderNumber}`
+      `✓ Linked ${secTarget.sectionName} WIP: Hourly Target ${chosenHourly} pcs/hr (SMV ${secTarget.smv}m, ${secTarget.manpower || operatorCount} Ops) from PO: ${bo.orderNumber}`
     );
   };
 
@@ -955,15 +994,15 @@ export function AddProductionRecordPage({
         });
       }
 
-      const targetQty = orderToSave.targetQuantity || 0;
+      const shiftTargetQty = Number(orderToSave.shiftTarget) || hourlySummary.totalTarget || (orderToSave.targetQuantity <= 2500 ? orderToSave.targetQuantity : 1200);
       const completedQty = orderToSave.completedQuantity || 0;
-      if (targetQty > 0) {
-        const deficitPct = ((targetQty - completedQty) / targetQty) * 100;
-        if (deficitPct >= (cfg.targetDeficitPercent ?? 15.0) && completedQty < targetQty) {
+      if (shiftTargetQty > 0) {
+        const deficitPct = ((shiftTargetQty - completedQty) / shiftTargetQty) * 100;
+        if (deficitPct >= (cfg.targetDeficitPercent ?? 15.0) && completedQty < shiftTargetQty) {
           NotificationService.triggerAlert({
             alertTypeId: 'target_alert',
             title: `Target Deficit Alert: ${orderToSave.lineId || orderToSave.section} (-${deficitPct.toFixed(0)}%)`,
-            message: `Line output deficit of ${deficitPct.toFixed(0)}% detected (${completedQty.toLocaleString()} / ${targetQty.toLocaleString()} pcs) on ${orderToSave.lineId || orderToSave.section} for order ${orderToSave.orderNumber}.`,
+            message: `Line output deficit of ${deficitPct.toFixed(0)}% detected (${completedQty.toLocaleString()} / ${shiftTargetQty.toLocaleString()} pcs) on ${orderToSave.lineId || orderToSave.section} for order ${orderToSave.orderNumber}.`,
             severity: 'warning',
             module: 'production',
             linkId: orderToSave.orderNumber,
@@ -1086,7 +1125,44 @@ export function AddProductionRecordPage({
               </span>
             </div>
 
-            <div className="relative">
+            {/* Buyer Order Direct Select Dropdown */}
+            <div className="space-y-1">
+              <label className="text-[11px] font-bold text-blue-950 flex items-center gap-1.5">
+                <Tag className="w-3 h-3 text-blue-600" />
+                Pick Order from Buyer &amp; Order Module:
+              </label>
+              <select
+                value={orderNumber}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (!val) {
+                    setOrderNumber('');
+                    setSelectedBuyerOrder(null);
+                    return;
+                  }
+                  const bo = availableBuyerOrders.find((b) => b.orderNumber === val);
+                  if (bo) handleSelectPO(bo);
+                  else setOrderNumber(val);
+                }}
+                className="w-full px-2.5 py-1.5 text-xs font-semibold bg-white border border-blue-300 rounded-lg text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500 shadow-xs cursor-pointer"
+              >
+                <option value="">-- Choose PO / Style --</option>
+                {availableBuyerOrders.length === 0 ? (
+                  <option value="" disabled>
+                    ⚠️ No PO orders found in Order Module
+                  </option>
+                ) : (
+                  availableBuyerOrders.map((bo) => (
+                    <option key={bo.id} value={bo.orderNumber}>
+                      [{bo.orderNumber}] {bo.buyerName} • {bo.styleNumber} ({bo.styleDescription})
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+
+            <div className="relative pt-1">
+              <div className="text-[10px] font-bold text-slate-600 mb-0.5">Or Type / Search PO:</div>
               <input
                 type="text"
                 value={orderNumber}
@@ -1133,7 +1209,9 @@ export function AddProductionRecordPage({
                 </div>
                 {matchingPOs.length === 0 ? (
                   <div className="p-4 text-center text-xs text-slate-400">
-                    No matching buyer PO found. Type custom order number.
+                    {availableBuyerOrders.length === 0
+                      ? 'No PO orders found in Buyer & Order Module. Please create a PO in Order Module first.'
+                      : 'No matching buyer PO found. Type custom order number.'}
                   </div>
                 ) : (
                   matchingPOs.map((bo) => (
@@ -1409,25 +1487,33 @@ export function AddProductionRecordPage({
             />
           </div>
 
-          {/* Manufacturing Unit */}
+          {/* Manufacturing Unit - Strictly from Management Tab */}
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-800">Manufacturing Unit</label>
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                <Building2 className="w-3.5 h-3.5 text-blue-600" />
+                Manufacturing Unit <span className="text-rose-500">*</span>
+              </label>
+              <span className="text-[10px] text-blue-700 bg-blue-50 px-1.5 py-0.2 rounded font-semibold border border-blue-200">
+                Management Master
+              </span>
+            </div>
             <select
               value={unit}
               onChange={(e) => handleSelectUnit(e.target.value)}
-              className="w-full px-3 py-2 text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 text-xs font-semibold bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500 shadow-xs cursor-pointer"
+              required
             >
-              {(managedUnits.length > 0 ? managedUnits.map((u) => u.name) : MANUFACTURING_UNITS).map(
-                (u) => (
-                  <option key={u} value={u}>
-                    {u}
-                  </option>
-                )
-              )}
+              {availableUnits.map((u) => (
+                <option key={u.id} value={u.name}>
+                  {u.name} ({u.unitCode})
+                </option>
+              ))}
             </select>
+            <p className="text-[10px] text-slate-500">Only units configured in Management Tab can be selected.</p>
           </div>
 
-          {/* Manufacturing Floor Section */}
+          {/* Manufacturing Floor Section - Strictly from Management Tab */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
@@ -1435,7 +1521,7 @@ export function AddProductionRecordPage({
                 Manufacturing Section <span className="text-rose-500">*</span>
               </label>
               <span className="text-[10px] font-semibold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-100">
-                Floor Dept
+                Unit Specific
               </span>
             </div>
             <select
@@ -1444,18 +1530,16 @@ export function AddProductionRecordPage({
               className="w-full px-3 py-2 text-xs font-semibold bg-white border border-indigo-200 rounded-lg text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 shadow-xs cursor-pointer"
               required
             >
-              {(managedSections.length > 0 ? managedSections.map((s) => s.name) : STANDARD_SECTIONS).map(
-                (secItem) => (
-                  <option key={secItem} value={secItem}>
-                    {secItem}
-                  </option>
-                )
-              )}
+              {availableSectionsForUnit.map((secItem) => (
+                <option key={secItem} value={secItem}>
+                  {secItem}
+                </option>
+              ))}
             </select>
-            <p className="text-[10px] text-slate-500">Department / phase of garment manufacturing.</p>
+            <p className="text-[10px] text-slate-500">Filtered to sections created for {unit} in Management Tab.</p>
           </div>
 
-          {/* Distinct Production Line / Workstation */}
+          {/* Distinct Production Line / Workstation - Strictly from Management Tab */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
@@ -1463,7 +1547,7 @@ export function AddProductionRecordPage({
                 Line / Workstation <span className="text-rose-500">*</span>
               </label>
               <span className="text-[10px] font-mono text-blue-600 font-semibold">
-                {availableLinesForSection.length} Lines Available
+                {availableLinesForSection.length} Lines in Dept
               </span>
             </div>
             <select
@@ -1478,7 +1562,7 @@ export function AddProductionRecordPage({
                 </option>
               ))}
             </select>
-            <p className="text-[10px] text-slate-500">Specific line/table inside the selected section.</p>
+            <p className="text-[10px] text-slate-500">Only lines created in Management Tab for {unit} &gt; {section}.</p>
           </div>
 
           {/* Supervisor / Line Chief Name */}

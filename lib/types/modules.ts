@@ -185,6 +185,7 @@ export interface BuyerOrder {
   smv?: number; // Standard Minute Value (SMV / SAM in minutes, e.g. 18.5)
   productionTarget?: number; // Planned Daily or Hourly Production Target (linked to IE & Production)
   dailyTarget?: number; // Planned Daily Output Target (pcs/day)
+  hourlyTarget?: number; // Planned Hourly Production Target (pcs/hour, synced to Production & Quality module)
   sectionTargets?: SectionWiseTargets; // Section-wise SMVs and Hourly Targets (Cutting, Sewing, Wash, Finishing, Packing, QA)
   colorSizeBreakdown?: OrderColorSizeBreakdown[]; // Size-wise and color-wise order breakdown matrix
   productionTracking?: {
@@ -323,6 +324,22 @@ export interface IncomingQCLot {
   bowingPercent?: number;
   skewingPercent?: number;
   rollsInspected?: number;
+  // Fabric Wash & Shrinkage test params (ISO 6330 / AATCC 135)
+  washTestRequired?: boolean;
+  shrinkageLengthPercent?: number; // Warp shrinkage %
+  shrinkageWidthPercent?: number;  // Weft shrinkage %
+  spiralityPercent?: number;       // Spirality / Skewness / Torque %
+  washCycleTemp?: string;          // e.g. '40°C - 3 Cycles'
+  washTestResult?: 'PASSED' | 'FAILED' | 'PENDING';
+  // Fabric Shade Band test params
+  shadeBandGroup?: string;         // e.g. 'Band A', 'Band B', 'Group 1'
+  shadeRatingGreyScale?: number;   // 1 to 5 grey scale rating (e.g. 4.5)
+  shadeRollToRoll?: 'EXCELLENT' | 'GOOD' | 'SLIGHT_VARIATION' | 'UNACCEPTABLE';
+  shadeStatus?: 'APPROVED' | 'CONDITIONAL' | 'REJECTED';
+  // Fabric Moisture Content test params
+  moistureContentPercent?: number; // e.g. 7.8%
+  moistureStatus?: 'NORMAL' | 'ACCEPTABLE' | 'HIGH_MOISTURE' | 'EXCESSIVE';
+  moistureTestMethod?: string;     // e.g. 'Digital Moisture Meter Aqua-Boy'
   // Sewing Thread test params (ASTM D204)
   tensileStrengthCndtex?: number;
   elongationPercent?: number;
@@ -1955,5 +1972,150 @@ export interface TexpediaPost {
   createdAt: string;
   updatedAt?: string;
   comments: TexpediaComment[];
+}
+
+// ==========================================
+// PPM Meeting Management Module Types
+// ==========================================
+
+export type PpmStatus =
+  | 'SCHEDULED'
+  | 'IN_PROGRESS'
+  | 'PASSED'
+  | 'CONDITIONAL_PASS'
+  | 'REJECTED'
+  | 'ACTIONS_PENDING';
+
+export type PpmChecklistCategory =
+  | 'approved_samples'
+  | 'tech_pack'
+  | 'measurement_chart'
+  | 'bom'
+  | 'fabric_trims'
+  | 'testing_reports'
+  | 'workmanship'
+  | 'risk_assessment'
+  | 'quality_standards'
+  | 'machine_requirements'
+  | 'packing_instructions';
+
+export type PpmChecklistStatus =
+  | 'APPROVED'
+  | 'VERIFIED'
+  | 'PENDING'
+  | 'REJECTED'
+  | 'NOT_APPLICABLE'
+  | 'IN_PROGRESS';
+
+export type PpmActionPriority = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
+
+export type PpmActionStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'OVERDUE' | 'ON_HOLD';
+
+export interface PpmChecklistItem {
+  id: string;
+  category: PpmChecklistCategory;
+  categoryTitle: string;
+  itemTitle: string;
+  description: string;
+  status: PpmChecklistStatus;
+  verifiedBy: string;
+  targetDate?: string;
+  verificationDate?: string;
+  observations: string;
+  buyerComments?: string;
+  isMandatory?: boolean;
+}
+
+export interface PpmAttendee {
+  id: string;
+  name: string;
+  department: string;
+  designation: string;
+  status: 'PRESENT' | 'ABSENT' | 'EXCUSED';
+  signedOff: boolean;
+  remarks?: string;
+  email?: string;
+  phone?: string;
+}
+
+export interface PpmActionItem {
+  id: string;
+  discussionPoint: string;
+  decision: string;
+  responsiblePerson: string;
+  department: string;
+  deadline: string; // YYYY-MM-DD
+  priority: PpmActionPriority;
+  supportingEvidence: string;
+  status: PpmActionStatus;
+  completedDate?: string;
+  verifiedBy?: string;
+  notes?: string;
+  notified?: boolean;
+}
+
+export interface PpmPhotoAttachment {
+  id: string;
+  title: string;
+  caption: string;
+  category:
+    | 'GOLDEN_SAMPLE'
+    | 'WORKMANSHIP_MOCKUP'
+    | 'DEFECT_PREVENTION'
+    | 'MACHINE_ATTACHMENT'
+    | 'PACKING_SPEC'
+    | 'ATTENDANCE_MEETING'
+    | 'GENERAL';
+  url: string;
+  uploadedBy: string;
+  uploadedAt: string;
+}
+
+export interface PpmMeetingItem {
+  id: string;
+  meetingCode: string;
+  title: string;
+  meetingDate: string;
+  meetingTime: string;
+  durationMinutes?: number;
+  venue: string;
+  chairperson: string;
+  scribeName: string;
+  status: PpmStatus;
+
+  // Linked Order Context from Order Module
+  orderId?: string;
+  poNumber: string;
+  buyerName: string;
+  brand?: string;
+  styleNumber: string;
+  productName: string;
+  orderQuantity: number;
+  fobPrice?: number;
+  currency?: string;
+  plannedProductionStartDate: string;
+  shipDate?: string;
+  qualityStandard: string;
+  productImage?: string;
+
+  // Core Sections
+  attendance: PpmAttendee[];
+  checklist: PpmChecklistItem[];
+  actionItems: PpmActionItem[];
+  photos: PpmPhotoAttachment[];
+
+  // General Meeting Notes & Factory Remarks
+  generalNotes?: string;
+  summaryDecision?: string;
+  riskLevel?: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  plannedBulkStartDate?: string;
+  trialRunRequired?: boolean;
+  trialRunDate?: string;
+
+  // Metadata
+  createdBy: string;
+  createdAt: string;
+  lastUpdatedBy?: string;
+  lastUpdatedAt?: string;
 }
 

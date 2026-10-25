@@ -10,7 +10,7 @@ export type Role =
   | 'Viewer'
   | (string & {});
 
-export type QualityGrade = 'GRADE_A' | 'GRADE_B' | 'REJECTED' | 'ON_HOLD';
+export type QualityGrade = 'GRADE_A' | 'GRADE_B' | 'REJECTED' | 'ON_HOLD' | 'PENDING';
 
 export type StockStatus = 'IN_STOCK' | 'INSPECTING' | 'ALLOCATED' | 'DISPATCHED';
 
@@ -101,6 +101,12 @@ export interface InventoryItem {
   yarnCount?: string;
   weavingType?: string;
   shadeLot?: string;
+  // Incoming QC Inspection integration
+  qcInspectionId?: string;
+  qcInspectionLot?: string;
+  qcInspectionVerdict?: 'ACCEPTED' | 'CONDITIONAL_ACCEPT' | 'REJECTED' | 'PENDING';
+  qcInspectedAt?: string;
+  qcInspectorName?: string;
 }
 
 export type InventoryApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';

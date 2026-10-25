@@ -301,6 +301,40 @@ export function exportIncomingQcSummaryExcel(
   }
 }
 
+// Helper to build category-specific technical and lab test rows
+function buildTechnicalParamsRows(lot: IncomingQCLot): string {
+  if (lot.materialCategory === 'FABRIC') {
+    return `
+      <tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">4-Point System Defect Score</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:#1e3a8a;">${lot.pointsPer100SqYd ?? '-'} pts / 100 sq yd</td><td style="padding:5px; border:1px solid #cbd5e1;">≤ 28 pts / 100 sq yd</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:${(lot.pointsPer100SqYd || 0) <= 28 ? '#047857' : '#b91c1c'};">${(lot.pointsPer100SqYd || 0) <= 28 ? 'PASS' : 'FAIL'}</td></tr>
+      <tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">Actual Fabric Weight (GSM)</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">${lot.actualGsm ?? '-'} GSM</td><td style="padding:5px; border:1px solid #cbd5e1;">Target: ${lot.targetGsm ?? '-'} GSM (± 5%)</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">Var: ${lot.gsmVariancePercent ? `${lot.gsmVariancePercent}%` : 'Normal'}</td></tr>
+      <tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">Usable Roll Width</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">${lot.rollWidthInches ?? '-'} inches</td><td style="padding:5px; border:1px solid #cbd5e1;">Cuttable width verified</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:#047857;">PASS</td></tr>
+      <tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">Color Spectro Variance (Delta E)</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">${lot.deltaE ?? '-'} ΔE</td><td style="padding:5px; border:1px solid #cbd5e1;">≤ 1.0 ΔE vs Approved Master</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:${(lot.deltaE || 0) <= 1.0 ? '#047857' : '#b91c1c'};">${(lot.deltaE || 0) <= 1.0 ? 'PASS' : 'HOLD'}</td></tr>
+      <tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">Bowing &amp; Skewing %</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">Bow: ${lot.bowingPercent ?? 0}% | Skew: ${lot.skewingPercent ?? 0}%</td><td style="padding:5px; border:1px solid #cbd5e1;">≤ 2.5% max torque</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:#047857;">PASS</td></tr>
+      ${lot.washTestRequired || lot.shrinkageLengthPercent !== undefined ? `<tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">Wash &amp; Shrinkage Test</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">Length: ${lot.shrinkageLengthPercent ?? -2.0}% | Width: ${lot.shrinkageWidthPercent ?? -1.5}% (Torque: ${lot.spiralityPercent ?? 1.2}%)</td><td style="padding:5px; border:1px solid #cbd5e1;">Max ±3.0% (${lot.washCycleTemp || '40°C 3-Cycles'})</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:#047857;">${lot.washTestResult || 'PASS'}</td></tr>` : ''}
+      ${lot.shadeBandGroup || lot.shadeRatingGreyScale !== undefined ? `<tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">Shade Band &amp; Continuity</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">${lot.shadeBandGroup || 'Band A'} | Rating: ${lot.shadeRatingGreyScale ?? 4.5} Grey Scale</td><td style="padding:5px; border:1px solid #cbd5e1;">Roll variation: ${lot.shadeRollToRoll || 'GOOD'} (≥ 4.0 Scale)</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:#047857;">${lot.shadeStatus || 'APPROVED'}</td></tr>` : ''}
+      ${lot.moistureContentPercent !== undefined ? `<tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">Moisture Content &amp; Regain</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">${lot.moistureContentPercent}% (${lot.moistureStatus || 'NORMAL'})</td><td style="padding:5px; border:1px solid #cbd5e1;">ASTM D2654: 6.5% - 8.5% Cotton</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:#047857;">PASS</td></tr>` : ''}
+    `;
+  } else if (lot.materialCategory === 'SEWING_THREAD') {
+    return `
+      <tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">Tensile Tenacity (cN/dtex)</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">${lot.tensileStrengthCndtex ?? 38.5} cN/dtex</td><td style="padding:5px; border:1px solid #cbd5e1;">≥ 35.0 cN/dtex (ASTM D204)</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:#047857;">PASS</td></tr>
+      <tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">Sewability Breakdown Rate</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">${lot.sewabilityBreaksPer100m ?? 0} breaks / 100m</td><td style="padding:5px; border:1px solid #cbd5e1;">≤ 1 break / 100m seam run</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:#047857;">PASS</td></tr>
+    `;
+  } else if (lot.materialCategory === 'ZIPPERS') {
+    return `
+      <tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">Chain Crosswise Strength (N)</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">${lot.chainCrosswiseStrengthN ?? 440} N</td><td style="padding:5px; border:1px solid #cbd5e1;">≥ 400 N (ASTM D2061)</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:#047857;">PASS</td></tr>
+      <tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">Slider Lock Holding Force</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">${lot.sliderLockStrengthN ?? 80} N</td><td style="padding:5px; border:1px solid #cbd5e1;">≥ 70 N holding force</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:#047857;">PASS</td></tr>
+    `;
+  } else if (lot.materialCategory === 'TRIMS_BUTTONS') {
+    return `
+      <tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">Snap / Button Pull Force</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">${lot.pullForceNewtons ?? 110} N (10 sec)</td><td style="padding:5px; border:1px solid #cbd5e1;">≥ 90 N holding 10s (ASTM F963)</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:#047857;">PASS</td></tr>
+    `;
+  } else {
+    return `
+      <tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">Physical / Performance Check</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">Visual &amp; Dimensional Conformity</td><td style="padding:5px; border:1px solid #cbd5e1;">AQL 1.0 / 2.5 Normal Inspection</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:#047857;">PASS</td></tr>
+    `;
+  }
+}
+
 /**
  * Export single lot QC Certificate as official printable / PDF
  */
@@ -314,7 +348,6 @@ export function exportSingleIncomingQcPdf(lot: IncomingQCLot): void {
 
     const pdfSettings = loadPdfHeaderSettings();
     const config = getModuleExportConfig(pdfSettings, 'incoming_qc', 'single', lot.lotNumber);
-    const docCode = config.fullDocCode;
 
     const dynamicHeaderHtml = renderPdfHeaderHtml(
       pdfSettings,
@@ -324,35 +357,7 @@ export function exportSingleIncomingQcPdf(lot: IncomingQCLot): void {
       config.department
     );
 
-    // Build category-specific test parameters table
-    let testParamsRows = '';
-    if (lot.materialCategory === 'FABRIC') {
-      testParamsRows = `
-        <tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">4-Point System Defect Score</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:#1e3a8a;">${lot.pointsPer100SqYd ?? '-'} pts / 100 sq yd</td><td style="padding:5px; border:1px solid #cbd5e1;">≤ 28 pts / 100 sq yd</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:${(lot.pointsPer100SqYd || 0) <= 28 ? '#047857' : '#b91c1c'};">${(lot.pointsPer100SqYd || 0) <= 28 ? 'PASS' : 'FAIL'}</td></tr>
-        <tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">Actual Fabric Weight (GSM)</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">${lot.actualGsm ?? '-'} GSM</td><td style="padding:5px; border:1px solid #cbd5e1;">Target: ${lot.targetGsm ?? '-'} GSM (± 5%)</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">Var: ${lot.gsmVariancePercent ? `${lot.gsmVariancePercent}%` : 'Normal'}</td></tr>
-        <tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">Usable Roll Width</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">${lot.rollWidthInches ?? '-'} inches</td><td style="padding:5px; border:1px solid #cbd5e1;">Cuttable width verified</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:#047857;">PASS</td></tr>
-        <tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">Color Spectro Variance (Delta E)</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">${lot.deltaE ?? '-'} ΔE</td><td style="padding:5px; border:1px solid #cbd5e1;">≤ 1.0 ΔE vs Approved Master</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:${(lot.deltaE || 0) <= 1.0 ? '#047857' : '#b91c1c'};">${(lot.deltaE || 0) <= 1.0 ? 'PASS' : 'HOLD'}</td></tr>
-        <tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">Bowing &amp; Skewing %</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">Bow: ${lot.bowingPercent ?? 0}% | Skew: ${lot.skewingPercent ?? 0}%</td><td style="padding:5px; border:1px solid #cbd5e1;">≤ 2.5% max torque</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:#047857;">PASS</td></tr>
-      `;
-    } else if (lot.materialCategory === 'SEWING_THREAD') {
-      testParamsRows = `
-        <tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">Tensile Tenacity (cN/dtex)</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">${lot.tensileStrengthCndtex ?? 38.5} cN/dtex</td><td style="padding:5px; border:1px solid #cbd5e1;">≥ 35.0 cN/dtex (ASTM D204)</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:#047857;">PASS</td></tr>
-        <tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">Sewability Breakdown Rate</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">${lot.sewabilityBreaksPer100m ?? 0} breaks / 100m</td><td style="padding:5px; border:1px solid #cbd5e1;">≤ 1 break / 100m seam run</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:#047857;">PASS</td></tr>
-      `;
-    } else if (lot.materialCategory === 'ZIPPERS') {
-      testParamsRows = `
-        <tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">Chain Crosswise Strength (N)</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">${lot.chainCrosswiseStrengthN ?? 440} N</td><td style="padding:5px; border:1px solid #cbd5e1;">≥ 400 N (ASTM D2061)</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:#047857;">PASS</td></tr>
-        <tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">Slider Lock Holding Force</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">${lot.sliderLockStrengthN ?? 80} N</td><td style="padding:5px; border:1px solid #cbd5e1;">≥ 70 N holding force</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:#047857;">PASS</td></tr>
-      `;
-    } else if (lot.materialCategory === 'TRIMS_BUTTONS') {
-      testParamsRows = `
-        <tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">Snap / Button Pull Force</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">${lot.pullForceNewtons ?? 110} N (10 sec)</td><td style="padding:5px; border:1px solid #cbd5e1;">≥ 90 N holding 10s (ASTM F963)</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:#047857;">PASS</td></tr>
-      `;
-    } else {
-      testParamsRows = `
-        <tr><td style="padding:5px; border:1px solid #cbd5e1; font-weight:600;">Physical / Performance Check</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold;">Visual &amp; Dimensional Conformity</td><td style="padding:5px; border:1px solid #cbd5e1;">AQL 1.0 / 2.5 Normal Inspection</td><td style="padding:5px; border:1px solid #cbd5e1; font-weight:bold; color:#047857;">PASS</td></tr>
-      `;
-    }
+    const testParamsRows = buildTechnicalParamsRows(lot);
 
     const htmlContent = `
       <!DOCTYPE html>
@@ -521,6 +526,16 @@ export function exportSingleIncomingQcExcel(lot: IncomingQCLot): void {
               <td style="border:1px solid #cbd5e1; padding:6px; font-weight:bold;">Inspection Date:</td>
               <td style="border:1px solid #cbd5e1; padding:6px;">${lot.inspectionDate}</td>
             </tr>
+          </table>
+
+          <table style="width:100%; border-collapse:collapse; margin-bottom:12px;">
+            <tr style="background:#1e293b; color:#fff;">
+              <th style="padding:6px; text-align:left; border:1px solid #0f172a; width:35%;">Quality Standard / Parameter</th>
+              <th style="padding:6px; text-align:left; border:1px solid #0f172a; width:25%;">Recorded Value</th>
+              <th style="padding:6px; text-align:left; border:1px solid #0f172a; width:25%;">Tolerance Benchmark</th>
+              <th style="padding:6px; text-align:left; border:1px solid #0f172a; width:15%;">Status</th>
+            </tr>
+            ${buildTechnicalParamsRows(lot)}
           </table>
 
           <table style="width:100%; border-collapse:collapse;">

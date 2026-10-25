@@ -37,8 +37,6 @@ import {
   CapaSource,
   CapaSeverity,
   CapaStatus,
-  CapaFiveWhys,
-  CapaFishboneFactors,
   CapaEvidenceImage,
   CapaIssueItem,
 } from '@/lib/types/modules';
@@ -179,37 +177,7 @@ export function CapaEntryPage({
     initialCapa?.containmentOwner || ''
   );
 
-  // 4. Root Cause Analysis (D4) - 5 Whys
-  const [fiveWhys, setFiveWhys] = useState<CapaFiveWhys>(
-    initialCapa?.fiveWhys || {
-      why1: '',
-      why2: '',
-      why3: '',
-      why4: '',
-      why5: '',
-      rootCauseConclusion: '',
-    }
-  );
-
-  // 4b. Fishbone / Ishikawa (6Ms)
-  const [fishbone, setFishbone] = useState<CapaFishboneFactors>(
-    initialCapa?.fishboneFactors || {
-      man: [],
-      machine: [],
-      material: [],
-      method: [],
-      measurement: [],
-      milieu: [],
-    }
-  );
-  const [newFishboneInput, setNewFishboneInput] = useState<{
-    category: keyof CapaFishboneFactors;
-    value: string;
-  }>({
-    category: 'man',
-    value: '',
-  });
-
+  // 4. Root Cause Analysis (D4)
   const [rootCause, setRootCause] = useState<string>(initialCapa?.rootCause || '');
   const [rcaSupportingEvidence, setRcaSupportingEvidence] = useState<string>(
     initialCapa?.rcaSupportingEvidence || ''
@@ -444,24 +412,6 @@ export function CapaEntryPage({
     showToast(`Removed photo from Issue #${idx + 1}`);
   };
 
-  // Fishbone item handler
-  const handleAddFishboneFactor = () => {
-    if (!newFishboneInput.value.trim()) return;
-    const cat = newFishboneInput.category;
-    setFishbone((prev) => ({
-      ...prev,
-      [cat]: [...(prev[cat] || []), newFishboneInput.value.trim()],
-    }));
-    setNewFishboneInput((prev) => ({ ...prev, value: '' }));
-  };
-
-  const handleRemoveFishboneFactor = (cat: keyof CapaFishboneFactors, idx: number) => {
-    setFishbone((prev) => ({
-      ...prev,
-      [cat]: prev[cat].filter((_, i) => i !== idx),
-    }));
-  };
-
   // Add general evidence photo
   const handleAddEvidencePhoto = (url: string, caption: string, target: 'rca' | 'completion') => {
     const newPhoto: CapaEvidenceImage = {
@@ -547,9 +497,6 @@ export function CapaEntryPage({
 
     const compiledRootCause =
       rootCause.trim() ||
-      fiveWhys.rootCauseConclusion ||
-      fiveWhys.why5 ||
-      fiveWhys.why1 ||
       `Root cause analysis for ${issues.length} registered issues.`;
 
     const payload: CapaItem = {
@@ -566,8 +513,6 @@ export function CapaEntryPage({
       problemStatement: problemStatement.trim() || undefined,
       issues, // Complete structured multi-issue list!
       rootCause: compiledRootCause,
-      fiveWhys,
-      fishboneFactors: fishbone,
       rcaSupportingEvidence: rcaSupportingEvidence.trim() || undefined,
       rcaEvidenceImages: combinedRcaImages,
       containmentAction:
@@ -1403,227 +1348,41 @@ export function CapaEntryPage({
           </div>
         </div>
 
-        {/* ─── SECTION 4: ROOT CAUSE ANALYSIS - 5 WHYS & FISHBONE (D4) ───── */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-5">
+        {/* ─── SECTION 4: ROOT CAUSE ANALYSIS (D4) ───── */}
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
           <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
             <div className="p-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200">
               <Sparkles className="w-4 h-4" />
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-900">
-                4. Root Cause Analysis (D4) — 5-Whys & Ishikawa 6M
+                4. Root Cause Analysis (D4)
               </h3>
               <p className="text-[11px] text-slate-500">
-                Drill down past symptoms to identify systemic root causes and contributing factors
+                Identify confirmed systemic root causes and technical investigation evidence
               </p>
             </div>
           </div>
 
-          {/* 5 Whys Analysis Cascade */}
-          <div className="space-y-2.5">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
-              <span>Interactive 5-Whys Cascade</span>
-              <span className="text-[10px] text-slate-400 font-normal">
-                (Why 1 to Root Conclusion)
-              </span>
-            </h4>
-
-            <div className="space-y-2">
-              {[1, 2, 3, 4, 5].map((num) => {
-                const key = `why${num}` as keyof CapaFiveWhys;
-                return (
-                  <div key={num} className="flex items-start gap-2.5">
-                    <span className="w-6 h-6 rounded-lg bg-blue-100 text-blue-800 font-bold font-mono text-xs flex items-center justify-center shrink-0 mt-1">
-                      W{num}
-                    </span>
-                    <input
-                      type="text"
-                      value={fiveWhys[key]}
-                      onChange={(e) =>
-                        setFiveWhys((prev) => ({ ...prev, [key]: e.target.value }))
-                      }
-                      placeholder={`Why did this happen? (Level ${num})...`}
-                      className="w-full px-3 py-1.5 text-xs rounded-xl bg-slate-50 border border-slate-200 text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                );
-              })}
-
-              <div className="p-3 bg-blue-50/60 rounded-xl border border-blue-200 mt-2">
-                <label className="block text-xs font-bold text-blue-900 mb-1">
-                  Root Cause Conclusion from 5-Whys:
-                </label>
-                <input
-                  type="text"
-                  value={fiveWhys.rootCauseConclusion || ''}
-                  onChange={(e) =>
-                    setFiveWhys((prev) => ({ ...prev, rootCauseConclusion: e.target.value }))
-                  }
-                  placeholder="Summary of systemic root cause revealed by the 5th why..."
-                  className="w-full px-3 py-1.5 text-xs rounded-lg bg-white border border-blue-200 text-blue-950 font-medium focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Ishikawa / Fishbone 6M Categories */}
-          <div className="space-y-3 pt-3 border-t border-slate-100">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center justify-between">
-              <span>Ishikawa Fishbone Factors (6Ms)</span>
-              <span className="text-[10px] text-slate-400 font-normal">
-                Man, Machine, Material, Method, Measurement, Milieu
-              </span>
-            </h4>
-
-            {/* Quick Add Factor */}
-            <div className="flex items-center gap-2 flex-wrap bg-slate-50 p-3 rounded-xl border border-slate-200">
-              <select
-                value={newFishboneInput.category}
-                onChange={(e) =>
-                  setNewFishboneInput((prev) => ({
-                    ...prev,
-                    category: e.target.value as keyof CapaFishboneFactors,
-                  }))
-                }
-                className="px-2.5 py-1 text-xs rounded-lg bg-white border border-slate-200 font-bold text-slate-800 cursor-pointer"
-              >
-                <option value="man">Man (Personnel / Training)</option>
-                <option value="machine">Machine (Tooling / Equipment)</option>
-                <option value="material">Material (Yarn / Trims / Dye)</option>
-                <option value="method">Method (SOP / Procedure)</option>
-                <option value="measurement">Measurement (Inspection / Gauge)</option>
-                <option value="milieu">Milieu (Environment / Workplace)</option>
-              </select>
-              <input
-                type="text"
-                value={newFishboneInput.value}
-                onChange={(e) =>
-                  setNewFishboneInput((prev) => ({ ...prev, value: e.target.value }))
-                }
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleAddFishboneFactor();
-                  }
-                }}
-                placeholder="Enter contributing factor and press Add..."
-                className="flex-1 min-w-[200px] px-3 py-1 text-xs rounded-lg bg-white border border-slate-200 text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-              />
-              <button
-                type="button"
-                onClick={handleAddFishboneFactor}
-                className="px-3 py-1 text-xs font-bold rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer"
-              >
-                Add Factor
-              </button>
-            </div>
-
-            {/* Render 6M Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs">
-              {[
-                {
-                  key: 'man',
-                  label: 'Man (Personnel)',
-                  icon: User,
-                  color: 'text-blue-700 bg-blue-50 border-blue-200',
-                },
-                {
-                  key: 'machine',
-                  label: 'Machine (Equipment)',
-                  icon: Layers,
-                  color: 'text-indigo-700 bg-indigo-50 border-indigo-200',
-                },
-                {
-                  key: 'material',
-                  label: 'Material (Fabric/Trims)',
-                  icon: Paperclip,
-                  color: 'text-amber-700 bg-amber-50 border-amber-200',
-                },
-                {
-                  key: 'method',
-                  label: 'Method (SOPs/Processes)',
-                  icon: FileText,
-                  color: 'text-emerald-700 bg-emerald-50 border-emerald-200',
-                },
-                {
-                  key: 'measurement',
-                  label: 'Measurement (Gauges/QA)',
-                  icon: CheckCircle2,
-                  color: 'text-purple-700 bg-purple-50 border-purple-200',
-                },
-                {
-                  key: 'milieu',
-                  label: 'Milieu (Environment/Climate)',
-                  icon: Building2,
-                  color: 'text-cyan-700 bg-cyan-50 border-cyan-200',
-                },
-              ].map(({ key, label, icon: IconComp, color }) => {
-                const factors = fishbone[key as keyof CapaFishboneFactors] || [];
-                return (
-                  <div
-                    key={key}
-                    className="p-3 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2"
-                  >
-                    <div className="flex items-center gap-1.5 font-bold text-slate-800">
-                      <IconComp className="w-3.5 h-3.5 text-slate-500" />
-                      <span>{label}</span>
-                      <span className="ml-auto text-[10px] font-mono text-slate-400">
-                        {factors.length}
-                      </span>
-                    </div>
-
-                    <div className="space-y-1">
-                      {factors.length === 0 ? (
-                        <span className="text-[11px] text-slate-400 italic block">
-                          No factors tagged
-                        </span>
-                      ) : (
-                        factors.map((factor, fIdx) => (
-                          <div
-                            key={fIdx}
-                            className={`flex items-center justify-between gap-1 p-1.5 rounded-lg border text-[11px] ${color}`}
-                          >
-                            <span className="truncate" title={factor}>
-                              {factor}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleRemoveFishboneFactor(key as keyof CapaFishboneFactors, fIdx)
-                              }
-                              className="text-slate-400 hover:text-rose-600 transition-colors p-0.5 cursor-pointer"
-                            >
-                              <X className="w-3 h-3" />
-                            </button>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
           {/* Primary Root Cause Summary & Supporting Evidence */}
-          <div className="space-y-3 pt-3 border-t border-slate-100 text-xs">
+          <div className="space-y-4 text-xs">
             <div>
               <label className="block font-semibold text-slate-700 mb-1">
                 Confirmed Primary Root Cause Summary <span className="text-rose-500">*</span>
               </label>
               <textarea
-                rows={2}
+                rows={3}
                 required
                 value={rootCause}
                 onChange={(e) => setRootCause(e.target.value)}
-                placeholder="Comprehensive statement of confirmed root cause based on 5-Whys and Fishbone findings..."
+                placeholder="Comprehensive statement of confirmed root cause and technical findings..."
                 className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 font-medium leading-relaxed focus:outline-hidden focus:ring-2 focus:ring-blue-500"
               />
             </div>
 
             <div>
               <label className="block font-semibold text-slate-700 mb-1">
-                RCA Supporting Evidence & Data
+                RCA Supporting Evidence &amp; Data
               </label>
               <textarea
                 rows={2}

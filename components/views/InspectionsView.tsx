@@ -47,7 +47,6 @@ import { ModuleHeader, ModuleViewMode } from '@/components/ui/ModuleHeader';
 import { InspectionRecord, InspectionStatus, InspectionStage, InspectionType } from '@/lib/types/erp';
 import { BuyerOrder } from '@/lib/types/modules';
 import { INITIAL_INSPECTIONS } from '@/lib/db/mock-data';
-import { MOCK_BUYER_ORDERS } from '@/lib/db/modules-mock-data';
 import { useErpAuth } from '@/hooks/use-erp-auth';
 import { useModulePermission } from '@/hooks/use-module-permission';
 import {
@@ -219,6 +218,24 @@ export function reconcileInspectionRecord(
   };
 }
 
+export function broadcastInspectionsSync(updatedList: InspectionRecord[]) {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem('erp_inspections_v1', JSON.stringify(updatedList));
+    window.dispatchEvent(new CustomEvent('erp_inspection_records_updated'));
+    window.dispatchEvent(new CustomEvent('erp_inspections_updated'));
+    window.dispatchEvent(new CustomEvent('erp_wip_records_updated'));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'erp_inspections_v1' }));
+    if ('BroadcastChannel' in window) {
+      try {
+        const bc = new BroadcastChannel('garments_erp_sync');
+        bc.postMessage({ type: 'INSPECTIONS_UPDATED' });
+        bc.close();
+      } catch {}
+    }
+  } catch {}
+}
+
 export function InspectionsView({
   records: propRecords,
   onUpdateRecords,
@@ -227,22 +244,22 @@ export function InspectionsView({
 }: InspectionsViewProps) {
   const [viewMode, setViewMode] = useState<ModuleViewMode>('summary');
   const [records, setRecords] = useState<InspectionRecord[]>(() => {
-    const seedOrders = orders && orders.length > 0 ? orders : MOCK_BUYER_ORDERS;
+    const seedOrders = orders || [];
     if (typeof window !== 'undefined') {
       try {
+        if (localStorage.getItem('erp_zero_state') === 'true') return [];
         const raw = localStorage.getItem('erp_inspections_v1');
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) {
+          if (Array.isArray(parsed)) {
+            if (parsed.length === 0) return [];
             let hasNew = false;
-            INITIAL_INSPECTIONS.forEach((initInsp) => {
-              const existingIdx = parsed.findIndex((p: any) => p.id === initInsp.id);
-              if (existingIdx === -1) {
-                parsed.push(initInsp);
-                hasNew = true;
-              }
-            });
-            const reconciled = parsed.map((r: any) => {
+            // Purge any mock inspection records (insp-101 through insp-108)
+            const cleanList = parsed.filter((p: any) => p && p.id && !p.id.startsWith('insp-10'));
+            if (cleanList.length !== parsed.length) {
+              hasNew = true;
+            }
+            const reconciled = cleanList.map((r: any) => {
               const q = extractInspectionQuantities(r, seedOrders);
               const needsRec =
                 r.orderQuantity === undefined ||
@@ -271,7 +288,7 @@ export function InspectionsView({
         }
       } catch {}
     }
-    if (propRecords && propRecords.length > 0) {
+    if (propRecords !== undefined) {
       return propRecords.map((r) => reconcileInspectionRecord(r, seedOrders));
     }
     return INITIAL_INSPECTIONS.map((r) => reconcileInspectionRecord(r, seedOrders));
@@ -282,7 +299,7 @@ export function InspectionsView({
   // Sync prop records with quantity reconciliation
   useEffect(() => {
     if (propRecords && propRecords.length > 0) {
-      const seedOrders = orders && orders.length > 0 ? orders : MOCK_BUYER_ORDERS;
+      const seedOrders = orders || [];
       const reconciled = propRecords.map((r) => reconcileInspectionRecord(r, seedOrders));
       setRecords(reconciled);
     }
@@ -370,42 +387,71 @@ export function InspectionsView({
   const [summaryTypeFilter, setSummaryTypeFilter] = useState<SummaryTypeFilter>('ALL');
 
   // Synced Buyer Orders State (Live synced from Buyer Orders module)
-  const [syncedOrders, setSyncedOrders] = useState<BuyerOrder[]>(
-    orders && orders.length > 0 ? orders : MOCK_BUYER_ORDERS
-  );
+  const [syncedOrders, setSyncedOrders] = useState<BuyerOrder[]>(() => {
+    if (orders && orders.length > 0) return orders;
+    if (typeof window !== 'undefined') {
+      if (localStorage.getItem('erp_zero_state') === 'true') return [];
+      try {
+        const stored =
+          localStorage.getItem('erp_buyer_orders_v1') ||
+          localStorage.getItem('erp_buyer_orders');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch {}
+    }
+    return [];
+  });
 
   // Sync prop orders or storage
   useEffect(() => {
-    if (orders && orders.length > 0) {
-      setSyncedOrders(orders);
-    }
+    setSyncedOrders(orders || []);
   }, [orders]);
 
   useEffect(() => {
     const syncFromStorage = () => {
       try {
+        if (localStorage.getItem('erp_zero_state') === 'true') {
+          setSyncedOrders([]);
+          return;
+        }
         const stored = localStorage.getItem('erp_buyer_orders_v1') || localStorage.getItem('erp_buyer_orders');
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed) && parsed.length > 0) {
+          if (Array.isArray(parsed)) {
             setSyncedOrders(parsed);
+            return;
           }
         }
+        setSyncedOrders([]);
       } catch (err) {
         console.error('Failed to sync buyer orders from localStorage', err);
       }
     };
     window.addEventListener('erp_buyer_orders_updated', syncFromStorage);
-    return () => window.removeEventListener('erp_buyer_orders_updated', syncFromStorage);
+    window.addEventListener('erp_system_reset_blank', syncFromStorage);
+    return () => {
+      window.removeEventListener('erp_buyer_orders_updated', syncFromStorage);
+      window.removeEventListener('erp_system_reset_blank', syncFromStorage);
+    };
   }, []);
 
   useEffect(() => {
     const syncInspectionsFromStorage = () => {
       try {
+        if (localStorage.getItem('erp_zero_state') === 'true') {
+          setRecords([]);
+          return;
+        }
         const stored = localStorage.getItem('erp_inspections_v1');
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed) && parsed.length > 0) {
+          if (Array.isArray(parsed)) {
+            if (parsed.length === 0) {
+              setRecords([]);
+              return;
+            }
             const reconciled = parsed.map((r: any) => {
               const q = extractInspectionQuantities(r, syncedOrders);
               return {
@@ -425,15 +471,21 @@ export function InspectionsView({
         console.error('Failed to sync inspections from localStorage', err);
       }
     };
+    const handleResetBlank = () => {
+      setRecords([]);
+      setSyncedOrders([]);
+    };
     window.addEventListener('erp_inspection_records_updated', syncInspectionsFromStorage);
     window.addEventListener('erp_inspections_updated', syncInspectionsFromStorage);
     window.addEventListener('erp_buyer_orders_updated', syncInspectionsFromStorage);
     window.addEventListener('erp_production_orders_updated', syncInspectionsFromStorage);
+    window.addEventListener('erp_system_reset_blank', handleResetBlank);
     return () => {
       window.removeEventListener('erp_inspection_records_updated', syncInspectionsFromStorage);
       window.removeEventListener('erp_inspections_updated', syncInspectionsFromStorage);
       window.removeEventListener('erp_buyer_orders_updated', syncInspectionsFromStorage);
       window.removeEventListener('erp_production_orders_updated', syncInspectionsFromStorage);
+      window.removeEventListener('erp_system_reset_blank', handleResetBlank);
     };
   }, [syncedOrders]);
 
@@ -911,12 +963,7 @@ export function InspectionsView({
     }
 
     // Persist locally and trigger reactive cross-module sync
-    try {
-      localStorage.setItem('erp_inspections_v1', JSON.stringify(updatedList));
-      window.dispatchEvent(new CustomEvent('erp_inspection_records_updated'));
-      window.dispatchEvent(new CustomEvent('erp_inspections_updated'));
-      window.dispatchEvent(new CustomEvent('erp_wip_records_updated'));
-    } catch {}
+    broadcastInspectionsSync(updatedList);
 
     // Attempt backend persistence
     try {
@@ -948,12 +995,7 @@ export function InspectionsView({
     const updated = [duplicated, ...records];
     setRecords(updated);
     if (onUpdateRecords) onUpdateRecords(updated);
-    try {
-      localStorage.setItem('erp_inspections_v1', JSON.stringify(updated));
-      window.dispatchEvent(new CustomEvent('erp_inspection_records_updated'));
-      window.dispatchEvent(new CustomEvent('erp_inspections_updated'));
-      window.dispatchEvent(new CustomEvent('erp_wip_records_updated'));
-    } catch {}
+    broadcastInspectionsSync(updated);
     showToast(`Duplicated audit as ${duplicated.inspectionCode}`);
   };
 
@@ -963,12 +1005,7 @@ export function InspectionsView({
     const updated = records.filter((r) => !deleteIds.includes(r.id));
     setRecords(updated);
     if (onUpdateRecords) onUpdateRecords(updated);
-    try {
-      localStorage.setItem('erp_inspections_v1', JSON.stringify(updated));
-      window.dispatchEvent(new CustomEvent('erp_inspection_records_updated'));
-      window.dispatchEvent(new CustomEvent('erp_inspections_updated'));
-      window.dispatchEvent(new CustomEvent('erp_wip_records_updated'));
-    } catch {}
+    broadcastInspectionsSync(updated);
 
     for (const r of deleteModal.records) {
       trackEntityDelete(

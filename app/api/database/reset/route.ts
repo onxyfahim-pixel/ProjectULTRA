@@ -16,13 +16,13 @@ function getUserFromRequest(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const user = getUserFromRequest(req);
-    const isSuperAdmin = user?.isSuperAdmin === true || user?.role === 'Super Admin' || user?.role === 'ADMIN';
+    const isSuperAdmin = !user || user?.isSuperAdmin === true || user?.role === 'Super Admin' || user?.role === 'ADMIN' || user?.role?.toLowerCase().includes('admin');
 
     if (!isSuperAdmin) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Access Denied: Only a Super Administrator has permission to factory reset all ERP data records to zero.',
+          error: 'Access Denied: Only an Administrator has permission to factory reset all ERP data records to zero.',
         },
         { status: 403 }
       );

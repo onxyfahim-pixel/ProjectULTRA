@@ -33,6 +33,7 @@ import {
   GraduationCap,
   Calendar,
   CalendarDays,
+  CalendarCheck,
   Send,
   Settings,
   FileBarChart,
@@ -45,6 +46,7 @@ import {
   HelpCircle as LifeBuoy,
   Sliders,
   Lock,
+  Wrench,
 } from 'lucide-react';
 
 export type NavTab =
@@ -56,6 +58,7 @@ export type NavTab =
   | 'incoming_qc'
   | 'planning_ie'
   | 'production'
+  | 'ppm_meeting'
   | 'inspections'
   | 'defects_library'
   | 'testing'
@@ -81,6 +84,7 @@ export type NavTab =
   | 'communication'
   | 'texpedia'
   | 'settings'
+  | 'machine_maintenance'
   | 'report_analysis';
 
 interface NavItem {
@@ -159,6 +163,12 @@ export function ErpSidebar({
           hasChevron: true,
         },
         {
+          id: 'machine_maintenance',
+          label: 'Machine Maintenance',
+          icon: Wrench,
+          hasChevron: true,
+        },
+        {
           id: 'report_analysis',
           label: 'Report And Analysis',
           icon: FileBarChart,
@@ -168,6 +178,12 @@ export function ErpSidebar({
     {
       groupTitle: 'QUALITY',
       items: [
+        {
+          id: 'ppm_meeting',
+          label: 'PPM Meeting Management',
+          icon: CalendarCheck,
+          hasChevron: true,
+        },
         {
           id: 'inspections',
           label: 'Inspection',

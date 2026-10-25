@@ -48,6 +48,7 @@ const SEARCHABLE_MODULES = [
   { id: 'kpi_management', label: 'KPI Management & DHU Analysis', category: 'MAIN' },
   { id: 'quality_goals', label: 'Quality Goal & Achieve', category: 'MAIN' },
   { id: 'report_analysis', label: 'Report And Analysis', category: 'MAIN' },
+  { id: 'ppm_meeting', label: 'PPM Meeting Management (Pre-Production Quality Sign-off)', category: 'QUALITY' },
   { id: 'inspections', label: 'In-line & Final Inspections (AQL 2.5)', category: 'QUALITY' },
   { id: 'defects_library', label: 'Defect Library & Fixes', category: 'QUALITY' },
   { id: 'capa', label: 'CAPA (8D Corrective Actions)', category: 'QUALITY' },

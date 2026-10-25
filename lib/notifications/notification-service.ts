@@ -273,6 +273,33 @@ export const MODULE_ALERT_CATALOG: ModuleAlertDefinition[] = [
     defaultSeverity: 'info',
     defaultRoles: ['Super Admin', 'QC Manager', 'Inspector', 'Viewer'],
   },
+  {
+    id: 'ppm_action_overdue',
+    name: 'PPM Action Item Overdue Alert',
+    module: 'ppm_meeting',
+    category: 'QUALITY_QC',
+    description: 'Triggered when a Pre-Production Meeting corrective action item passes its committed target deadline without completion.',
+    defaultSeverity: 'urgent',
+    defaultRoles: ['Super Admin', 'QC Manager', 'Inspector'],
+  },
+  {
+    id: 'ppm_meeting_scheduled',
+    name: 'New Pre-Production (PPM) Meeting Scheduled',
+    module: 'ppm_meeting',
+    category: 'QUALITY_QC',
+    description: 'Notifies merchandising, QA, production, and IE floor teams when a PPM meeting is convened for an upcoming bulk order.',
+    defaultSeverity: 'info',
+    defaultRoles: ['Super Admin', 'QC Manager', 'Inspector', 'Viewer'],
+  },
+  {
+    id: 'ppm_checklist_pending',
+    name: 'PPM Pre-Production Checklist Pending Sign-off',
+    module: 'ppm_meeting',
+    category: 'QUALITY_QC',
+    description: 'Alert when critical checklist items (fit sample, tech pack, lab test) remain pending within 48 hours of planned cutting start.',
+    defaultSeverity: 'warning',
+    defaultRoles: ['Super Admin', 'QC Manager'],
+  },
 ];
 
 // Seed initial notifications demonstrating all key module alerts

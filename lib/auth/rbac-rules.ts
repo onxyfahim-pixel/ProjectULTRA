@@ -46,6 +46,7 @@ export const ERP_MODULE_CATALOG: ModuleCategoryGroup[] = [
   {
     category: 'Quality & Inspection',
     modules: [
+      { id: 'ppm_meeting', name: 'PPM Meeting Management' },
       { id: 'incoming_qc', name: 'Incoming QC' },
       { id: 'production', name: 'Production Quality' },
       { id: 'inspections', name: 'Inspections' },
@@ -80,6 +81,7 @@ export const ERP_MODULE_CATALOG: ModuleCategoryGroup[] = [
       { id: 'events', name: 'Factory Events' },
       { id: 'communication', name: 'Communication Portal' },
       { id: 'texpedia', name: 'Texpedia' },
+      { id: 'machine_maintenance', name: 'Machine Maintenance Management' },
     ],
   },
   {
@@ -194,6 +196,8 @@ export const DEFAULT_SYSTEM_ROLES: RoleDefinition[] = [
         'customer_complaint',
         'sub_supplier',
         'risk_assessment',
+        'ppm_meeting',
+        'machine_maintenance',
       ];
       allowed.forEach((id) => {
         p[id] = {
@@ -226,6 +230,7 @@ export const DEFAULT_SYSTEM_ROLES: RoleDefinition[] = [
         'report_analysis',
         'quality_goals',
         'audit',
+        'ppm_meeting',
       ];
       operational.forEach((id) => {
         p[id] = {

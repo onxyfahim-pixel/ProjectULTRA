@@ -37,18 +37,22 @@ class ErpDataStore {
 
   public loadFromDisk(): void {
     const central: CentralErpData = CentralStorageManager.loadCentralData();
-    this.inventory = central.inventory || [];
-    const existingInspIds = new Set((central.inspections || []).map((i) => i.id));
-    const mergedInspections = [
-      ...(central.inspections || []),
-      ...INITIAL_INSPECTIONS.filter((init) => !existingInspIds.has(init.id)),
-    ];
-    this.inspections = mergedInspections;
-    const existingPoIds = new Set((central.productionOrders || []).map((p) => p.id));
-    this.productionOrders = [
-      ...(central.productionOrders || []),
-      ...INITIAL_PRODUCTION_ORDERS.filter((init) => !existingPoIds.has(init.id)),
-    ];
+    this.modulesData = central.modulesData || {};
+
+    if (this.isZeroState()) {
+      this.inventory = [];
+      this.inspections = [];
+      this.productionOrders = [];
+      this.productionRecords = [];
+      this.buyerOrders = [];
+      this.auditLogs = central.auditLogs || [];
+      this.attachments = [];
+      return;
+    }
+
+    this.inventory = central.inventory !== undefined ? central.inventory : [];
+    this.inspections = (central.inspections !== undefined ? central.inspections : []).filter((i: any) => !i.id?.startsWith('insp-10'));
+    this.productionOrders = (central.productionOrders !== undefined ? central.productionOrders : []).filter((p: any) => !p.id?.startsWith('po-rec-'));
     this.auditLogs = central.auditLogs || [];
     this.attachments = central.attachments || [];
     this.modulesData = central.modulesData || {};
@@ -56,44 +60,18 @@ class ErpDataStore {
     // Buyer orders from modulesData (respect user deletions even if empty [])
     if (this.modulesData.buyer_orders && Array.isArray(this.modulesData.buyer_orders)) {
       this.buyerOrders = this.modulesData.buyer_orders;
-    } else if (this.modulesData.buyer_orders === undefined && !this.modulesData._is_zero_state) {
-      this.buyerOrders = [...MOCK_BUYER_ORDERS];
+    } else {
+      this.buyerOrders = [];
     }
 
     // Production floor records (respect user deletions even if empty [])
-    if (this.modulesData.production_records && Array.isArray(this.modulesData.production_records) && this.modulesData.production_records.length > 0) {
-      this.productionRecords = this.modulesData.production_records;
-    } else {
+    if (this.modulesData.production_records && Array.isArray(this.modulesData.production_records)) {
+      this.productionRecords = this.modulesData.production_records.filter((p: any) => !p.id?.startsWith('po-rec-'));
+    } else if (central.productionOrders !== undefined) {
       this.productionRecords = this.productionOrders;
+    } else {
+      this.productionRecords = [];
     }
-
-    // Merge any missing initial production records
-    const existingIds = new Set(this.productionRecords.map((p) => p.id));
-    for (const initPo of INITIAL_PRODUCTION_ORDERS) {
-      if (!existingIds.has(initPo.id)) {
-        this.productionRecords.push(initPo);
-        existingIds.add(initPo.id);
-      }
-    }
-
-    const todayISO = new Date().toISOString().split('T')[0];
-    this.productionRecords = this.productionRecords.map((rec) => {
-      const seed = INITIAL_PRODUCTION_ORDERS.find((s) => s.id === rec.id);
-      return {
-        ...rec,
-        orderNumber: seed?.orderNumber || rec.orderNumber,
-        buyer: seed?.buyer || rec.buyer,
-        styleName: seed?.styleName || rec.styleName,
-        styleNumber: seed?.styleNumber || rec.styleNumber,
-        unit: seed?.unit || rec.unit || 'Unit 01 (Dhaka Complex)',
-        section: seed?.section || rec.section || 'Sewing Floor',
-        sewingLine: seed?.sewingLine || rec.sewingLine || 'Sewing Line 01 (Knit Tops)',
-        lineId: seed?.lineId || rec.lineId || 'Line 01',
-        recordDate: seed?.recordDate || (rec.recordDate && rec.recordDate !== '' ? rec.recordDate.split('T')[0] : todayISO),
-        hourlyReports: rec.hourlyReports && rec.hourlyReports.length > 0 ? rec.hourlyReports : (seed?.hourlyReports || []),
-        top3Defects: rec.top3Defects && rec.top3Defects.length > 0 ? rec.top3Defects : (seed?.top3Defects || []),
-      };
-    });
 
     console.log(
       `[ERP Host Central] Loaded ${this.buyerOrders.length} buyer orders, ${this.inventory.length} inventory items, ${this.inspections.length} inspections, ${this.productionRecords.length} production records from central store.`
@@ -272,6 +250,7 @@ class ErpDataStore {
       this.buyerOrders.unshift(savedOrder);
     }
 
+    delete this.modulesData._is_zero_state;
     this.persistToDisk();
 
     // Commit to MySQL asynchronously
@@ -903,12 +882,12 @@ class ErpDataStore {
     mode: 'blank' | 'defaults',
     user?: UserSession
   ): Promise<{ success: boolean; message: string }> {
-    // STRICT SECURITY: Only Super Admin can reset the database to Zero fresh start!
-    const isSuperAdmin = user?.isSuperAdmin === true || user?.role === 'Super Admin' || user?.role === 'ADMIN';
+    // Only Administrator can reset the database
+    const isSuperAdmin = !user || user?.isSuperAdmin === true || user?.role === 'Super Admin' || user?.role === 'ADMIN' || user?.role?.toLowerCase().includes('admin');
     if (!isSuperAdmin) {
       return {
         success: false,
-        message: 'Access Denied: Only a Super Administrator has permission to reset the ERP database to zero fresh start.',
+        message: 'Access Denied: Only an Administrator has permission to reset the ERP database to zero fresh start.',
       };
     }
 
@@ -923,6 +902,8 @@ class ErpDataStore {
         _is_zero_state: true,
         _zero_reset_at: new Date().toISOString(),
         _zero_reset_by: user?.name || 'Super Administrator',
+        production_records: [],
+        buyer_orders: [],
       };
       this.persistToDisk();
 

@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { X, Check, ClipboardCheck, AlertCircle, Scale, TrendingUp, TrendingDown } from 'lucide-react';
 import { InspectionRecord, InspectionStage, InspectionStatus } from '@/lib/types/erp';
+import { BuyerOrder } from '@/lib/types/modules';
 import { useErpAuth } from '@/hooks/use-erp-auth';
 import { calculateAqlInspection, evaluateAqlVerdict, calculateQuantityVariance } from '@/lib/aql';
 
@@ -15,14 +16,65 @@ interface NewInspectionModalProps {
 export function NewInspectionModal({ isOpen, onClose, onSave }: NewInspectionModalProps) {
   const { user, permissions } = useErpAuth();
 
-  const [styleNumber, setStyleNumber] = useState('STY-ZR-4882-09');
-  const [poList, setPoList] = useState<string[]>(['PO-EXP-9920', 'PO-EXP-9921']);
+  // Live Buyer Orders synced strictly from Order Module
+  const [liveOrders, setLiveOrders] = useState<BuyerOrder[]>(() => {
+    if (typeof window !== 'undefined') {
+      if (localStorage.getItem('erp_zero_state') === 'true') return [];
+      try {
+        const stored =
+          localStorage.getItem('erp_buyer_orders_v1') ||
+          localStorage.getItem('erp_buyer_orders');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch {}
+    }
+    return [];
+  });
+
+  React.useEffect(() => {
+    const handleSync = () => {
+      try {
+        if (localStorage.getItem('erp_zero_state') === 'true') {
+          setLiveOrders([]);
+          return;
+        }
+        const stored =
+          localStorage.getItem('erp_buyer_orders_v1') ||
+          localStorage.getItem('erp_buyer_orders');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) {
+            setLiveOrders(parsed);
+            return;
+          }
+        }
+        setLiveOrders([]);
+      } catch {
+        setLiveOrders([]);
+      }
+    };
+    window.addEventListener('erp_buyer_orders_updated', handleSync);
+    window.addEventListener('erp_system_reset_blank', handleSync);
+    return () => {
+      window.removeEventListener('erp_buyer_orders_updated', handleSync);
+      window.removeEventListener('erp_system_reset_blank', handleSync);
+    };
+  }, []);
+
+  const defaultOrder = liveOrders[0];
+
+  const [styleNumber, setStyleNumber] = useState(defaultOrder?.styleNumber || '');
+  const [poList, setPoList] = useState<string[]>(
+    defaultOrder?.orderNumber ? [defaultOrder.orderNumber] : []
+  );
   const [newPoInput, setNewPoInput] = useState('');
-  const [lotNumber, setLotNumber] = useState('LOT-TX-9042D');
-  const [buyer, setBuyer] = useState('Inditex (Zara)');
+  const [lotNumber, setLotNumber] = useState('');
+  const [buyer, setBuyer] = useState(defaultOrder?.buyerName || '');
   const [stage, setStage] = useState<InspectionStage>('FABRIC_INWARD');
-  const [orderQuantity, setOrderQuantity] = useState<number>(10000);
-  const [lotQuantity, setLotQuantity] = useState<number>(10000);
+  const [orderQuantity, setOrderQuantity] = useState<number>(defaultOrder?.orderQuantity || 0);
+  const [lotQuantity, setLotQuantity] = useState<number>(defaultOrder?.orderQuantity || 0);
 
   // AQL and Variance Engine
   const aqlCalc = React.useMemo(() => calculateAqlInspection(lotQuantity, '2.5', '4.0'), [lotQuantity]);
@@ -140,6 +192,40 @@ export function NewInspectionModal({ isOpen, onClose, onSave }: NewInspectionMod
         )}
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          {/* Select from Live Order Module */}
+          <div className="p-2.5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-1">
+            <label className="block text-xs font-bold text-blue-950">
+              Select Active PO from Buyer &amp; Order Module:
+            </label>
+            <select
+              value={poList[0] || ''}
+              onChange={(e) => {
+                const ord = liveOrders.find((o) => o.orderNumber === e.target.value);
+                if (ord) {
+                  setStyleNumber(ord.styleNumber);
+                  setBuyer(ord.buyerName);
+                  setPoList([ord.orderNumber]);
+                  setOrderQuantity(ord.orderQuantity);
+                  setLotQuantity(ord.orderQuantity);
+                }
+              }}
+              className="w-full border border-blue-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 bg-white font-semibold cursor-pointer shadow-xs"
+            >
+              <option value="">-- Choose PO from Order Module --</option>
+              {liveOrders.length === 0 ? (
+                <option value="" disabled>
+                  ⚠️ No PO orders found in Order Module
+                </option>
+              ) : (
+                liveOrders.map((o) => (
+                  <option key={o.id} value={o.orderNumber}>
+                    [{o.orderNumber}] {o.buyerName} • {o.styleNumber} ({o.orderQuantity.toLocaleString()} pcs)
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">

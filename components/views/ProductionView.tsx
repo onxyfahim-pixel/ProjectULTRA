@@ -80,6 +80,7 @@ import {
   isWashingSectionRecord,
   isQualitySectionRecord,
   calculateRecordCheckedQty,
+  calculateRecordTargetQty,
 } from '@/lib/db/production-records-store';
 
 interface ProductionViewProps {
@@ -134,10 +135,29 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
   const { canCreate, canEdit, canDelete, canExport, canReview, canApprove } = useModulePermission('production');
   const [viewMode, setViewMode] = useState<ModuleViewMode>('summary');
   const [orders, setOrders] = useState<ProductionOrder[]>(() => {
-    if (propOrders && propOrders.length > 0) return propOrders;
-    return getProductionRecords();
+    if (propOrders !== undefined) return propOrders.filter((o) => !o.id.startsWith('po-rec-'));
+    if (typeof window !== 'undefined' && localStorage.getItem('erp_zero_state') === 'true') return [];
+    return getProductionRecords().filter((o) => !o.id.startsWith('po-rec-'));
   });
   const [subView, setSubView] = useState<ProductionSubView>({ type: 'none' });
+
+  // Auto-clean any lingering mock records (po-rec-01..20) from storage
+  React.useEffect(() => {
+    try {
+      const raw = localStorage.getItem('erp_production_orders_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const sanitized = parsed.filter((o: any) => o && o.id && !o.id.startsWith('po-rec-'));
+          if (sanitized.length !== parsed.length) {
+            localStorage.setItem('erp_production_orders_v1', JSON.stringify(sanitized));
+            setOrders(sanitized);
+            window.dispatchEvent(new CustomEvent('erp_production_records_updated'));
+          }
+        }
+      }
+    } catch {}
+  }, []);
 
   // Modal States
   const [isAddOrderOpen, setIsAddOrderOpen] = useState(false);
@@ -216,8 +236,15 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
       const live = getProductionRecords();
       setOrders(live);
     };
+    const handleResetBlank = () => {
+      setOrders([]);
+    };
     window.addEventListener('erp_production_records_updated', handleLiveRecordSync);
-    return () => window.removeEventListener('erp_production_records_updated', handleLiveRecordSync);
+    window.addEventListener('erp_system_reset_blank', handleResetBlank);
+    return () => {
+      window.removeEventListener('erp_production_records_updated', handleLiveRecordSync);
+      window.removeEventListener('erp_system_reset_blank', handleResetBlank);
+    };
   }, []);
 
   // Keep details sub-view in sync when orders update
@@ -252,9 +279,10 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
   }, []);
 
   const updateOrders = (updated: ProductionOrder[]) => {
-    setOrders(updated);
-    saveProductionRecords(updated);
-    onUpdateOrders?.(updated);
+    const clean = updated.filter((o) => !o.id.startsWith('po-rec-'));
+    setOrders(clean);
+    saveProductionRecords(clean);
+    onUpdateOrders?.(clean);
   };
 
   // Orders matching active Date Range (used for Summary and real metrics calculation)
@@ -316,7 +344,7 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
     // 1. Sewing
     const sewingList = summaryOrders.filter((o) => isSewingSectionRecord(o));
     const sewingQty = sewingList.reduce((s, o) => s + calculateRecordCheckedQty(o), 0);
-    const sewingTarget = sewingList.reduce((s, o) => s + (o.targetQuantity || 0), 0);
+    const sewingTarget = sewingList.reduce((s, o) => s + calculateRecordTargetQty(o), 0);
     const sewingEff = sewingList.length > 0 ? (sewingList.reduce((s, o) => s + (o.efficiencyPercent || 82), 0) / sewingList.length).toFixed(1) : '0';
     const sewingRej = sewingList.reduce((s, o) => s + (o.rejectQuantity || 0), 0);
     const sewingDefects = sewingList.reduce((s, o) => s + (o.totalDefects || 0), 0);
@@ -325,21 +353,21 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
     // 2. Finishing
     const finishingList = summaryOrders.filter((o) => isFinishingSectionRecord(o));
     const finishingQty = finishingList.reduce((s, o) => s + calculateRecordCheckedQty(o), 0);
-    const finishingTarget = finishingList.reduce((s, o) => s + (o.targetQuantity || 0), 0);
+    const finishingTarget = finishingList.reduce((s, o) => s + calculateRecordTargetQty(o), 0);
     const finishingEff = finishingList.length > 0 ? (finishingList.reduce((s, o) => s + (o.efficiencyPercent || 85), 0) / finishingList.length).toFixed(1) : '0';
     const finishingRej = finishingList.reduce((s, o) => s + (o.rejectQuantity || 0), 0);
 
     // 3. Cutting
     const cuttingList = summaryOrders.filter((o) => isCuttingSectionRecord(o));
     const cuttingQty = cuttingList.reduce((s, o) => s + calculateRecordCheckedQty(o), 0);
-    const cuttingTarget = cuttingList.reduce((s, o) => s + (o.targetQuantity || 0), 0);
+    const cuttingTarget = cuttingList.reduce((s, o) => s + calculateRecordTargetQty(o), 0);
     const cuttingEff = cuttingList.length > 0 ? (cuttingList.reduce((s, o) => s + (o.efficiencyPercent || 90), 0) / cuttingList.length).toFixed(1) : '0';
     const cuttingRej = cuttingList.reduce((s, o) => s + (o.rejectQuantity || 0), 0);
 
     // 4. Packing
     const packingList = summaryOrders.filter((o) => isPackingSectionRecord(o));
     const packingQty = packingList.reduce((s, o) => s + calculateRecordCheckedQty(o), 0);
-    const packingTarget = packingList.reduce((s, o) => s + (o.targetQuantity || 0), 0);
+    const packingTarget = packingList.reduce((s, o) => s + calculateRecordTargetQty(o), 0);
     const packingCartons = Math.ceil(packingQty / 24);
 
     // 5. Washing & Other
@@ -353,7 +381,7 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
           !isPackingSectionRecord(o))
     );
     const otherQty = otherList.reduce((s, o) => s + calculateRecordCheckedQty(o), 0);
-    const otherTarget = otherList.reduce((s, o) => s + (o.targetQuantity || 0), 0);
+    const otherTarget = otherList.reduce((s, o) => s + calculateRecordTargetQty(o), 0);
 
     const totalAllSectionQty = sewingQty + finishingQty + cuttingQty + packingQty + otherQty;
 
@@ -401,7 +429,7 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
   }, [summaryOrders]);
 
   const totalOrders = summaryOrders.length;
-  const totalTarget = summaryOrders.reduce((sum, o) => sum + (o.targetQuantity || 0), 0);
+  const totalTarget = summaryOrders.reduce((sum, o) => sum + calculateRecordTargetQty(o), 0);
   const totalCompleted = summaryOrders.reduce((sum, o) => sum + (o.completedQuantity || 0), 0);
 
   // Real inspected / checked pieces count:
@@ -682,6 +710,9 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
             operatorCount: data.operatorCount,
             supervisorName: data.supervisorName,
             remarks: data.remarks,
+            smvTarget: data.smvTarget ?? o.smvTarget,
+            hourlyTarget: data.hourlyTarget ?? o.hourlyTarget,
+            shiftTarget: data.shiftTarget ?? o.shiftTarget,
           };
           return savedOrder;
         }
@@ -736,6 +767,9 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
         operatorCount: data.operatorCount,
         supervisorName: data.supervisorName,
         remarks: data.remarks,
+        smvTarget: data.smvTarget,
+        hourlyTarget: data.hourlyTarget,
+        shiftTarget: data.shiftTarget,
         recordDate: data.recordDate || new Date().toISOString().split('T')[0],
         createdAt: data.createdAt || new Date().toISOString(),
       };
@@ -1044,27 +1078,36 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
     },
     {
       key: 'production_target',
-      header: 'Total Production / Target',
+      header: 'Output / Floor Target',
       sortable: true,
       align: 'right',
       accessor: (row) => row.completedQuantity,
       cell: (row) => {
-        const target = row.targetQuantity || 1;
+        const target = calculateRecordTargetQty(row);
         const comp = row.completedQuantity || 0;
-        const pct = Math.min(Math.round((comp / target) * 100), 100);
+        const pct = target > 0 ? Math.round((comp / target) * 100) : 0;
         return (
-          <div className="text-right min-w-[130px]">
+          <div className="text-right min-w-[135px]">
             <div className="font-mono font-bold text-slate-900 text-xs">
               {comp.toLocaleString()}{' '}
               <span className="text-[10px] text-slate-400 font-normal">/ {target.toLocaleString()}</span>
             </div>
-            <div className="text-[10px] text-emerald-600 font-semibold mb-1">{pct}% achieved</div>
+            <div className="flex items-center justify-end gap-1.5 text-[10px] mb-1">
+              <span className={`font-semibold ${pct >= 90 ? 'text-emerald-600' : pct >= 70 ? 'text-blue-600' : 'text-amber-600'}`}>
+                {pct}% target
+              </span>
+              {row.targetQuantity > 0 && (
+                <span className="text-[9px] text-slate-400 font-mono" title="Buyer Order Total WIP">
+                  (WIP: {row.targetQuantity.toLocaleString()})
+                </span>
+              )}
+            </div>
             <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all duration-500 ${
                   pct >= 85 ? 'bg-emerald-500' : pct >= 65 ? 'bg-blue-600' : 'bg-amber-500'
                 }`}
-                style={{ width: `${pct}%` }}
+                style={{ width: `${Math.min(pct, 100)}%` }}
               />
             </div>
           </div>
@@ -1235,6 +1278,18 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
             <button
               type="button"
               onClick={() => {
+                setSubView({ type: 'mobile_entry', order: row });
+              }}
+              className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 border border-blue-200 cursor-pointer"
+              title="Mobile QC / Quick Touch Entry Edit"
+            >
+              <Smartphone className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => {
                 setSubView({ type: 'edit_record', order: row });
               }}
               className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 border border-slate-200 cursor-pointer"
@@ -1385,6 +1440,7 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
           outputLogs={outputLogs}
           onBack={() => setSubView({ type: 'none' })}
           onEdit={(ord) => setSubView({ type: 'edit_record', order: ord })}
+          onMobileEdit={(ord) => setSubView({ type: 'mobile_entry', order: ord })}
           onDelete={(ord) => {
             setRecordDeleteModal({ isOpen: true, orders: [ord] });
           }}
@@ -1582,12 +1638,12 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
                   delta={{ value: `${summaryOrders.length} records`, isPositive: true }}
                 />
                 <StatCard
-                  title="Target Quantity"
+                  title="Daily Floor Target"
                   value={totalTarget > 0 ? `${(totalTarget / 1000).toFixed(1)}k pcs` : '0 pcs'}
-                  subtitle={`Across ${totalOrders} production orders`}
+                  subtitle={`Calculated from shift & hourly target pace`}
                   icon={Layers}
                   tone="indigo"
-                  delta={{ value: 'Real Record Pace', isPositive: true }}
+                  delta={{ value: `${completionRate}% Achieved`, isPositive: completionRate >= 85 }}
                 />
                 <StatCard
                   title="Floor Efficiency"

@@ -7,6 +7,12 @@ import {
   PdfSignatureMode,
 } from '@/lib/pdf/pdf-header-store';
 import { INITIAL_PRODUCTION_ORDERS } from '@/lib/db/mock-data';
+import {
+  calculateRecordTargetQty,
+  calculateRecordHourlyTarget,
+  calculateRecordEfficiency,
+  getRecordTop3Defects,
+} from '@/lib/db/production-records-store';
 
 export type FooterSignatureMode = PdfSignatureMode;
 
@@ -63,7 +69,7 @@ export function getOrderHourlyReports(order: ProductionOrder): HourlyReportEntry
     '15:00 - 16:00',
     '16:00 - 17:00',
   ];
-  const targetPerHr = Math.round((order.targetQuantity || 1200) / 8);
+  const targetPerHr = calculateRecordHourlyTarget(order);
   const compPerHr = Math.round((order.completedQuantity || 1000) / 8);
   const defPerHr = Math.max(1, Math.round((order.totalDefects || 16) / 8));
   const rejPerHr = Math.max(0, Math.round((order.rejectQuantity || 0) / 8));
@@ -92,12 +98,12 @@ export function getOrderHourlyReports(order: ProductionOrder): HourlyReportEntry
 
 export function computeProductionKpis(orders: ProductionOrder[]) {
   const totalOrders = orders.length;
-  const totalTarget = orders.reduce((sum, o) => sum + (o.targetQuantity || 0), 0);
+  const totalTarget = orders.reduce((sum, o) => sum + calculateRecordTargetQty(o), 0);
   const totalProduced = orders.reduce((sum, o) => sum + (o.completedQuantity || 0), 0);
   const totalDefects = orders.reduce((sum, o) => sum + (o.totalDefects || 0), 0);
   
   // Calculate weighted or average efficiency
-  const totalEfficiencySum = orders.reduce((sum, o) => sum + (o.efficiencyPercent || 0), 0);
+  const totalEfficiencySum = orders.reduce((sum, o) => sum + calculateRecordEfficiency(o), 0);
   const avgEfficiency = totalOrders > 0 ? Math.round(totalEfficiencySum / totalOrders) : 0;
 
   // Average DHU
@@ -155,9 +161,24 @@ export function exportProductionSummaryPdf(
 
     const rowsHtml = orders
       .map((o, idx) => {
-        const variance = (o.completedQuantity || 0) - (o.targetQuantity || 0);
+        const dailyTarget = calculateRecordTargetQty(o);
+        const variance = (o.completedQuantity || 0) - dailyTarget;
         const varColor = variance >= 0 ? '#047857' : '#b91c1c';
-        const effColor = (o.efficiencyPercent || 0) >= 80 ? '#047857' : (o.efficiencyPercent || 0) >= 65 ? '#2563eb' : '#b45309';
+        const eff = calculateRecordEfficiency(o);
+        const effColor = eff >= 80 ? '#047857' : eff >= 65 ? '#2563eb' : '#b45309';
+        const topDefs = getRecordTop3Defects(o);
+        const topDefsHtml =
+          topDefs.length > 0
+            ? topDefs
+                .map(
+                  (d, i) => `
+              <div style="font-size: 7.5px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                <strong style="color: #b45309;">#${i + 1}</strong> ${d.defectType} <span style="color: #64748b; font-family: monospace;">(${d.count})</span>
+              </div>
+            `
+                )
+                .join('')
+            : `<span style="font-size: 7.5px; color: #047857; font-weight: 700;">✓ Clean Pass</span>`;
 
         return `
           <tr style="border-bottom: 1px solid #f1f5f9; ${idx % 2 === 1 ? 'background-color: #f8fafc;' : ''}">
@@ -175,7 +196,8 @@ export function exportProductionSummaryPdf(
             </td>
             <td style="font-size: 9px; font-weight: 600; color: #475569;">${o.buyer || '-'}</td>
             <td style="text-align: right; font-family: monospace; font-size: 9px; color: #475569;">
-              ${(o.targetQuantity || 0).toLocaleString()}
+              ${dailyTarget.toLocaleString()}
+              <div style="font-size: 7.5px; color: #94a3b8;">WIP: ${(o.targetQuantity || 0).toLocaleString()}</div>
             </td>
             <td style="text-align: right; font-family: monospace; font-size: 9px; font-weight: 700; color: #0f172a;">
               ${(o.completedQuantity || 0).toLocaleString()}
@@ -184,10 +206,13 @@ export function exportProductionSummaryPdf(
               ${variance > 0 ? '+' : ''}${variance.toLocaleString()}
             </td>
             <td style="text-align: center; font-family: monospace; font-size: 9px; font-weight: 700; color: ${effColor};">
-              ${o.efficiencyPercent || 0}%
+              ${eff}%
             </td>
             <td style="text-align: center; font-family: monospace; font-size: 9px; color: #b45309;">
               ${o.dhuRate ?? o.defectRate ?? 0}%
+            </td>
+            <td style="font-size: 8px; min-width: 110px;">
+              ${topDefsHtml}
             </td>
             <td style="text-align: center;">
               <span style="display: inline-block; font-size: 7.5px; font-weight: 700; padding: 2px 6px; border-radius: 9999px; text-transform: uppercase; background: ${
@@ -441,11 +466,12 @@ export function exportProductionSummaryPdf(
                 <th style="width: 90px;">Line / Section</th>
                 <th>Style Name &amp; Ref</th>
                 <th style="width: 90px;">Buyer</th>
-                <th style="width: 70px; text-align: right;">Target</th>
+                <th style="width: 75px; text-align: right;">Floor Target</th>
                 <th style="width: 70px; text-align: right;">Actual</th>
                 <th style="width: 60px; text-align: right;">Variance</th>
                 <th style="width: 65px; text-align: center;">Efficiency</th>
                 <th style="width: 65px; text-align: center;">DHU %</th>
+                <th style="width: 130px;">Top 3 Defects</th>
                 <th style="width: 75px; text-align: center;">Status</th>
                 <th style="width: 85px;">Supervisor</th>
                 <th style="width: 90px; text-align: center;">Reviewed By</th>
@@ -535,7 +561,15 @@ export function exportProductionSummaryExcel(
     const dateStr = new Date().toISOString().split('T')[0];
 
     const rows = orders.map((o) => {
-      const variance = (o.completedQuantity || 0) - (o.targetQuantity || 0);
+      const dailyTarget = calculateRecordTargetQty(o);
+      const variance = (o.completedQuantity || 0) - dailyTarget;
+      const eff = calculateRecordEfficiency(o);
+      const topDefs = getRecordTop3Defects(o);
+      const topDefsText =
+        topDefs.length > 0
+          ? topDefs.map((td, i) => `#${i + 1} ${td.defectType} (${td.count} pcs - ${td.percentage}%)`).join('; ')
+          : 'Clean Pass (0 defects)';
+
       return `
         <tr>
           <td>${o.orderNumber}</td>
@@ -546,12 +580,14 @@ export function exportProductionSummaryExcel(
           <td>${o.buyer || ''}</td>
           <td>${o.styleName}</td>
           <td>${o.styleNumber || ''}</td>
-          <td>${o.targetQuantity || 0}</td>
+          <td>${dailyTarget}</td>
           <td>${o.completedQuantity || 0}</td>
           <td>${variance}</td>
-          <td>${o.efficiencyPercent || 0}%</td>
+          <td>${o.targetQuantity || 0}</td>
+          <td>${eff}%</td>
           <td>${o.dhuRate ?? o.defectRate ?? 0}%</td>
           <td>${o.totalDefects || 0}</td>
+          <td>${topDefsText}</td>
           <td>${o.operatorCount || 0}</td>
           <td>${o.status}</td>
           <td>${o.supervisorName || ''}</td>
@@ -648,12 +684,14 @@ export function exportProductionSummaryExcel(
               <th>Buyer</th>
               <th>Style Name</th>
               <th>Style Number</th>
-              <th>Target Qty</th>
-              <th>Actual Qty</th>
-              <th>Variance</th>
+              <th>Shift Target (pcs)</th>
+              <th>Actual Qty (pcs)</th>
+              <th>Shift Variance</th>
+              <th>Buyer Order WIP (pcs)</th>
               <th>Efficiency</th>
               <th>DHU %</th>
               <th>Total Defects</th>
+              <th>Top 3 Defects</th>
               <th>Operators</th>
               <th>Status</th>
               <th>Supervisor</th>
@@ -732,7 +770,8 @@ export function exportSingleProductionOrderPdf(
       config.department
     );
 
-    const variance = (order.completedQuantity || 0) - (order.targetQuantity || 0);
+    const dailyTarget = calculateRecordTargetQty(order);
+    const variance = (order.completedQuantity || 0) - dailyTarget;
     const varColor = variance >= 0 ? '#047857' : '#b91c1c';
 
     // Use synchronized 8-hour shift tracking data
@@ -798,16 +837,25 @@ export function exportSingleProductionOrderPdf(
     `;
 
     // Top defects list
-    const topDefectsHtml = (order.top3Defects || [])
-      .map(
-        (d, i) => `
-        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 6px 10px; display: flex; justify-content: space-between; align-items: center;">
-          <span style="font-size: 8.5px; font-weight: 700; color: #1e293b;">#${i + 1} ${d.defectType}</span>
-          <span style="font-family: monospace; font-size: 8.5px; font-weight: 800; color: #b45309;">${d.count} pcs (${d.percentage}%)</span>
-        </div>
-      `
-      )
-      .join('');
+    const topDefects = getRecordTop3Defects(order);
+    const orderEfficiency = calculateRecordEfficiency(order);
+    const topDefectsHtml =
+      topDefects.length > 0
+        ? topDefects
+            .map(
+              (d, i) => `
+          <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 6px 10px; display: flex; justify-content: space-between; align-items: center;">
+            <span style="font-size: 8.5px; font-weight: 700; color: #1e293b;"><strong style="color: #b45309;">#${i + 1}</strong> ${d.defectType}</span>
+            <span style="font-family: monospace; font-size: 8.5px; font-weight: 800; color: #b45309;">${d.count} pcs (${d.percentage}%)</span>
+          </div>
+        `
+            )
+            .join('')
+        : `
+          <div style="grid-column: span 3; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 6px; padding: 7px 12px; color: #065f46; font-size: 8.5px; font-weight: 700;">
+            ✓ Clean Pass — Zero defects logged during shift inspection. High quality conformance verified.
+          </div>
+        `;
 
     const html = `
       <!DOCTYPE html>
@@ -966,10 +1014,11 @@ export function exportSingleProductionOrderPdf(
           <!-- Production Output Metrics -->
           <div class="kpi-row">
             <div class="kpi-box" style="border-top: 3px solid #0284c7;">
-              <div class="info-lbl">Plan Target</div>
+              <div class="info-lbl">Daily Shift Target</div>
               <div style="font-size: 16px; font-weight: 900; font-family: monospace; color: #0284c7; margin-top: 2px;">
-                ${(order.targetQuantity || 0).toLocaleString()} pcs
+                ${dailyTarget.toLocaleString()} pcs
               </div>
+              <div style="font-size: 8px; color: #64748b; margin-top: 1px;">WIP Order: ${(order.targetQuantity || 0).toLocaleString()} pcs</div>
             </div>
             <div class="kpi-box" style="border-top: 3px solid #059669;">
               <div class="info-lbl">Actual Output</div>
@@ -980,7 +1029,7 @@ export function exportSingleProductionOrderPdf(
             <div class="kpi-box" style="border-top: 3px solid #4f46e5;">
               <div class="info-lbl">Line Efficiency</div>
               <div style="font-size: 16px; font-weight: 900; font-family: monospace; color: #4f46e5; margin-top: 2px;">
-                ${order.efficiencyPercent || 0}%
+                ${orderEfficiency}%
               </div>
             </div>
             <div class="kpi-box" style="border-top: 3px solid #d97706;">
@@ -992,16 +1041,10 @@ export function exportSingleProductionOrderPdf(
           </div>
 
           <!-- Top Defects Summary -->
-          ${
-            order.top3Defects && order.top3Defects.length > 0
-              ? `
-                <div class="section-title">Top Quality Defects Identified</div>
-                <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px;">
-                  ${topDefectsHtml}
-                </div>
-              `
-              : ''
-          }
+          <div class="section-title">Top Quality Defects Identified</div>
+          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px;">
+            ${topDefectsHtml}
+          </div>
 
           <!-- Hourly Run Log (Synchronized with Monitoring Sheet) -->
           <div style="margin-top: 14px; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: flex-end;">
@@ -1172,6 +1215,15 @@ export function exportSingleProductionOrderExcel(order: ProductionOrder): void {
       })
       .join('');
 
+    const orderEfficiency = calculateRecordEfficiency(order);
+    const topDefects = getRecordTop3Defects(order);
+    const topDefectsSummaryText =
+      topDefects.length > 0
+        ? topDefects
+            .map((td, i) => `#${i + 1} ${td.defectType} (${td.count} pcs - ${td.percentage}%)`)
+            .join('; ')
+        : 'Clean Pass (0 defects)';
+
     const template = `
       <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
         <head>
@@ -1194,17 +1246,56 @@ export function exportSingleProductionOrderExcel(order: ProductionOrder): void {
               <td>Buyer:</td><td>${order.buyer}</td>
             </tr>
             <tr>
-              <td>Target:</td><td>${order.targetQuantity} pcs</td>
-              <td>Output:</td><td>${order.completedQuantity} pcs</td>
+              <td>Daily Shift Target:</td><td>${calculateRecordTargetQty(order)} pcs</td>
+              <td>Shift Output:</td><td>${order.completedQuantity} pcs</td>
             </tr>
             <tr>
-              <td>Efficiency:</td><td>${order.efficiencyPercent || 0}%</td>
-              <td>DHU:</td><td>${order.dhuRate ?? order.defectRate ?? 0}%</td>
+              <td>Buyer Order WIP:</td><td>${order.targetQuantity} pcs</td>
+              <td>WIP Status:</td><td>${order.status}</td>
+            </tr>
+            <tr>
+              <td>Line Efficiency:</td><td>${orderEfficiency}%</td>
+              <td>DHU %:</td><td>${order.dhuRate ?? order.defectRate ?? 0}%</td>
+            </tr>
+            <tr>
+              <td>Top 3 Defects:</td><td colspan="3">${topDefectsSummaryText}</td>
             </tr>
             <tr>
               <td>Supervisor:</td><td>${order.supervisorName || '-'}</td>
               <td>QC Inspector:</td><td>${order.qualityInspector || '-'}</td>
             </tr>
+          </table>
+
+          <h3>Top Quality Defects Pareto Analysis</h3>
+          <table>
+            <tr style="background-color: #0284c7; color: #ffffff;">
+              <th>Rank</th>
+              <th>Defect Classification</th>
+              <th>Defect Count (pcs)</th>
+              <th>Contribution %</th>
+            </tr>
+            ${
+              topDefects.length > 0
+                ? topDefects
+                    .map(
+                      (d, i) => `
+                <tr>
+                  <td style="text-align: center; font-weight: bold;">#${i + 1}</td>
+                  <td style="font-weight: bold;">${d.defectType}</td>
+                  <td style="text-align: right; color: #b45309; font-weight: bold;">${d.count}</td>
+                  <td style="text-align: right;">${d.percentage}%</td>
+                </tr>
+              `
+                    )
+                    .join('')
+                : `
+                <tr>
+                  <td colspan="4" style="text-align: center; color: #047857; font-weight: bold;">
+                    ✓ Clean Pass — 0 defects recorded during shift
+                  </td>
+                </tr>
+              `
+            }
           </table>
 
           <h3>Hourly Production Output &amp; Quality Track</h3>

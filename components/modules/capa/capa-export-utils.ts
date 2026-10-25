@@ -482,19 +482,139 @@ export function exportSingleCapaPdf(capa: CapaItem): void {
       `${exportConfig.department} • ISO 9001:2015 Clause 10.2`
     );
 
-    const fiveWhysHtml = capa.fiveWhys
-      ? `
-      <div class="box-card" style="background:#f8fafc; border-left:4px solid #3b82f6; margin-top:8px;">
-        <div class="box-title" style="color:#1d4ed8;">5-Whys Iterative Root Cause Breakdown</div>
-        <ol style="margin:4px 0 0 16px; padding:0; line-height:1.6;">
-          ${capa.fiveWhys.why1 ? `<li><strong>Why 1:</strong> ${capa.fiveWhys.why1}</li>` : ''}
-          ${capa.fiveWhys.why2 ? `<li><strong>Why 2:</strong> ${capa.fiveWhys.why2}</li>` : ''}
-          ${capa.fiveWhys.why3 ? `<li><strong>Why 3:</strong> ${capa.fiveWhys.why3}</li>` : ''}
-          ${capa.fiveWhys.why4 ? `<li><strong>Why 4:</strong> ${capa.fiveWhys.why4}</li>` : ''}
-          ${capa.fiveWhys.why5 ? `<li><strong>Why 5 (Root):</strong> ${capa.fiveWhys.why5}</li>` : ''}
-        </ol>
-      </div>`
-      : '';
+    // Build normalized issues list for the detailed issue table
+    const issueItems = (Array.isArray(capa.issues) && capa.issues.length > 0)
+      ? capa.issues.map((iss, idx) => ({
+          index: idx + 1,
+          title: iss.issueTitle || `Non-Conformance Finding #${idx + 1}`,
+          category: iss.category || 'Quality Finding',
+          severity: iss.severity || capa.severity || 'MAJOR',
+          description: iss.description?.trim() || '',
+          correctiveAction: iss.correctiveAction?.trim() || '',
+          preventiveAction: iss.preventiveAction?.trim() || '',
+          owner: iss.responsiblePerson?.trim() || capa.responsiblePerson || 'QA In-Charge',
+          targetDate: iss.targetDate?.trim() || capa.targetCompletionDate || 'Recorded',
+          status: iss.status || capa.status || 'OPEN',
+          evidenceImage: iss.evidenceImage?.trim() || undefined,
+          evidenceCaption: iss.evidenceCaption?.trim() || `Issue #${idx + 1} Photographic Evidence`,
+        }))
+      : [
+          {
+            index: 1,
+            title: capa.issueTitle || 'Non-Conformance Issue',
+            category: capa.department || 'Quality Assurance',
+            severity: capa.severity || 'MAJOR',
+            description: capa.problemDescription || capa.problemStatement || '',
+            correctiveAction: capa.correctiveAction || '',
+            preventiveAction: capa.preventiveAction || '',
+            owner: capa.responsiblePerson || 'QA Lead',
+            targetDate: capa.targetCompletionDate || 'Recorded',
+            status: capa.status || 'OPEN',
+            evidenceImage: allPhotos[0]?.url || undefined,
+            evidenceCaption: allPhotos[0]?.caption || 'Primary Non-Conformance Photographic Evidence',
+          },
+        ];
+
+    const issuesTableHtml = `
+      <div class="step-box" style="border-left:4px solid #2563eb; background:#ffffff; page-break-inside:auto; margin-bottom:12px;">
+        <div class="step-title" style="color:#1d4ed8;">
+          <span style="display:flex; align-items:center; gap:6px;">
+            <span>📋 Detailed Registered Issues &amp; Corrective Action Register (${issueItems.length} ${issueItems.length === 1 ? 'Issue' : 'Issues'})</span>
+          </span>
+          <span style="font-size:9px; font-weight:700; background:#eff6ff; color:#1d4ed8; padding:2px 8px; border-radius:4px; border:1px solid #bfdbfe;">
+            Visual Non-Conformance &amp; Resolution Table
+          </span>
+        </div>
+        <p style="font-size:9.5px; color:#475569; margin:2px 0 8px 0;">
+          Audit-verified register of non-conformances with photographic evidence thumbnails, immediate corrective actions, and systemic preventive measures.
+        </p>
+        <table class="issues-table">
+          <thead>
+            <tr>
+              <th style="width:4%; text-align:center;">#</th>
+              <th style="width:16%; text-align:center;">Evidence Photo</th>
+              <th style="width:18%;">Issue Title &amp; Category</th>
+              <th style="width:20%;">Defect Description</th>
+              <th style="width:17%;">Immediate Corrective Action (D5)</th>
+              <th style="width:15%;">Permanent Preventive Action (D7)</th>
+              <th style="width:10%; text-align:center;">Lead &amp; Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${issueItems
+              .map((item) => {
+                const imgThumb = item.evidenceImage
+                  ? `
+                  <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;">
+                    <div style="width:82px; height:82px; border-radius:4px; overflow:hidden; border:1.5px solid #94a3b8; background:#0f172a; display:flex; align-items:center; justify-content:center;">
+                      <img src="${item.evidenceImage}" alt="${item.evidenceCaption}" style="width:100%; height:100%; object-fit:cover; display:block;" onerror="this.onerror=null; this.parentElement.innerHTML='<span style=\\'color:#cbd5e1;font-size:8px;padding:4px;text-align:center;\\'>[Image Preview]</span>';" />
+                    </div>
+                    <span style="font-size:8px; font-weight:600; color:#475569; text-align:center; max-width:85px; line-height:1.2; word-break:break-word;">
+                      ${item.evidenceCaption}
+                    </span>
+                  </div>`
+                  : `
+                  <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:60px; color:#94a3b8; font-size:8.5px; font-style:italic;">
+                    <span>No image attached</span>
+                  </div>`;
+
+                const severityStyle =
+                  item.severity === 'CRITICAL'
+                    ? 'background:#fef2f2; color:#b91c1c; border:1px solid #fecaca;'
+                    : item.severity === 'MAJOR'
+                    ? 'background:#fffbeb; color:#b45309; border:1px solid #fde68a;'
+                    : 'background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;';
+
+                const statusStyle =
+                  item.status === 'CLOSED' || item.status === 'RESOLVED'
+                    ? 'background:#ecfdf5; color:#047857; border:1px solid #a7f3d0;'
+                    : item.status === 'IN_PROGRESS'
+                    ? 'background:#fffbeb; color:#b45309; border:1px solid #fde68a;'
+                    : 'background:#fef2f2; color:#b91c1c; border:1px solid #fecaca;';
+
+                return `
+                <tr style="background:${item.index % 2 === 0 ? '#f8fafc' : '#ffffff'};">
+                  <td style="text-align:center; font-weight:700; font-family:monospace; color:#1e3a8a; vertical-align:middle;">
+                    #${item.index}
+                  </td>
+                  <td style="text-align:center; padding:6px; vertical-align:middle; background:#fafafa;">
+                    ${imgThumb}
+                  </td>
+                  <td style="vertical-align:top;">
+                    <div style="font-weight:700; color:#0f172a; font-size:10px; margin-bottom:3px;">${item.title}</div>
+                    <div style="display:flex; flex-wrap:wrap; gap:3px;">
+                      <span style="font-size:8px; font-weight:700; padding:1px 4px; border-radius:3px; ${severityStyle}">
+                        ${item.severity}
+                      </span>
+                      <span style="font-size:8px; font-weight:600; padding:1px 4px; border-radius:3px; background:#f1f5f9; color:#475569; border:1px solid #e2e8f0;">
+                        ${item.category}
+                      </span>
+                    </div>
+                  </td>
+                  <td style="vertical-align:top; color:#334155; line-height:1.4;">
+                    ${item.description || '<span style="color:#94a3b8; font-style:italic;">No description recorded.</span>'}
+                  </td>
+                  <td style="vertical-align:top; color:#065f46; background:#f0fdf4/30; line-height:1.4;">
+                    <div style="font-weight:700; font-size:8px; text-transform:uppercase; color:#047857; margin-bottom:2px;">Immediate Action:</div>
+                    ${item.correctiveAction || '<span style="color:#94a3b8; font-style:italic;">Containment active.</span>'}
+                  </td>
+                  <td style="vertical-align:top; color:#4338ca; background:#eef2ff/30; line-height:1.4;">
+                    <div style="font-weight:700; font-size:8px; text-transform:uppercase; color:#3730a3; margin-bottom:2px;">Preventive Action:</div>
+                    ${item.preventiveAction || '<span style="color:#94a3b8; font-style:italic;">Standardized procedure.</span>'}
+                  </td>
+                  <td style="vertical-align:top; text-align:center;">
+                    <div style="font-weight:700; color:#0f172a; font-size:9px; margin-bottom:2px;">${item.owner}</div>
+                    <div style="font-size:8px; color:#64748b; font-family:monospace; margin-bottom:4px;">${item.targetDate}</div>
+                    <span style="display:inline-block; font-size:8px; font-weight:700; padding:1px 5px; border-radius:3px; ${statusStyle}">
+                      ${item.status.replace(/_/g, ' ')}
+                    </span>
+                  </td>
+                </tr>`;
+              })
+              .join('')}
+          </tbody>
+        </table>
+      </div>`;
 
     // Inline D4 RCA Photos HTML
     const d4InlinePhotosHtml =
@@ -637,6 +757,9 @@ export function exportSingleCapaPdf(capa: CapaItem): void {
             .step-title { font-size: 11px; font-weight: 700; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center; }
             .box-card { border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 12px; }
             .box-title { font-size: 10px; font-weight: 700; text-transform: uppercase; margin-bottom: 4px; }
+            .issues-table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 9.5px; }
+            .issues-table th { background: #1e293b; color: #ffffff; padding: 6px 6px; border: 1px solid #0f172a; font-weight: 700; font-size: 9px; }
+            .issues-table td { padding: 6px 8px; border: 1px solid #cbd5e1; }
             .inline-photo-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; padding-top: 6px; border-top: 1px dashed #cbd5e1; }
             .inline-photo-chip { display: flex; align-items: center; gap: 6px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 3px 6px; max-width: 280px; }
             .inline-thumb { width: 38px; height: 38px; border-radius: 3px; object-fit: cover; border: 1px solid #94a3b8; flex-shrink: 0; }
@@ -654,6 +777,7 @@ export function exportSingleCapaPdf(capa: CapaItem): void {
             @media print {
               .print-btn-bar { display: none !important; }
               body { padding: 0; }
+              .issues-table tr { page-break-inside: avoid; break-inside: avoid; }
               .photo-card { page-break-inside: avoid; break-inside: avoid; }
               .step-box { page-break-inside: avoid; break-inside: avoid; }
               .sign-strip { page-break-inside: avoid; break-inside: avoid; }
@@ -697,13 +821,19 @@ export function exportSingleCapaPdf(capa: CapaItem): void {
             <div style="color:#475569; line-height:1.5;">${capa.containmentAction || 'No containment recorded.'}</div>
           </div>
 
+          <!-- Detailed Issues Register with Evidence Photos in Table -->
+          ${issuesTableHtml}
+
           <!-- D4: Root Cause Analysis -->
           <div class="step-box" style="border-left:4px solid #3b82f6; background:#eff6ff;">
             <div class="step-title" style="color:#1d4ed8;">
-              <span>D4. Root Cause Analysis (RCA Verification)</span>
+              <span>D4. Root Cause Analysis (Verified Primary Cause)</span>
             </div>
-            <div style="font-weight:600; color:#0f172a; margin-bottom:4px;">Core Finding: ${capa.rootCause}</div>
-            ${fiveWhysHtml}
+            <div style="font-weight:700; color:#0f172a; margin-bottom:4px; font-size:11px;">Core Finding: ${capa.rootCause || 'Root cause investigation completed.'}</div>
+            ${capa.rcaSupportingEvidence ? `
+            <div style="font-size:9.5px; color:#1e3a8a; margin-bottom:6px; background:#e0f2fe; border:1px solid #bae6fd; padding:5px 8px; border-radius:4px;">
+              <strong>Supporting Evidence &amp; Observations:</strong> ${capa.rcaSupportingEvidence}
+            </div>` : ''}
             ${d4InlinePhotosHtml}
           </div>
 
@@ -789,6 +919,79 @@ export function exportSingleCapaExcel(capa: CapaItem): void {
             .join('')
         : `<tr><td colspan="5" style="border:1px solid #cbd5e1; padding:6px 8px; font-style:italic; color:#64748b;">No photographic evidence files attached to this record.</td></tr>`;
 
+    const excelIssues = (Array.isArray(capa.issues) && capa.issues.length > 0)
+      ? capa.issues.map((iss, idx) => ({
+          idx: idx + 1,
+          title: iss.issueTitle || `Issue #${idx + 1}`,
+          category: iss.category || 'Quality Finding',
+          severity: iss.severity || capa.severity || 'MAJOR',
+          desc: iss.description?.trim() || '',
+          corrective: iss.correctiveAction?.trim() || '',
+          preventive: iss.preventiveAction?.trim() || '',
+          owner: iss.responsiblePerson?.trim() || capa.responsiblePerson || '',
+          targetDate: iss.targetDate?.trim() || capa.targetCompletionDate || '',
+          status: iss.status || capa.status || 'OPEN',
+          evidenceImage: iss.evidenceImage?.trim() || '',
+          evidenceCaption: iss.evidenceCaption?.trim() || `Issue #${idx + 1} Evidence`,
+        }))
+      : [
+          {
+            idx: 1,
+            title: capa.issueTitle,
+            category: capa.department || 'Quality Assurance',
+            severity: capa.severity || 'MAJOR',
+            desc: capa.problemDescription || capa.problemStatement || '',
+            corrective: capa.correctiveAction || '',
+            preventive: capa.preventiveAction || '',
+            owner: capa.responsiblePerson || '',
+            targetDate: capa.targetCompletionDate || '',
+            status: capa.status || 'OPEN',
+            evidenceImage: allPhotos[0]?.url || '',
+            evidenceCaption: allPhotos[0]?.caption || 'Primary Evidence Photo',
+          },
+        ];
+
+    const excelIssuesTableHtml = `
+      <table style="width:100%; border-collapse:collapse; margin-bottom:14px;">
+        <tr style="background:#1d4ed8; color:#ffffff;">
+          <th colspan="10" style="padding:7px 10px; text-align:left; font-size:11pt; font-weight:bold;">
+            Detailed Registered Issues &amp; Corrective Action Register (${excelIssues.length} Non-Conformance Items)
+          </th>
+        </tr>
+        <tr style="background:#f1f5f9; font-weight:bold; font-size:9pt;">
+          <th style="border:1px solid #cbd5e1; padding:6px; width:4%;">#</th>
+          <th style="border:1px solid #cbd5e1; padding:6px; width:16%;">Evidence Image &amp; Link</th>
+          <th style="border:1px solid #cbd5e1; padding:6px; width:16%;">Issue Title</th>
+          <th style="border:1px solid #cbd5e1; padding:6px; width:8%;">Category</th>
+          <th style="border:1px solid #cbd5e1; padding:6px; width:8%;">Severity</th>
+          <th style="border:1px solid #cbd5e1; padding:6px; width:18%;">Problem Description</th>
+          <th style="border:1px solid #cbd5e1; padding:6px; width:13%;">Corrective Action (D5)</th>
+          <th style="border:1px solid #cbd5e1; padding:6px; width:13%;">Preventive Action (D7)</th>
+          <th style="border:1px solid #cbd5e1; padding:6px; width:8%;">Owner &amp; Date</th>
+          <th style="border:1px solid #cbd5e1; padding:6px; width:6%;">Status</th>
+        </tr>
+        ${excelIssues.map((item, idx) => `
+        <tr style="background:${idx % 2 === 0 ? '#ffffff' : '#f8fafc'}; font-size:9pt;">
+          <td style="border:1px solid #cbd5e1; padding:6px; text-align:center; font-weight:bold; color:#1e3a8a;">#${item.idx}</td>
+          <td style="border:1px solid #cbd5e1; padding:6px; text-align:center;">
+            ${item.evidenceImage ? `
+              <img src="${item.evidenceImage}" width="65" height="65" style="border-radius:4px; border:1px solid #cbd5e1; display:block; margin:0 auto;" /><br/>
+              <a href="${item.evidenceImage}" target="_blank" style="color:#1d4ed8; font-size:8pt; text-decoration:underline;">View Image</a><br/>
+              <span style="font-size:7.5pt; color:#64748b;">${item.evidenceCaption}</span>
+            ` : '<span style="color:#94a3b8; font-style:italic;">No Image</span>'}
+          </td>
+          <td style="border:1px solid #cbd5e1; padding:6px; font-weight:bold; color:#0f172a;">${item.title}</td>
+          <td style="border:1px solid #cbd5e1; padding:6px;">${item.category}</td>
+          <td style="border:1px solid #cbd5e1; padding:6px; font-weight:bold; color:${item.severity === 'CRITICAL' ? '#b91c1c' : '#1d4ed8'};">${item.severity}</td>
+          <td style="border:1px solid #cbd5e1; padding:6px;">${item.desc || '-'}</td>
+          <td style="border:1px solid #cbd5e1; padding:6px; color:#065f46; background:#f0fdf4;">${item.corrective || '-'}</td>
+          <td style="border:1px solid #cbd5e1; padding:6px; color:#4338ca; background:#eef2ff;">${item.preventive || '-'}</td>
+          <td style="border:1px solid #cbd5e1; padding:6px;"><b>${item.owner}</b><br/><span style="font-size:8pt; color:#64748b;">${item.targetDate}</span></td>
+          <td style="border:1px solid #cbd5e1; padding:6px; font-weight:bold; text-align:center;">${item.status}</td>
+        </tr>`).join('')}
+      </table>
+    `;
+
     const excelTemplate = `
       <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
         <head>
@@ -843,14 +1046,13 @@ export function exportSingleCapaExcel(capa: CapaItem): void {
             <tr><td colspan="5" style="border:1px solid #cbd5e1; padding:8px;">${capa.containmentAction || '-'}</td></tr>
           </table>
 
+          <!-- Detailed Registered Issues Table with Evidence Photos -->
+          ${excelIssuesTableHtml}
+
           <table style="width:100%; border-collapse:collapse; margin-bottom:12px;">
-            <tr style="background:#1e293b; color:#fff;"><th colspan="5" style="padding:6px; text-align:left;">D4. Root Cause Analysis (5-Whys)</th></tr>
+            <tr style="background:#1e293b; color:#fff;"><th colspan="5" style="padding:6px; text-align:left;">D4. Root Cause Analysis</th></tr>
             <tr><td colspan="5" style="border:1px solid #cbd5e1; padding:8px; font-weight:bold; background:#f8fafc;">Core Cause: ${capa.rootCause}</td></tr>
-            ${capa.fiveWhys?.why1 ? `<tr><td style="border:1px solid #cbd5e1; padding:5px; font-weight:bold; width:15%;">Why 1:</td><td colspan="4" style="border:1px solid #cbd5e1; padding:5px;">${capa.fiveWhys.why1}</td></tr>` : ''}
-            ${capa.fiveWhys?.why2 ? `<tr><td style="border:1px solid #cbd5e1; padding:5px; font-weight:bold; width:15%;">Why 2:</td><td colspan="4" style="border:1px solid #cbd5e1; padding:5px;">${capa.fiveWhys.why2}</td></tr>` : ''}
-            ${capa.fiveWhys?.why3 ? `<tr><td style="border:1px solid #cbd5e1; padding:5px; font-weight:bold; width:15%;">Why 3:</td><td colspan="4" style="border:1px solid #cbd5e1; padding:5px;">${capa.fiveWhys.why3}</td></tr>` : ''}
-            ${capa.fiveWhys?.why4 ? `<tr><td style="border:1px solid #cbd5e1; padding:5px; font-weight:bold; width:15%;">Why 4:</td><td colspan="4" style="border:1px solid #cbd5e1; padding:5px;">${capa.fiveWhys.why4}</td></tr>` : ''}
-            ${capa.fiveWhys?.why5 ? `<tr><td style="border:1px solid #cbd5e1; padding:5px; font-weight:bold; width:15%;">Why 5 (Root):</td><td colspan="4" style="border:1px solid #cbd5e1; padding:5px;">${capa.fiveWhys.why5}</td></tr>` : ''}
+            ${capa.rcaSupportingEvidence ? `<tr><td style="border:1px solid #cbd5e1; padding:6px; font-weight:bold; width:20%;">Supporting Evidence:</td><td colspan="4" style="border:1px solid #cbd5e1; padding:6px;">${capa.rcaSupportingEvidence}</td></tr>` : ''}
           </table>
 
           <table style="width:100%; border-collapse:collapse; margin-bottom:12px;">

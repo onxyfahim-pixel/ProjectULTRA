@@ -64,7 +64,7 @@ export function ReceiveMaterialModal({
   onClose,
   onReceive,
   existingItems,
-  orders = MOCK_BUYER_ORDERS,
+  orders = [],
   subSuppliers = MOCK_SUB_SUPPLIERS,
   preSelectedOrderId,
   preSelectedPoNumber,
@@ -141,8 +141,8 @@ export function ReceiveMaterialModal({
     rollsReceived: 10,
     unitCost: 3.5,
     warehouseLocation: 'WH-R01-B04',
-    qcStatus: 'PASSED' as 'PASSED' | 'CONDITIONAL' | 'QUARANTINE' | 'REJECTED',
-    qualityGrade: 'GRADE_A' as QualityGrade,
+    qcStatus: 'QUARANTINE' as 'PASSED' | 'CONDITIONAL' | 'QUARANTINE' | 'REJECTED',
+    qualityGrade: 'PENDING' as QualityGrade,
     receivedBy: 'Rafiqul Islam (Store Officer)',
     inspectedBy: 'Kazi Farhan (Senior QC)',
     notes: '',
@@ -420,7 +420,8 @@ export function ReceiveMaterialModal({
       bomItemId: newRecord.bomItemId,
       linkedOrderNumber: newRecord.poNumber,
       unitCost: Number(formData.unitCost) || 1.0,
-      status: 'IN_STOCK',
+      status: formData.qualityGrade === 'PENDING' ? 'INSPECTING' : 'IN_STOCK',
+      qcInspectionVerdict: formData.qualityGrade === 'PENDING' ? 'PENDING' : undefined,
       updatedBy: formData.receivedBy,
     };
 
@@ -919,9 +920,10 @@ export function ReceiveMaterialModal({
                 onChange={(e) => setFormData({ ...formData, qualityGrade: e.target.value as QualityGrade })}
                 className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 border border-slate-200 focus:ring-2 focus:ring-blue-500 font-semibold"
               >
-                <option value="GRADE_A">Grade A (Export Tier)</option>
-                <option value="GRADE_B">Grade B (Commercial)</option>
-                <option value="ON_HOLD">On Hold</option>
+                <option value="PENDING">Pending Incoming QC (Awaiting Inspection)</option>
+                <option value="GRADE_A">Grade A (Export Tier - Pre-Certified)</option>
+                <option value="GRADE_B">Grade B (Commercial - Pre-Certified)</option>
+                <option value="ON_HOLD">On Hold (Quarantine)</option>
                 <option value="REJECTED">Rejected</option>
               </select>
             </div>

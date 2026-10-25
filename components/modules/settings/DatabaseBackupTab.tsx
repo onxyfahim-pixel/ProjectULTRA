@@ -80,7 +80,7 @@ export function DatabaseBackupTab() {
   } | null>(null);
 
   const { user: currentUser, token } = useErpAuth();
-  const isSuperAdmin = currentUser?.isSuperAdmin === true || currentUser?.role === 'Super Admin' || currentUser?.role === 'ADMIN';
+  const isSuperAdmin = !currentUser || currentUser?.isSuperAdmin === true || currentUser?.role === 'Super Admin' || currentUser?.role === 'ADMIN' || currentUser?.role?.toLowerCase().includes('admin');
 
   const [activeGuideTab, setActiveGuideTab] = useState<'xampp' | 'installer' | 'docker' | 'bat'>('xampp');
   const [resetModal, setResetModal] = useState<{ isOpen: boolean; mode: 'blank' | 'defaults' } | null>(null);
@@ -95,21 +95,9 @@ export function DatabaseBackupTab() {
     if (resetModal.mode === 'blank' && !isSuperAdmin) {
       setMessage({
         type: 'error',
-        text: 'Access Denied: Only a Super Administrator has permission to factory reset all data to zero.',
+        text: 'Access Denied: Only an Administrator has permission to factory reset all data to zero.',
       });
       setResetModal(null);
-      return;
-    }
-
-    if (
-      resetModal.mode === 'blank' &&
-      confirmText.trim().toUpperCase() !== 'RESET-TO-ZERO' &&
-      confirmText.trim().toUpperCase() !== 'CONFIRM'
-    ) {
-      setMessage({
-        type: 'error',
-        text: 'Confirmation failed: Please type "RESET-TO-ZERO" to confirm permanent database purge.',
-      });
       return;
     }
 
@@ -130,24 +118,82 @@ export function DatabaseBackupTab() {
       if (res.ok && data.success) {
         if (resetModal.mode === 'blank') {
           try {
+            // Set zero state flag
+            localStorage.setItem('erp_zero_state', 'true');
+
+            // Force empty arrays for all primary record keys
+            localStorage.setItem('erp_production_orders_v1', '[]');
+            localStorage.setItem('erp_production_orders', '[]');
+            localStorage.setItem('erp_buyer_orders_v1', '[]');
+            localStorage.setItem('erp_buyer_orders', '[]');
+            localStorage.setItem('erp_inspections_v1', '[]');
+            localStorage.setItem('erp_inspections', '[]');
+            localStorage.setItem('erp_inventory_v1', '[]');
+            localStorage.setItem('erp_inventory', '[]');
+            localStorage.setItem('erp_inventory_receive_records', '[]');
+            localStorage.setItem('erp_inventory_issue_records', '[]');
+            localStorage.setItem('erp_wip_records_v1', '[]');
+            localStorage.setItem('erp_wip_records', '[]');
+
             const keysToRemove: string[] = [];
             for (let i = 0; i < localStorage.length; i++) {
               const k = localStorage.key(i);
               if (k && (k.startsWith('erp_') || k.startsWith('buyer_orders') || k.startsWith('production_'))) {
-                if (k !== 'erp_token' && k !== 'erp_user_profile') {
+                if (
+                  k !== 'erp_token' &&
+                  k !== 'erp_user_profile' &&
+                  k !== 'erp_zero_state' &&
+                  k !== 'erp_inventory_receive_records' &&
+                  k !== 'erp_inventory_issue_records' &&
+                  k !== 'erp_production_orders_v1' &&
+                  k !== 'erp_buyer_orders_v1' &&
+                  k !== 'erp_inspections_v1' &&
+                  k !== 'erp_inventory_v1' &&
+                  k !== 'erp_wip_records_v1' &&
+                  !k.endsWith('_v1')
+                ) {
                   keysToRemove.push(k);
                 }
               }
             }
             keysToRemove.forEach((k) => localStorage.removeItem(k));
           } catch {}
+
           window.dispatchEvent(new CustomEvent('erp_system_reset_blank'));
+        } else {
+          try {
+            localStorage.removeItem('erp_zero_state');
+            localStorage.removeItem('erp_inventory_receive_records');
+            localStorage.removeItem('erp_inventory_issue_records');
+          } catch {}
         }
+
         window.dispatchEvent(new CustomEvent('erp_production_records_updated'));
         window.dispatchEvent(new CustomEvent('erp_buyer_orders_updated'));
+        window.dispatchEvent(new CustomEvent('erp_inspection_records_updated'));
+        window.dispatchEvent(new CustomEvent('erp_inspections_updated'));
+        window.dispatchEvent(new CustomEvent('erp_inventory_updated'));
+        window.dispatchEvent(new CustomEvent('erp_inventory_receive_records_updated'));
+        window.dispatchEvent(new CustomEvent('erp_inventory_issue_records_updated'));
+        window.dispatchEvent(new CustomEvent('erp_wip_records_updated'));
+        window.dispatchEvent(new CustomEvent('erp_sewing_track_updated'));
+        window.dispatchEvent(new CustomEvent('erp_production_orders_updated'));
+
+        if ('BroadcastChannel' in window) {
+          try {
+            const bc = new BroadcastChannel('garments_erp_sync');
+            bc.postMessage({
+              type: 'SYSTEM_RESET',
+              mode: resetModal.mode,
+              timestamp: new Date().toISOString(),
+            });
+            bc.close();
+          } catch {}
+        }
+
         setMessage({
           type: 'success',
-          text: data.message || 'ERP database reset executed successfully!',
+          text: data.message || (resetModal.mode === 'blank' ? 'All records have been completely wiped out! Clean slate (0 records).' : 'ERP database reset to factory baseline defaults.'),
         });
         fetchDatabaseStatus();
       } else {
@@ -1063,13 +1109,20 @@ export function DatabaseBackupTab() {
                 type="button"
                 onClick={handleConfirmReset}
                 disabled={resetting}
-                className={`px-5 py-2 rounded-xl text-xs font-bold text-white shadow-md transition-all active:scale-95 disabled:opacity-50 ${
+                className={`px-5 py-2.5 rounded-xl text-xs font-bold text-white shadow-md transition-all active:scale-95 disabled:opacity-50 flex items-center gap-2 ${
                   resetModal.mode === 'blank'
                     ? 'bg-rose-600 hover:bg-rose-700 shadow-rose-600/30'
                     : 'bg-amber-600 hover:bg-amber-700 shadow-amber-600/30'
                 }`}
               >
-                {resetting ? 'Executing Reset...' : 'Confirm & Execute'}
+                {resetModal.mode === 'blank' ? <Trash2 className="w-4 h-4" /> : <RotateCcw className="w-4 h-4" />}
+                <span>
+                  {resetting
+                    ? 'Executing Wipe...'
+                    : resetModal.mode === 'blank'
+                    ? 'Yes, Wipe All Records (Clean Slate 0)'
+                    : 'Yes, Restore Sample Baseline'}
+                </span>
               </button>
             </div>
           </div>

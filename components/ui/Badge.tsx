@@ -89,6 +89,13 @@ export function GradeBadge({ grade }: { grade: QualityGrade }) {
           Rejected (Scrap/Rework)
         </Badge>
       );
+    case 'PENDING':
+      return (
+        <Badge variant="warning">
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse inline-block" />
+          Pending QC Inspection
+        </Badge>
+      );
     default:
       return <Badge>{grade}</Badge>;
   }

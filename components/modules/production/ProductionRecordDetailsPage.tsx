@@ -29,18 +29,24 @@ import {
   FileDown,
   ClipboardCheck,
   Factory,
+  Smartphone,
 } from 'lucide-react';
 import { ProductionOrder, LineStatus, TopDefectSummary } from '@/lib/types/erp';
 import { OutputLogEntry } from './LogOutputModal';
 import { useModulePermission } from '@/hooks/use-module-permission';
 import { RecordAuditHistory } from '@/components/ui/RecordAuditHistory';
 import { ProductionQualityCharts } from './ProductionQualityCharts';
+import {
+  calculateRecordTargetQty,
+  calculateRecordHourlyTarget,
+} from '@/lib/db/production-records-store';
 
 interface ProductionRecordDetailsPageProps {
   order: ProductionOrder;
   outputLogs?: OutputLogEntry[];
   onBack: () => void;
   onEdit: (order: ProductionOrder) => void;
+  onMobileEdit?: (order: ProductionOrder) => void;
   onDelete: (order: ProductionOrder) => void;
   onExport?: (order: ProductionOrder) => void;
   onReview?: (order: ProductionOrder) => void;
@@ -53,6 +59,7 @@ export function ProductionRecordDetailsPage({
   outputLogs = [],
   onBack,
   onEdit,
+  onMobileEdit,
   onDelete,
   onExport,
   onReview,
@@ -60,9 +67,11 @@ export function ProductionRecordDetailsPage({
   showToast,
 }: ProductionRecordDetailsPageProps) {
   const { canCreate, canEdit, canDelete, canExport, canReview, canApprove } = useModulePermission('production');
-  const target = order.targetQuantity || 1;
+  const dailyTarget = calculateRecordTargetQty(order);
+  const hourlyPace = calculateRecordHourlyTarget(order);
+  const target = dailyTarget || 1;
   const completed = order.completedQuantity || 0;
-  const pct = Math.min(Math.round((completed / target) * 100), 100);
+  const pct = dailyTarget > 0 ? Math.min(Math.round((completed / dailyTarget) * 100), 100) : 0;
   const defects = order.totalDefects ?? Math.round(completed * ((order.dhuRate || order.defectRate || 1.2) / 100));
   const dhu = Number((order.dhuRate ?? order.defectRate ?? 1.2).toFixed(2));
   const rft = Number((order.rftRate ?? (100 - dhu * 1.2)).toFixed(1));
@@ -197,14 +206,27 @@ export function ProductionRecordDetailsPage({
             </button>
           )}
           {canEdit && (
-            <button
-              type="button"
-              onClick={() => onEdit(order)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
-            >
-              <Edit className="w-3.5 h-3.5" />
-              <span>Edit Record</span>
-            </button>
+            <>
+              {onMobileEdit && (
+                <button
+                  type="button"
+                  onClick={() => onMobileEdit(order)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-colors shadow-2xs cursor-pointer"
+                  title="Open in Mobile Entry / Live QC Touch Logger for Floor Editing"
+                >
+                  <Smartphone className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Mobile Edit</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onEdit(order)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
+              >
+                <Edit className="w-3.5 h-3.5" />
+                <span>Edit Record</span>
+              </button>
+            </>
           )}
           {canDelete && (
             <button
@@ -358,17 +380,24 @@ export function ProductionRecordDetailsPage({
               <div className="flex items-center gap-2">
                 <Activity className="w-4 h-4 text-blue-600" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
-                  Production Pacing & Target Completion
+                  Daily Shift Production & Target Completion
                 </h3>
               </div>
-              <span className="font-mono text-xs font-bold text-slate-700">
-                {completed.toLocaleString()} / {target.toLocaleString()} pcs
-              </span>
+              <div className="text-right">
+                <span className="font-mono text-xs font-bold text-slate-800">
+                  {completed.toLocaleString()} / {dailyTarget.toLocaleString()} pcs
+                </span>
+                {order.targetQuantity > 0 && (
+                  <div className="text-[10px] text-slate-400 font-mono">
+                    Buyer Order WIP: {order.targetQuantity.toLocaleString()} pcs
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="space-y-2">
               <div className="flex justify-between text-xs text-slate-600 font-medium">
-                <span>Output Progress</span>
+                <span>Daily Shift Output Progress</span>
                 <span className="font-bold text-slate-900">{pct}% Completed</span>
               </div>
               <div className="w-full bg-slate-100 h-3 rounded-full overflow-hidden">
@@ -379,7 +408,7 @@ export function ProductionRecordDetailsPage({
               </div>
               <div className="flex justify-between text-[11px] text-slate-500 pt-1">
                 <span>Completed: <strong className="text-slate-800 font-mono">{completed.toLocaleString()}</strong> pcs</span>
-                <span>Remaining: <strong className="text-slate-800 font-mono">{Math.max(target - completed, 0).toLocaleString()}</strong> pcs</span>
+                <span>Remaining Daily: <strong className="text-slate-800 font-mono">{Math.max(dailyTarget - completed, 0).toLocaleString()}</strong> pcs</span>
               </div>
             </div>
 
@@ -410,7 +439,7 @@ export function ProductionRecordDetailsPage({
               <div className="p-3 bg-blue-50/70 rounded-xl border border-blue-200">
                 <div className="text-[10px] text-blue-800 font-medium">Hourly Target</div>
                 <div className="text-xs font-bold text-blue-950 mt-0.5 font-mono">
-                  {order.hourlyTarget ? `${order.hourlyTarget} pcs/hr` : `${Math.round(target / 8)} pcs/hr`}
+                  {hourlyPace} pcs/hr
                 </div>
               </div>
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
@@ -592,7 +621,7 @@ export function ProductionRecordDetailsPage({
           singleOrder={order}
           orders={[order]}
           summaryOrders={[order]}
-          totalTarget={order.targetQuantity || 0}
+          totalTarget={dailyTarget}
           totalCompleted={order.completedQuantity || 0}
           totalDefects={order.totalDefects || 0}
           totalRejects={order.rejectQuantity || 0}

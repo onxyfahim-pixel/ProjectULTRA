@@ -1,10 +1,12 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { X, CheckCircle2, AlertTriangle, Building2, Layers, ShieldCheck, Target, Activity } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { X, CheckCircle2, AlertTriangle, Building2, Layers, ShieldCheck, Target, Activity, Tag } from 'lucide-react';
 import { ProductionOrder, LineStatus } from '@/lib/types/erp';
 import { getProductionUnits, getProductionLines, getProductionSections } from '@/lib/db/production-management-store';
 import { ProductionUnit, ProductionLine, ProductionSection } from '@/lib/types/production-management';
+import { BuyerOrder } from '@/lib/types/modules';
+import { getSectionTargetForOrder } from '@/lib/utils/section-target-utils';
 
 interface AddProductionOrderModalProps {
   isOpen: boolean;
@@ -37,58 +39,10 @@ export interface NewProductionOrderData {
   operatorCount: number;
   supervisorName: string;
   remarks: string;
+  smvTarget?: number;
+  hourlyTarget?: number;
+  shiftTarget?: number;
 }
-
-const MANUFACTURING_UNITS = [
-  'Unit 01 (Dhaka Complex)',
-  'Unit 02 (Chittagong SEZ)',
-  'Unit 03 (Ashulia Modern Plant)',
-  'Unit 04 (Gazipur Export Zone)',
-];
-
-const STANDARD_SECTIONS = [
-  'Sewing Floor',
-  'Cutting Floor',
-  'Finishing & Packing',
-  'Industrial Washing',
-  'Packing & Warehouse',
-  'Quality Assurance (QA)',
-];
-
-const SECTION_LINE_PRESETS: Record<string, Array<{ id: string; name: string; chief: string; operators: number }>> = {
-  'Sewing Floor': [
-    { id: 'Line 01', name: 'Sewing Line 01 (Knit Tops)', chief: 'Kabir Hossain', operators: 48 },
-    { id: 'Line 02', name: 'Sewing Line 02 (Knit Polo & Fleece)', chief: 'Jahangir Alam', operators: 52 },
-    { id: 'Line 03', name: 'Sewing Line 03 (Woven Bottoms)', chief: 'Abul Kashem', operators: 54 },
-    { id: 'Line 04', name: 'Sewing Line 04 (Heavy Denim)', chief: 'Mahbubur Rahman', operators: 50 },
-    { id: 'Line 05', name: 'Sewing Line 05 (Precision Knit)', chief: 'Shahinur Islam', operators: 46 },
-    { id: 'Line 06', name: 'Sewing Line 06 (Fleece Assembly)', chief: 'Delowar Hossain', operators: 48 },
-    { id: 'Line 07', name: 'Sewing Line 07 (Cargo & Utility)', chief: 'Kamrul Hasan', operators: 52 },
-    { id: 'Line 08', name: 'Sewing Line 08 (Intimates & Activewear)', chief: 'Shahadat Hossain', operators: 44 },
-  ],
-  'Cutting Floor': [
-    { id: 'CUT-01', name: 'Cutting Table 01 (Gerber CNC Auto-Cutter)', chief: 'Monir Hossain', operators: 18 },
-    { id: 'CUT-02', name: 'Cutting Table 02 (Manual Spreader & Band Knife)', chief: 'Selim Reza', operators: 16 },
-    { id: 'CUT-03', name: 'Cutting Table 03 (Precision Laser Cutter)', chief: 'Tanvir Ahmed', operators: 12 },
-  ],
-  'Finishing & Packing': [
-    { id: 'FIN-01', name: 'Finishing Line 01 (Steam Tunnel Pressing)', chief: 'Golam Rabbani', operators: 32 },
-    { id: 'FIN-02', name: 'Finishing Line 02 (Thread Trimming & Ironing)', chief: 'Moklesur Rahman', operators: 28 },
-    { id: 'FIN-03', name: 'Needle & Metal Detection Station 01', chief: 'Anwar Parvez', operators: 14 },
-  ],
-  'Industrial Washing': [
-    { id: 'WASH-01', name: 'Industrial Washing Bay 01 (Enzyme & Stone)', chief: 'Shah Alam', operators: 22 },
-    { id: 'WASH-02', name: 'Industrial Washing Bay 02 (Ozone & Laser)', chief: 'Nurul Islam', operators: 18 },
-  ],
-  'Packing & Warehouse': [
-    { id: 'PACK-01', name: 'Carton Boxing & Barcode Packing Line 01', chief: 'Saiful Islam', operators: 24 },
-    { id: 'PACK-02', name: 'Polybag & Retail Hanger Line 02', chief: 'Belal Hossain', operators: 20 },
-  ],
-  'Quality Assurance (QA)': [
-    { id: 'QA-01', name: 'AQL Pre-Final & Final Audit Chamber 01', chief: 'Md. Rafiqul Islam', operators: 12 },
-    { id: 'QA-02', name: 'End-Line 100% Quality Inspection Post', chief: 'Tareq Mahmud', operators: 15 },
-  ],
-};
 
 const BUYERS = [
   'Inditex (Zara)',
@@ -195,43 +149,114 @@ export function AddProductionOrderModal({
   const set = (field: keyof NewProductionOrderData, value: any) =>
     setForm((prev) => ({ ...prev, [field]: value }));
 
-  // Connected Sections filtered by current unit
-  const availableSections = React.useMemo(() => {
-    const allSecs = managedSections.length > 0 ? managedSections : STANDARD_SECTIONS.map((name, i) => ({ id: `sec-${i}`, name, sectionCode: `SEC-${i}`, unitId: 'unit-01', unitName: 'Unit 01 (Dhaka Complex)', status: 'ACTIVE' as const }));
-    if (!form.unit) return allSecs;
-    const unitMatches = allSecs.filter(s => s.unitName === form.unit || s.unitId === form.unit);
-    return unitMatches.length > 0 ? unitMatches : allSecs;
-  }, [managedSections, form.unit]);
+  // Available Buyer Orders (strictly from live Order module)
+  const [availableBuyerOrders, setAvailableBuyerOrders] = useState<BuyerOrder[]>(() => {
+    if (typeof window !== 'undefined') {
+      if (localStorage.getItem('erp_zero_state') === 'true') return [];
+      try {
+        const stored =
+          localStorage.getItem('erp_buyer_orders_v1') ||
+          localStorage.getItem('erp_buyer_orders');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch {}
+    }
+    return [];
+  });
 
-  // Connected Lines filtered by current unit AND current section
-  const availableLines = React.useMemo(() => {
-    if (!managedLines.length) return [];
-    return managedLines.filter(l => {
-      if (form.unit && l.unitName && l.unitName !== form.unit) return false;
-      if (form.section && form.section !== 'ALL') {
-        const secLower = form.section.toLowerCase();
-        const lineSec = (l.sectionName || '').toLowerCase();
-        return lineSec.includes(secLower) || secLower.includes(lineSec);
+  // Keep live orders updated immediately across modules
+  useEffect(() => {
+    const handleSync = () => {
+      try {
+        if (localStorage.getItem('erp_zero_state') === 'true') {
+          setAvailableBuyerOrders([]);
+          return;
+        }
+        const stored =
+          localStorage.getItem('erp_buyer_orders_v1') ||
+          localStorage.getItem('erp_buyer_orders');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) {
+            setAvailableBuyerOrders(parsed);
+            return;
+          }
+        }
+        setAvailableBuyerOrders([]);
+      } catch {
+        setAvailableBuyerOrders([]);
       }
-      return true;
+    };
+    window.addEventListener('erp_buyer_orders_updated', handleSync);
+    window.addEventListener('erp_system_reset_blank', handleSync);
+    return () => {
+      window.removeEventListener('erp_buyer_orders_updated', handleSync);
+      window.removeEventListener('erp_system_reset_blank', handleSync);
+    };
+  }, []);
+
+  const availableUnits = useMemo(() => {
+    return managedUnits.filter((u) => u.status === 'ACTIVE' || !u.status);
+  }, [managedUnits]);
+
+  // Connected Sections filtered strictly by current unit from Management Tab
+  const availableSections = useMemo(() => {
+    const selectedUnitObj = managedUnits.find((u) => u.name === form.unit || u.id === form.unit);
+    const matching = managedSections.filter((s) => {
+      if (!selectedUnitObj) return true;
+      return s.unitId === selectedUnitObj.id || s.unitName === selectedUnitObj.name;
     });
-  }, [managedLines, form.unit, form.section]);
+
+    const lineSectionsInUnit = new Set(
+      managedLines
+        .filter((l) => !selectedUnitObj || l.unitId === selectedUnitObj.id || l.unitName === selectedUnitObj.name)
+        .map((l) => l.sectionName)
+    );
+
+    const merged = matching.map((s) => s.name);
+    lineSectionsInUnit.forEach((sec) => {
+      if (sec && !merged.includes(sec)) merged.push(sec);
+    });
+
+    return merged.length > 0 ? merged : managedSections.map((s) => s.name);
+  }, [managedUnits, managedSections, managedLines, form.unit]);
+
+  // Connected Lines filtered strictly by current unit AND section from Management Tab
+  const availableLines = useMemo(() => {
+    const selectedUnitObj = managedUnits.find((u) => u.name === form.unit || u.id === form.unit);
+    const matching = managedLines.filter((l) => {
+      const matchUnit = !selectedUnitObj || l.unitId === selectedUnitObj.id || l.unitName === selectedUnitObj.name;
+      const matchSec = !form.section || l.sectionName === form.section;
+      return matchUnit && matchSec;
+    });
+
+    if (matching.length > 0) return matching;
+
+    return managedLines.filter(
+      (l) => !selectedUnitObj || l.unitId === selectedUnitObj.id || l.unitName === selectedUnitObj.name
+    );
+  }, [managedUnits, managedLines, form.unit, form.section]);
 
   const handleUnitSelect = (unitName: string) => {
     setForm((prev) => {
       const next = { ...prev, unit: unitName };
-      const allSecs = managedSections.length > 0 ? managedSections : STANDARD_SECTIONS.map((name, i) => ({ id: `sec-${i}`, name, sectionCode: `SEC-${i}`, unitId: 'unit-01', unitName: 'Unit 01 (Dhaka Complex)', status: 'ACTIVE' as const }));
-      const unitSecs = allSecs.filter(s => s.unitName === unitName || s.unitId === unitName);
-      const chosenSec = unitSecs[0]?.name || next.section || 'Sewing Floor';
+      const selectedUnitObj = managedUnits.find((u) => u.name === unitName || u.id === unitName);
+      const unitSecs = managedSections.filter(
+        (s) => !selectedUnitObj || s.unitId === selectedUnitObj.id || s.unitName === selectedUnitObj.name
+      );
+      const hasCurrentSec = unitSecs.some((s) => s.name === next.section);
+      const chosenSec = hasCurrentSec ? next.section : (unitSecs[0]?.name || next.section || 'Sewing Floor');
       next.section = chosenSec;
 
-      const matchedLines = managedLines.filter(l => {
-        if (l.unitName && l.unitName !== unitName) return false;
-        const secLower = chosenSec.toLowerCase();
-        const lineSec = (l.sectionName || '').toLowerCase();
-        return lineSec.includes(secLower) || secLower.includes(lineSec);
+      const matchedLines = managedLines.filter((l) => {
+        if (!selectedUnitObj) return true;
+        const matchUnit = l.unitName === unitName || l.unitId === selectedUnitObj.id;
+        const matchSec = l.sectionName === chosenSec;
+        return matchUnit && matchSec;
       });
-      const firstLine = matchedLines[0];
+      const firstLine = matchedLines[0] || managedLines.find((l) => !selectedUnitObj || l.unitName === unitName || l.unitId === selectedUnitObj.id);
       if (firstLine) {
         next.lineId = firstLine.lineCode;
         next.sewingLine = firstLine.name;
@@ -245,13 +270,13 @@ export function AddProductionOrderModal({
   const handleSectionSelect = (secName: string) => {
     setForm((prev) => {
       const next = { ...prev, section: secName };
-      const secLower = secName.toLowerCase();
+      const selectedUnitObj = managedUnits.find((u) => u.name === prev.unit || u.id === prev.unit);
       const matched = managedLines.filter((l) => {
-        if (prev.unit && l.unitName && l.unitName !== prev.unit) return false;
-        const lineSec = (l.sectionName || '').toLowerCase();
-        return lineSec.includes(secLower) || secLower.includes(lineSec);
+        const matchUnit = !selectedUnitObj || l.unitName === selectedUnitObj.name || l.unitId === selectedUnitObj.id;
+        const matchSec = l.sectionName === secName;
+        return matchUnit && matchSec;
       });
-      const firstLine = matched[0] || managedLines[0];
+      const firstLine = matched[0] || managedLines.find((l) => l.sectionName === secName) || managedLines[0];
       if (firstLine) {
         next.lineId = firstLine.lineCode;
         next.sewingLine = firstLine.name;
@@ -332,6 +357,9 @@ export function AddProductionOrderModal({
       operatorCount: Number(form.operatorCount) || matchedLine?.operatorCount || 45,
       supervisorName: form.supervisorName?.trim() || matchedLine?.lineChief || 'Floor Supervisor',
       remarks: form.remarks?.trim() || '',
+      smvTarget: form.smvTarget,
+      hourlyTarget: form.hourlyTarget,
+      shiftTarget: form.shiftTarget,
     });
 
     onClose();
@@ -384,16 +412,16 @@ export function AddProductionOrderModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Unit (Manufacturing Plant / Facility) *
+                  Unit (Plant / Facility) *
                 </label>
                 <select
                   value={form.unit || ''}
                   onChange={(e) => handleUnitSelect(e.target.value)}
                   className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
                 >
-                  {(managedUnits.length > 0 ? managedUnits.map((u) => u.name) : MANUFACTURING_UNITS).map((u) => (
-                    <option key={u} value={u}>
-                      {u}
+                  {availableUnits.map((u) => (
+                    <option key={u.id} value={u.name}>
+                      {u.name} ({u.unitCode})
                     </option>
                   ))}
                 </select>
@@ -408,9 +436,9 @@ export function AddProductionOrderModal({
                   onChange={(e) => handleSectionSelect(e.target.value)}
                   className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer font-medium"
                 >
-                  {availableSections.map((sec) => (
-                    <option key={sec.id || sec.name} value={sec.name}>
-                      {sec.name}
+                  {availableSections.map((secName) => (
+                    <option key={secName} value={secName}>
+                      {secName}
                     </option>
                   ))}
                 </select>
@@ -425,19 +453,11 @@ export function AddProductionOrderModal({
                   onChange={(e) => handleLineSelect(e.target.value)}
                   className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer font-medium"
                 >
-                  {availableLines.length > 0 ? (
-                    availableLines.map((l) => (
-                      <option key={l.id || l.lineCode} value={l.lineCode}>
-                        [{l.lineCode}] {l.name} • Chief: {l.lineChief}
-                      </option>
-                    ))
-                  ) : (
-                    (SECTION_LINE_PRESETS[form.section || 'Sewing Floor'] || SECTION_LINE_PRESETS['Sewing Floor']).map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.name} • Chief: {l.chief}
-                      </option>
-                    ))
-                  )}
+                  {availableLines.map((l) => (
+                    <option key={l.id || l.lineCode} value={l.lineCode}>
+                      [{l.lineCode}] {l.name} • Chief: {l.lineChief} • QC: {l.qualityController}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -445,9 +465,60 @@ export function AddProductionOrderModal({
 
           {/* Section 2: Order, Buyer & Style */}
           <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl space-y-3">
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
-              <Target className="w-4 h-4 text-indigo-600" />
-              2. Order Identity, Buyer & Style
+            <div className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center justify-between">
+              <span className="flex items-center gap-2">
+                <Target className="w-4 h-4 text-indigo-600" />
+                2. Order Identity, Buyer &amp; Style
+              </span>
+              <span className="text-[10px] text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full font-semibold">
+                Buyer &amp; Order Sync
+              </span>
+            </div>
+
+            {/* Select from Buyer & Order module */}
+            <div className="p-2.5 rounded-lg bg-blue-50/70 border border-blue-200 space-y-1">
+              <label className="block text-xs font-bold text-blue-950 flex items-center gap-1.5">
+                <Tag className="w-3.5 h-3.5 text-blue-600" />
+                Select from Buyer &amp; Order Module (Auto-Fills Order, Style &amp; Target):
+              </label>
+              <select
+                value={form.orderNumber || ''}
+                onChange={(e) => {
+                  const chosen = availableBuyerOrders.find((bo) => bo.orderNumber === e.target.value);
+                  if (chosen) {
+                    const secTarget = getSectionTargetForOrder(chosen, form.section || 'Sewing Floor');
+                    const chosenHourly = chosen.hourlyTarget && chosen.hourlyTarget > 0 ? chosen.hourlyTarget : secTarget.hourlyTarget;
+                    setForm((prev) => ({
+                      ...prev,
+                      orderNumber: chosen.orderNumber,
+                      buyer: chosen.buyerName,
+                      styleName: chosen.styleDescription,
+                      styleNumber: chosen.styleNumber,
+                      targetQuantity: chosen.orderQuantity,
+                      dueDate: chosen.shipDate ? chosen.shipDate.split('T')[0] : prev.dueDate,
+                      smvTarget: secTarget.smv,
+                      hourlyTarget: chosenHourly,
+                      shiftTarget: chosenHourly * 8,
+                    }));
+                  } else {
+                    set('orderNumber', e.target.value);
+                  }
+                }}
+                className="w-full border border-blue-300 rounded-lg px-3 py-1.5 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 font-semibold cursor-pointer shadow-xs"
+              >
+                <option value="">-- Choose Order / PO from Buyer &amp; Order Module --</option>
+                {availableBuyerOrders.length === 0 ? (
+                  <option value="" disabled>
+                    ⚠️ No PO orders found in Order Module
+                  </option>
+                ) : (
+                  availableBuyerOrders.map((bo) => (
+                    <option key={bo.id} value={bo.orderNumber}>
+                      [{bo.orderNumber}] {bo.buyerName} • {bo.styleNumber} ({bo.styleDescription}) — {bo.orderQuantity.toLocaleString()} pcs
+                    </option>
+                  ))
+                )}
+              </select>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

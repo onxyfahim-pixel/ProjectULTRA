@@ -489,20 +489,82 @@ export function MobileInspectionEntryPage({
     return () => window.removeEventListener('resize', checkIsMobile);
   }, []);
 
+  // Live Buyer Orders synced with props and storage (strictly from Order Module)
+  const [liveOrders, setLiveOrders] = useState<BuyerOrder[]>(() => {
+    if (orders && orders.length > 0) return orders;
+    if (typeof window !== 'undefined') {
+      if (localStorage.getItem('erp_zero_state') === 'true') return [];
+      try {
+        const stored =
+          localStorage.getItem('erp_buyer_orders_v1') ||
+          localStorage.getItem('erp_buyer_orders');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch {}
+    }
+    return [];
+  });
+
+  useEffect(() => {
+    if (orders && orders.length > 0) {
+      setLiveOrders(orders);
+    }
+  }, [orders]);
+
+  useEffect(() => {
+    const handleSync = () => {
+      try {
+        if (localStorage.getItem('erp_zero_state') === 'true') {
+          setLiveOrders([]);
+          return;
+        }
+        const stored =
+          localStorage.getItem('erp_buyer_orders_v1') ||
+          localStorage.getItem('erp_buyer_orders');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) {
+            setLiveOrders(parsed);
+            return;
+          }
+        }
+        setLiveOrders([]);
+      } catch {
+        setLiveOrders([]);
+      }
+    };
+    window.addEventListener('erp_buyer_orders_updated', handleSync);
+    window.addEventListener('erp_system_reset_blank', handleSync);
+    return () => {
+      window.removeEventListener('erp_buyer_orders_updated', handleSync);
+      window.removeEventListener('erp_system_reset_blank', handleSync);
+    };
+  }, []);
+
+  const defaultOrder = initialRecord?.buyerOrderId
+    ? liveOrders.find((o) => o.id === initialRecord.buyerOrderId)
+    : liveOrders[0];
+
   // Mobile Entry Step State: 1 to 10
   const [currentStep, setCurrentStep] = useState<number>(1);
 
   // STEP 1 STATE: PO & Order Information
   const [selectedBuyerOrderId, setSelectedBuyerOrderId] = useState<string>(
-    initialRecord?.buyerOrderId || ''
+    initialRecord?.buyerOrderId || (defaultOrder?.id || '')
   );
   const [poNumber, setPoNumber] = useState<string>(
-    initialRecord?.orderNumber || (initialRecord?.poNumbers?.[0] || 'PO-2026-9041')
+    initialRecord?.orderNumber || (initialRecord?.poNumbers?.[0] || (defaultOrder?.orderNumber || ''))
   );
-  const [buyerName, setBuyerName] = useState<string>(initialRecord?.buyer || 'Inditex (Zara)');
-  const [styleNumber, setStyleNumber] = useState<string>(initialRecord?.styleNumber || 'ST-4820-KNIT');
+  const [buyerName, setBuyerName] = useState<string>(
+    initialRecord?.buyer || (defaultOrder?.buyerName || '')
+  );
+  const [styleNumber, setStyleNumber] = useState<string>(
+    initialRecord?.styleNumber || (defaultOrder?.styleNumber || '')
+  );
   const [styleDescription, setStyleDescription] = useState<string>(
-    initialRecord?.styleDescription || 'Men Crewneck Ribbed Jersey Tee'
+    initialRecord?.styleDescription || (defaultOrder?.styleDescription || '')
   );
   const [inspectionStage, setInspectionStage] = useState<InspectionStage>(
     initialRecord?.stage || 'FINISHING_PACKING'
@@ -510,9 +572,13 @@ export function MobileInspectionEntryPage({
   const [inspectionType, setInspectionType] = useState<InspectionType>(
     initialRecord?.inspectionType || 'FINAL'
   );
-  const [lotNumber, setLotNumber] = useState<string>(initialRecord?.lotNumber || 'LOT-2026-088');
-  const [factoryUnit, setFactoryUnit] = useState<string>(initialRecord?.factoryUnit || 'Unit 01 (Dhaka Complex)');
-  const [orderQuantity, setOrderQuantity] = useState<number>(initialRecord?.orderQuantity || 10000);
+  const [lotNumber, setLotNumber] = useState<string>(initialRecord?.lotNumber || '');
+  const [factoryUnit, setFactoryUnit] = useState<string>(
+    initialRecord?.factoryUnit || 'Unit 01 (Dhaka Complex)'
+  );
+  const [orderQuantity, setOrderQuantity] = useState<number>(
+    initialRecord?.orderQuantity || (defaultOrder?.orderQuantity || 0)
+  );
   const [inspectionDate, setInspectionDate] = useState<string>(
     initialRecord?.inspectionDate ||
       (initialRecord?.createdAt ? initialRecord.createdAt.split('T')[0] : new Date().toISOString().split('T')[0])
@@ -520,10 +586,10 @@ export function MobileInspectionEntryPage({
 
   // STEP 2 STATE: Inspection Quantity Entry (Offered Quantity & Variance)
   const [lotQuantity, setLotQuantity] = useState<number>(
-    initialRecord?.lotQuantity || initialRecord?.orderQuantity || 10000
+    initialRecord?.lotQuantity || initialRecord?.orderQuantity || (defaultOrder?.orderQuantity || 0)
   );
   const [cartonCount, setCartonCount] = useState<number>(
-    initialRecord?.cartonCount || Math.ceil((initialRecord?.lotQuantity || 10000) / 24)
+    initialRecord?.cartonCount || (defaultOrder?.orderQuantity ? Math.ceil(defaultOrder.orderQuantity / 24) : 0)
   );
   const [packedPercent, setPackedPercent] = useState<number>(initialRecord?.packedPercent || 100);
   const [quantityVarianceNotes, setQuantityVarianceNotes] = useState<string>(initialRecord?.remarks || '');
@@ -630,16 +696,16 @@ export function MobileInspectionEntryPage({
 
   // Available Buyer Orders Filtered
   const filteredOrders = useMemo(() => {
-    if (!poSearchQuery.trim()) return orders.slice(0, 10);
+    if (!poSearchQuery.trim()) return liveOrders.slice(0, 10);
     const q = poSearchQuery.toLowerCase().trim();
-    return orders.filter(
+    return liveOrders.filter(
       (o) =>
         o.orderNumber.toLowerCase().includes(q) ||
         o.buyerName.toLowerCase().includes(q) ||
         o.styleNumber.toLowerCase().includes(q) ||
         o.styleDescription.toLowerCase().includes(q)
     );
-  }, [orders, poSearchQuery]);
+  }, [liveOrders, poSearchQuery]);
 
   // Handle PO selection from dropdown
   const handleSelectOrder = (order: BuyerOrder) => {
@@ -1121,28 +1187,36 @@ export function MobileInspectionEntryPage({
               </div>
 
               {/* Autocomplete Dropdown */}
-              {isPoDropdownOpen && filteredOrders.length > 0 && (
+              {isPoDropdownOpen && (
                 <div className="absolute top-full left-0 right-0 mt-1 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl space-y-1 p-1 z-30">
-                  {filteredOrders.map((ord) => (
-                    <button
-                      key={ord.id}
-                      type="button"
-                      onClick={() => handleSelectOrder(ord)}
-                      className="w-full text-left p-2 rounded-lg hover:bg-blue-50 transition-colors flex items-center justify-between text-xs cursor-pointer"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-mono font-bold text-blue-700 truncate">{ord.orderNumber}</div>
-                        <div className="text-[11px] text-slate-600 truncate">
-                          {ord.buyerName} &bull; {ord.styleNumber}
+                  {filteredOrders.length === 0 ? (
+                    <div className="p-3 text-center text-xs text-slate-400">
+                      {liveOrders.length === 0
+                        ? 'No PO orders found in Order Module. Please create a PO in Buyer & Order Module first.'
+                        : 'No matching buyer orders found.'}
+                    </div>
+                  ) : (
+                    filteredOrders.map((ord) => (
+                      <button
+                        key={ord.id}
+                        type="button"
+                        onClick={() => handleSelectOrder(ord)}
+                        className="w-full text-left p-2 rounded-lg hover:bg-blue-50 transition-colors flex items-center justify-between text-xs cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-mono font-bold text-blue-700 truncate">{ord.orderNumber}</div>
+                          <div className="text-[11px] text-slate-600 truncate">
+                            {ord.buyerName} &bull; {ord.styleNumber}
+                          </div>
                         </div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <span className="font-mono font-semibold text-slate-700 text-[11px]">
-                          {ord.orderQuantity.toLocaleString()} pcs
-                        </span>
-                      </div>
-                    </button>
-                  ))}
+                        <div className="text-right shrink-0">
+                          <span className="font-mono font-semibold text-slate-700 text-[11px]">
+                            {ord.orderQuantity.toLocaleString()} pcs
+                          </span>
+                        </div>
+                      </button>
+                    ))
+                  )}
                 </div>
               )}
             </div>

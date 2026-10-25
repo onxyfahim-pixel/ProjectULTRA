@@ -189,6 +189,7 @@ function StockAdjustInnerForm({
               onChange={(e) => setQualityGrade(e.target.value as QualityGrade)}
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-hidden bg-white disabled:bg-slate-100 disabled:cursor-not-allowed"
             >
+              <option value="PENDING">Pending Incoming QC (Awaiting Inspection)</option>
               <option value="GRADE_A">Grade A (Approved for Cutting/Export)</option>
               <option value="GRADE_B">Grade B (Commercial / Secondary)</option>
               <option value="ON_HOLD">On Hold (Pending Shade/Shrinkage Lab Test)</option>

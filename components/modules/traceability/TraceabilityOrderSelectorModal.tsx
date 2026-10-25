@@ -16,7 +16,6 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { BuyerOrder } from '@/lib/types/modules';
-import { MOCK_BUYER_ORDERS } from '@/lib/db/modules-mock-data';
 
 interface TraceabilityOrderSelectorModalProps {
   isOpen: boolean;
@@ -33,45 +32,54 @@ export function TraceabilityOrderSelectorModal({
   selectedPoNumber,
   selectedStyleNumber,
 }: TraceabilityOrderSelectorModalProps) {
-  // Load Buyer Orders from localStorage if updated, otherwise fallback to MOCK_BUYER_ORDERS
+  // Load Buyer Orders strictly from live storage, zero mock fallback
   const [orders, setOrders] = useState<BuyerOrder[]>(() => {
     if (typeof window !== 'undefined') {
+      if (localStorage.getItem('erp_zero_state') === 'true') return [];
       try {
         const stored =
           localStorage.getItem('erp_buyer_orders_v1') ||
           localStorage.getItem('erp_buyer_orders');
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed;
-          }
+          if (Array.isArray(parsed)) return parsed;
         }
       } catch (err) {
         console.warn('Failed parsing stored buyer orders in selector modal:', err);
       }
     }
-    return MOCK_BUYER_ORDERS;
+    return [];
   });
 
   // Keep synced if updated in localStorage
   useEffect(() => {
     const handleUpdate = () => {
       try {
+        if (localStorage.getItem('erp_zero_state') === 'true') {
+          setOrders([]);
+          return;
+        }
         const stored =
           localStorage.getItem('erp_buyer_orders_v1') ||
           localStorage.getItem('erp_buyer_orders');
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed) && parsed.length > 0) {
+          if (Array.isArray(parsed)) {
             setOrders(parsed);
+            return;
           }
         }
+        setOrders([]);
       } catch {
-        // ignore
+        setOrders([]);
       }
     };
     window.addEventListener('erp_buyer_orders_updated', handleUpdate);
-    return () => window.removeEventListener('erp_buyer_orders_updated', handleUpdate);
+    window.addEventListener('erp_system_reset_blank', handleUpdate);
+    return () => {
+      window.removeEventListener('erp_buyer_orders_updated', handleUpdate);
+      window.removeEventListener('erp_system_reset_blank', handleUpdate);
+    };
   }, []);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -187,7 +195,11 @@ export function TraceabilityOrderSelectorModal({
           {filteredOrders.length === 0 ? (
             <div className="py-12 text-center text-slate-400">
               <Package className="w-8 h-8 mx-auto mb-2 opacity-40" />
-              <p className="text-xs">No matching POs or styles found</p>
+              <p className="text-xs">
+                {orders.length === 0
+                  ? 'No purchase orders found in Order Module. Create a PO in Buyer & Order Module first.'
+                  : 'No matching POs or styles found'}
+              </p>
               <button
                 type="button"
                 onClick={() => {

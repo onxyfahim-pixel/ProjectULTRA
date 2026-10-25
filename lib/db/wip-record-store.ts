@@ -22,15 +22,17 @@ const STORAGE_KEYS = {
 export function getStoredInspections(): InspectionRecord[] {
   if (typeof window === 'undefined') return INITIAL_INSPECTIONS;
   try {
+    if (localStorage.getItem('erp_zero_state') === 'true') return [];
     const raw = localStorage.getItem(STORAGE_KEYS.INSPECTIONS);
     if (!raw) {
       localStorage.setItem(STORAGE_KEYS.INSPECTIONS, JSON.stringify(INITIAL_INSPECTIONS));
       return INITIAL_INSPECTIONS;
     }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_INSPECTIONS;
-  } catch {
+    if (Array.isArray(parsed)) return parsed;
     return INITIAL_INSPECTIONS;
+  } catch {
+    return [];
   }
 }
 
@@ -42,7 +44,16 @@ export function saveStoredInspections(records: InspectionRecord[]): void {
   try {
     localStorage.setItem(STORAGE_KEYS.INSPECTIONS, JSON.stringify(records));
     window.dispatchEvent(new CustomEvent('erp_inspection_records_updated'));
+    window.dispatchEvent(new CustomEvent('erp_inspections_updated'));
     window.dispatchEvent(new CustomEvent(WIP_RECORDS_UPDATED_EVENT));
+    window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEYS.INSPECTIONS }));
+    if ('BroadcastChannel' in window) {
+      try {
+        const bc = new BroadcastChannel('garments_erp_sync');
+        bc.postMessage({ type: 'INSPECTIONS_UPDATED' });
+        bc.close();
+      } catch {}
+    }
   } catch (err) {
     console.error('Failed to save inspections to localStorage:', err);
   }

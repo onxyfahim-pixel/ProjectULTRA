@@ -27,7 +27,6 @@ import {
   ReceiveRecord,
 } from '@/lib/types/erp';
 import { BuyerOrder } from '@/lib/types/modules';
-import { MOCK_BUYER_ORDERS } from '@/lib/db/modules-mock-data';
 import { INITIAL_PRODUCTION_ORDERS } from '@/lib/db/mock-data';
 import { useLiveSync } from '@/hooks/use-live-sync';
 import { useModulePermission } from '@/hooks/use-module-permission';
@@ -35,6 +34,7 @@ import {
   isSewingSectionRecord,
   isFinishingSectionRecord,
   calculateRecordCheckedQty,
+  calculateRecordTargetQty,
   getProductionRecords,
 } from '@/lib/db/production-records-store';
 
@@ -137,22 +137,18 @@ function isProductionOrderInDateRange(po: ProductionOrder, startDate: string, en
 
 function isInspectionInDateRange(rec: InspectionRecord, startDate: string, endDate: string): boolean {
   if (!startDate && !endDate) return true;
-  const d = (rec as any).inspectionDate
-    ? (rec as any).inspectionDate.split('T')[0]
-    : rec.createdAt
-    ? rec.createdAt.split('T')[0]
-    : '';
-  if (!d) return false;
-  if (startDate && d < startDate) return false;
-  if (endDate && d > endDate) return false;
-  return true;
+  const d1 = (rec as any).inspectionDate ? (rec as any).inspectionDate.split('T')[0] : '';
+  const d2 = rec.createdAt ? rec.createdAt.split('T')[0] : '';
+  const match1 = d1 && (!startDate || d1 >= startDate) && (!endDate || d1 <= endDate);
+  const match2 = d2 && (!startDate || d2 >= startDate) && (!endDate || d2 <= endDate);
+  return Boolean(match1 || match2);
 }
 
 export function DashboardView({
   inventory,
   inspections,
   productionOrders,
-  orders = MOCK_BUYER_ORDERS,
+  orders = [],
   receiveRecords = [],
   onNavigateTab,
   onOpenNewInspection,
@@ -261,7 +257,19 @@ export function DashboardView({
     if (productionOrders && productionOrders.length > 0) return productionOrders;
     return getProductionRecords();
   });
-  const [liveInspections, setLiveInspections] = useState<InspectionRecord[]>(inspections);
+  const [liveInspections, setLiveInspections] = useState<InspectionRecord[]>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        if (localStorage.getItem('erp_zero_state') === 'true') return [];
+        const raw = localStorage.getItem('erp_inspections_v1');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch {}
+    }
+    return inspections && inspections.length > 0 ? inspections : [];
+  });
 
   useEffect(() => {
     if (orders) setLiveOrders(orders);
@@ -274,21 +282,31 @@ export function DashboardView({
   }, [productionOrders]);
 
   useEffect(() => {
-    if (inspections) setLiveInspections(inspections);
+    if (inspections && inspections.length > 0) {
+      setLiveInspections(inspections);
+    }
   }, [inspections]);
 
   // Cross-module real-time event listeners for instant automatic updates
   useEffect(() => {
     const syncOrders = () => {
       try {
+        if (localStorage.getItem('erp_zero_state') === 'true') {
+          setLiveOrders([]);
+          return;
+        }
         const raw = localStorage.getItem('erp_buyer_orders_v1') || localStorage.getItem('erp_buyer_orders');
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) {
+          if (Array.isArray(parsed)) {
             setLiveOrders(parsed);
+            return;
           }
         }
-      } catch {}
+        setLiveOrders([]);
+      } catch {
+        setLiveOrders([]);
+      }
     };
 
     const syncProduction = () => {
@@ -302,14 +320,24 @@ export function DashboardView({
 
     const syncInspections = () => {
       try {
+        if (localStorage.getItem('erp_zero_state') === 'true') {
+          setLiveInspections([]);
+          return;
+        }
         const raw = localStorage.getItem('erp_inspections_v1');
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) {
+          if (Array.isArray(parsed)) {
             setLiveInspections(parsed);
           }
         }
       } catch {}
+    };
+
+    const handleSystemResetBlank = () => {
+      setLiveOrders([]);
+      setLiveProductionOrders([]);
+      setLiveInspections([]);
     };
 
     window.addEventListener('erp_buyer_orders_updated', syncOrders);
@@ -320,6 +348,7 @@ export function DashboardView({
     window.addEventListener('erp_inspection_records_updated', syncInspections);
     window.addEventListener('erp_inspections_updated', syncInspections);
     window.addEventListener('erp_wip_records_updated', syncOrders);
+    window.addEventListener('erp_system_reset_blank', handleSystemResetBlank);
     window.addEventListener('storage', () => {
       syncOrders();
       syncProduction();
@@ -360,26 +389,27 @@ export function DashboardView({
   // ==========================================
   const normalizedProductionOrders = useMemo(() => {
     const todayStr = formatDateISO(currentTime);
-    return liveProductionOrders.map((po) => {
-      const seed = INITIAL_PRODUCTION_ORDERS.find((s) => s.id === po.id);
-      const rawDate = po.recordDate && po.recordDate.trim() !== '' ? po.recordDate : seed?.recordDate;
-      const recordDate = rawDate ? rawDate.split('T')[0] : (po.createdAt ? po.createdAt.split('T')[0] : todayStr);
+    return liveProductionOrders
+      .filter((po) => !po.id.startsWith('po-rec-'))
+      .map((po) => {
+        const rawDate = po.recordDate && po.recordDate.trim() !== '' ? po.recordDate : '';
+        const recordDate = rawDate ? rawDate.split('T')[0] : (po.createdAt ? po.createdAt.split('T')[0] : todayStr);
 
-      return {
-        ...po,
-        orderNumber: seed?.orderNumber || po.orderNumber,
-        buyer: seed?.buyer || po.buyer,
-        styleName: seed?.styleName || po.styleName,
-        styleNumber: seed?.styleNumber || po.styleNumber,
-        unit: seed?.unit || po.unit,
-        section: seed?.section || po.section || 'Sewing Floor',
-        sewingLine: seed?.sewingLine || po.sewingLine || 'Sewing Line 01 (Knit Tops)',
-        lineId: seed?.lineId || po.lineId || 'Line 01',
-        recordDate,
-        hourlyReports: po.hourlyReports && po.hourlyReports.length > 0 ? po.hourlyReports : (seed?.hourlyReports || []),
-        top3Defects: po.top3Defects && po.top3Defects.length > 0 ? po.top3Defects : (seed?.top3Defects || []),
-      };
-    });
+        return {
+          ...po,
+          orderNumber: po.orderNumber,
+          buyer: po.buyer,
+          styleName: po.styleName,
+          styleNumber: po.styleNumber,
+          unit: po.unit,
+          section: po.section || 'Sewing Floor',
+          sewingLine: po.sewingLine || 'Sewing Line 01 (Knit Tops)',
+          lineId: po.lineId || 'Line 01',
+          recordDate,
+          hourlyReports: po.hourlyReports && po.hourlyReports.length > 0 ? po.hourlyReports : [],
+          top3Defects: po.top3Defects && po.top3Defects.length > 0 ? po.top3Defects : [],
+        };
+      });
   }, [liveProductionOrders, currentTime]);
 
   const dateFilteredProductionOrders = useMemo(() => {
@@ -403,9 +433,23 @@ export function DashboardView({
       dateFilteredProductionOrders.map((po) => (po.orderNumber || '').trim().toLowerCase())
     );
     // Active quality audit orders in this date range
-    const activeInspOrderNumbers = new Set(
-      dateFilteredInspections.map((insp) => (insp.orderNumber || '').trim().toLowerCase())
-    );
+    const activeInspOrderNumbers = new Set<string>();
+    dateFilteredInspections.forEach((insp) => {
+      if (insp.orderNumber) {
+        insp.orderNumber.split(',').forEach((p) => {
+          const cp = p.trim().toLowerCase();
+          if (cp) activeInspOrderNumbers.add(cp);
+        });
+      }
+      (insp.poNumbers || []).forEach((p) => {
+        const cp = p.trim().toLowerCase();
+        if (cp) activeInspOrderNumbers.add(cp);
+      });
+      (insp.combinedOrders || []).forEach((c) => {
+        const cp = (c.poNumber || '').trim().toLowerCase();
+        if (cp) activeInspOrderNumbers.add(cp);
+      });
+    });
 
     return liveOrders.filter((o) => {
       const oNum = (o.orderNumber || '').trim().toLowerCase();
@@ -468,7 +512,7 @@ export function DashboardView({
       return sum + calculateRecordCheckedQty(po);
     }, 0);
 
-    let totalTargetPcs = sewingLines.reduce((sum, po) => sum + (Number(po.targetQuantity) || 0), 0);
+    let totalTargetPcs = sewingLines.reduce((sum, po) => sum + calculateRecordTargetQty(po), 0);
 
     let dhuSum = 0;
     let dhuCount = 0;
@@ -551,7 +595,7 @@ export function DashboardView({
     const finishingLines = dateFilteredProductionOrders.filter((po) => isFinishingSectionRecord(po));
 
     const prodFinishingPcs = finishingLines.reduce((sum, po) => sum + calculateRecordCheckedQty(po), 0);
-    const prodFinishingTarget = finishingLines.reduce((sum, po) => sum + (Number(po.targetQuantity) || 0), 0);
+    const prodFinishingTarget = finishingLines.reduce((sum, po) => sum + calculateRecordTargetQty(po), 0);
     const prodFinishingRejects = finishingLines.reduce((sum, po) => sum + (Number(po.rejectQuantity) || 0), 0);
     const prodFinishingDefects = finishingLines.reduce((sum, po) => sum + (Number(po.totalDefects) || 0), 0);
 
@@ -633,23 +677,105 @@ export function DashboardView({
   // METRIC 4: Total Final Inspection Quantity with Pass, Recheck, Fail (Sync from Inspection Module)
   // ==========================================
   const inspectionMetrics = useMemo(() => {
+    // Stage checker: Identifies Pre-Shipment Final Inspection (FRI) records
+    const isFinalInspection = (r: InspectionRecord | Partial<InspectionRecord>) => {
+      const type = r.inspectionType || (r.stage === 'FINISHING_PACKING' ? 'FINAL' : 'INLINE');
+      return (
+        type === 'FINAL' ||
+        r.stage === 'FINISHING_PACKING' ||
+        (r.stage as string) === 'FINAL_INSPECTION' ||
+        (r.stage as string) === 'FINAL' ||
+        (r.inspectionCode || '').toUpperCase().startsWith('FRI-')
+      );
+    };
+
+    // Robust lot quantity extractor from inspection record or linked orders
+    const getLotQuantity = (rec: InspectionRecord) => {
+      let q = Number(rec.lotQuantity) || Number((rec as any).inspectedQuantity) || 0;
+      if (!q && rec.sizeBreakdown && rec.sizeBreakdown.length > 0) {
+        q = rec.sizeBreakdown.reduce((s, b) => s + (Number(b.inspectedQuantity) || 0), 0);
+      }
+      if (!q && rec.orderQuantity) {
+        q = Number(rec.orderQuantity);
+      }
+      if (!q && rec.combinedOrders && rec.combinedOrders.length > 0) {
+        q = rec.combinedOrders.reduce((s, c) => s + (Number(c.orderQuantity) || 0), 0);
+      }
+      if (!q) {
+        const rawPo = (rec.orderNumber || (rec as any).poNumber || (rec.poNumbers && rec.poNumbers[0]) || '').trim().toLowerCase();
+        const matched = liveOrders.find((o) => {
+          const oNum = (o.orderNumber || '').trim().toLowerCase();
+          return oNum && (oNum === rawPo || rawPo.includes(oNum) || oNum.includes(rawPo));
+        });
+        if (matched && matched.orderQuantity) {
+          q = Number(matched.orderQuantity);
+        }
+      }
+      if (!q) {
+        q = Number(rec.sampleSize) || 0;
+      }
+      return q;
+    };
+
+    // 1. Direct final inspections matching the active date bounds
+    const directFinalInspections = dateFilteredInspections.filter(isFinalInspection);
+
+    let targetInspections: InspectionRecord[] = directFinalInspections;
+
+    // 2. Intelligent fallback: If 0 final inspections in this specific date slice (e.g. 'today' filter),
+    // sync from final inspections of the active period orders or live inspection records
+    if (targetInspections.length === 0) {
+      const activeOrderPos = new Set<string>();
+      dateFilteredOrders.forEach((o) => {
+        const po = (o.orderNumber || '').trim().toLowerCase();
+        if (po) activeOrderPos.add(po);
+      });
+
+      const ordersFinalInspections = liveInspections.filter((rec) => {
+        if (!isFinalInspection(rec)) return false;
+        const rawPo = (rec.orderNumber || (rec as any).poNumber || (rec.poNumbers && rec.poNumbers[0]) || '').trim().toLowerCase();
+        if (activeOrderPos.has(rawPo)) return true;
+        if (rec.poNumbers && rec.poNumbers.some((p) => activeOrderPos.has(p.trim().toLowerCase()))) return true;
+        return false;
+      });
+
+      if (ordersFinalInspections.length > 0) {
+        targetInspections = ordersFinalInspections;
+      } else {
+        targetInspections = liveInspections.filter(isFinalInspection);
+      }
+    }
+
     let totalInspected = 0;
     let passedCount = 0;
     let recheckCount = 0;
     let failedCount = 0;
 
-    dateFilteredInspections.forEach((rec) => {
-      const sample = Number(rec.lotQuantity || rec.sampleSize) || 0;
-      totalInspected += sample;
+    targetInspections.forEach((rec) => {
+      const lotQ = getLotQuantity(rec);
+      totalInspected += lotQ;
 
       if (rec.status === 'PASSED') {
-        passedCount += sample;
+        passedCount += lotQ;
       } else if (rec.status === 'CONDITIONAL_PASS') {
-        recheckCount += sample;
+        recheckCount += lotQ;
       } else {
-        failedCount += sample;
+        failedCount += lotQ;
       }
     });
+
+    // 3. Fallback to order WIP inspectionCompletedQuantity if inspections array was unseeded
+    if (totalInspected === 0 && dateFilteredOrders.length > 0) {
+      dateFilteredOrders.forEach((o) => {
+        const wipPass = Number(o.wipRecord?.inspectionCompletedQuantity) || 0;
+        const stagePass = Number(o.productionTracking?.stages?.find((s) => s.stage === 'READY_AUDIT')?.actualPcs) || 0;
+        const passPcs = wipPass > 0 ? wipPass : stagePass;
+        if (passPcs > 0) {
+          totalInspected += passPcs;
+          passedCount += passPcs;
+        }
+      });
+    }
 
     const passPct = totalInspected > 0 ? ((passedCount / totalInspected) * 100).toFixed(1) : '100.0';
     const recheckPct = totalInspected > 0 ? ((recheckCount / totalInspected) * 100).toFixed(1) : '0.0';
@@ -663,9 +789,9 @@ export function DashboardView({
       recheckPct,
       failedPcs: failedCount,
       failPct,
-      totalLotsCount: dateFilteredInspections.length,
+      totalLotsCount: targetInspections.length,
     };
-  }, [dateFilteredInspections]);
+  }, [dateFilteredInspections, liveInspections, dateFilteredOrders, liveOrders]);
 
   // ==========================================
   // TOP 5 DHU CHART DEFECTS BREAKDOWN (Dynamic Pareto Analysis from real filtered logs)
@@ -838,7 +964,8 @@ export function DashboardView({
     });
 
     // 2. Add inspection activities
-    dateFilteredInspections.slice(0, 4).forEach((rec, i) => {
+    const activeInsps = dateFilteredInspections.length > 0 ? dateFilteredInspections : liveInspections;
+    activeInsps.slice(0, 4).forEach((rec, i) => {
       const isPassed = rec.status === 'PASSED';
       const inspDateRaw = rec.createdAt ? new Date(rec.createdAt).getTime() : Date.now() - (i + 2) * 1800000;
       list.push({
@@ -1222,10 +1349,10 @@ export function DashboardView({
                 Pass: {inspectionMetrics.passedPcs.toLocaleString()} ({inspectionMetrics.passPct}%)
               </span>
               <span className="font-bold text-amber-500 dark:text-amber-400">
-                Rechk: {inspectionMetrics.recheckPcs}
+                Rechk: {inspectionMetrics.recheckPcs.toLocaleString()}
               </span>
               <span className="font-bold text-rose-600 dark:text-rose-400">
-                Fail: {inspectionMetrics.failedPcs}
+                Fail: {inspectionMetrics.failedPcs.toLocaleString()}
               </span>
             </div>
           </div>

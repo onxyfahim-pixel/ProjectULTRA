@@ -100,6 +100,9 @@ export function DemoSalesBar({ onNavigateTab, onResetData }: DemoSalesBarProps) 
           'erp_production_records',
           'erp_inspections_v1',
           'erp_module_data_overrides',
+          'erp_inventory_receive_records',
+          'erp_inventory_issue_records',
+          'erp_zero_state',
         ];
         keysToRemove.forEach((k) => localStorage.removeItem(k));
       }

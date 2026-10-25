@@ -56,6 +56,7 @@ import {
 } from '@/lib/db/mock-data';
 import { BuyerOrder, SubSupplier } from '@/lib/types/modules';
 import { MOCK_BUYER_ORDERS, MOCK_SUB_SUPPLIERS } from '@/lib/db/modules-mock-data';
+import { saveInventoryItems, getInventoryItems } from '@/lib/db/inventory-store';
 import { useErpAuth } from '@/hooks/use-erp-auth';
 import { useModulePermission } from '@/hooks/use-module-permission';
 import {
@@ -81,10 +82,12 @@ interface InventoryViewProps {
   items?: InventoryItem[];
   orders?: BuyerOrder[];
   subSuppliers?: SubSupplier[];
+  receiveRecords?: ReceiveRecord[];
   onOpenStockAdjust?: (item: InventoryItem) => void;
   onBatchGradeUpdate?: (ids: string[], grade: QualityGrade) => Promise<void>;
   onAddNewItem?: () => void;
   onReceiveRecord?: (record: ReceiveRecord, itemUpdate?: Partial<InventoryItem>) => void;
+  onReceiveRecordsChange?: (records: ReceiveRecord[]) => void;
 }
 
 type InventorySubView =
@@ -103,37 +106,61 @@ const CATEGORY_LABELS: Record<MaterialCategory, { label: string; color: string; 
 
 export function InventoryView({
   items: initialItems,
-  orders = MOCK_BUYER_ORDERS,
+  orders = [],
   subSuppliers = MOCK_SUB_SUPPLIERS,
+  receiveRecords: propReceiveRecords,
   onOpenStockAdjust,
   onBatchGradeUpdate,
   onAddNewItem,
   onReceiveRecord,
+  onReceiveRecordsChange,
 }: InventoryViewProps) {
   // 4 Tabs: summary, stock (Master Ledger), receive (GRN), issue (SIV)
   const [viewMode, setViewMode] = useState<'summary' | 'stock' | 'receive' | 'issue'>('summary');
   
   // Active state ledgers with localStorage persistence
-  const [items, setItems] = useState<InventoryItem[]>(initialItems && initialItems.length > 0 ? initialItems : INITIAL_INVENTORY);
-  const [receiveRecords, setReceiveRecords] = useState<ReceiveRecord[]>(() => {
+  const [items, setItems] = useState<InventoryItem[]>(() => {
+    if (typeof window !== 'undefined' && localStorage.getItem('erp_zero_state') === 'true') {
+      return [];
+    }
+    if (initialItems !== undefined) {
+      return initialItems;
+    }
     if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('erp_inventory_receive_records');
+      const saved = localStorage.getItem('erp_inventory_v1') || localStorage.getItem('erp_inventory');
       if (saved) {
         try {
           const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          if (Array.isArray(parsed)) return parsed;
+        } catch {}
+      }
+    }
+    return INITIAL_INVENTORY;
+  });
+
+  const [receiveRecords, setReceiveRecords] = useState<ReceiveRecord[]>(() => {
+    if (propReceiveRecords !== undefined) return propReceiveRecords;
+    if (typeof window !== 'undefined') {
+      if (localStorage.getItem('erp_zero_state') === 'true') return [];
+      const saved = localStorage.getItem('erp_inventory_receive_records');
+      if (saved !== null) {
+        try {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) return parsed;
         } catch (e) {}
       }
     }
     return INITIAL_RECEIVE_REGISTRY;
   });
+
   const [issueRecords, setIssueRecords] = useState<IssueRecord[]>(() => {
     if (typeof window !== 'undefined') {
+      if (localStorage.getItem('erp_zero_state') === 'true') return [];
       const saved = localStorage.getItem('erp_inventory_issue_records');
-      if (saved) {
+      if (saved !== null) {
         try {
           const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          if (Array.isArray(parsed)) return parsed;
         } catch (e) {}
       }
     }
@@ -143,15 +170,34 @@ export function InventoryView({
   // Sync to localStorage
   React.useEffect(() => {
     if (typeof window !== 'undefined') {
+      if (localStorage.getItem('erp_zero_state') === 'true' && receiveRecords.length === 0) {
+        localStorage.setItem('erp_inventory_receive_records', '[]');
+        return;
+      }
       localStorage.setItem('erp_inventory_receive_records', JSON.stringify(receiveRecords));
     }
   }, [receiveRecords]);
 
   React.useEffect(() => {
     if (typeof window !== 'undefined') {
+      if (localStorage.getItem('erp_zero_state') === 'true' && issueRecords.length === 0) {
+        localStorage.setItem('erp_inventory_issue_records', '[]');
+        return;
+      }
       localStorage.setItem('erp_inventory_issue_records', JSON.stringify(issueRecords));
     }
   }, [issueRecords]);
+
+  React.useEffect(() => {
+    if (typeof window !== 'undefined') {
+      if (localStorage.getItem('erp_zero_state') === 'true' && items.length === 0) {
+        localStorage.setItem('erp_inventory_v1', '[]');
+        localStorage.setItem('erp_inventory', '[]');
+        return;
+      }
+      saveInventoryItems(items);
+    }
+  }, [items]);
 
   const { user, permissions } = useErpAuth();
   const { canCreate, canEdit, canDelete, canExport, canApprove } = useModulePermission('inventory');
@@ -273,6 +319,16 @@ export function InventoryView({
     items: InventoryItem[];
   } | null>(null);
 
+  const [deleteReceiveModal, setDeleteReceiveModal] = useState<{
+    isOpen: boolean;
+    records: ReceiveRecord[];
+  } | null>(null);
+
+  const [deleteIssueModal, setDeleteIssueModal] = useState<{
+    isOpen: boolean;
+    records: IssueRecord[];
+  } | null>(null);
+
   // Global & Individual Export states
   const [isGlobalExportModalOpen, setIsGlobalExportModalOpen] = useState(false);
   const [selectedStockIds, setSelectedStockIds] = useState<string[]>([]);
@@ -297,10 +353,88 @@ export function InventoryView({
 
   // Sync prop changes if parent updates
   React.useEffect(() => {
-    if (initialItems && initialItems.length > 0) {
+    if (initialItems !== undefined) {
+      if (typeof window !== 'undefined' && localStorage.getItem('erp_zero_state') === 'true' && initialItems.length === 0) {
+        setItems([]);
+        return;
+      }
       setItems(initialItems);
     }
   }, [initialItems]);
+
+  React.useEffect(() => {
+    if (propReceiveRecords !== undefined) {
+      setReceiveRecords(propReceiveRecords);
+    }
+  }, [propReceiveRecords]);
+
+  // Real-time synchronization and system reset listeners
+  React.useEffect(() => {
+    const handleResetBlank = () => {
+      setItems([]);
+      setReceiveRecords([]);
+      setIssueRecords([]);
+      onReceiveRecordsChange?.([]);
+      try {
+        localStorage.setItem('erp_inventory_receive_records', '[]');
+        localStorage.setItem('erp_inventory_issue_records', '[]');
+        localStorage.setItem('erp_inventory_v1', '[]');
+        localStorage.setItem('erp_inventory', '[]');
+      } catch {}
+    };
+
+    const handleInventoryUpdated = () => {
+      if (typeof window !== 'undefined' && localStorage.getItem('erp_zero_state') === 'true') {
+        setItems([]);
+        setReceiveRecords([]);
+        setIssueRecords([]);
+        return;
+      }
+      try {
+        const rawRec = localStorage.getItem('erp_inventory_receive_records');
+        if (rawRec !== null) {
+          const parsed = JSON.parse(rawRec);
+          if (Array.isArray(parsed)) setReceiveRecords(parsed);
+        }
+        const rawIssue = localStorage.getItem('erp_inventory_issue_records');
+        if (rawIssue !== null) {
+          const parsed = JSON.parse(rawIssue);
+          if (Array.isArray(parsed)) setIssueRecords(parsed);
+        }
+        const rawItems = localStorage.getItem('erp_inventory_v1') || localStorage.getItem('erp_inventory');
+        if (rawItems !== null) {
+          const parsed = JSON.parse(rawItems);
+          if (Array.isArray(parsed)) setItems(parsed);
+        }
+      } catch {}
+    };
+
+    window.addEventListener('erp_system_reset_blank', handleResetBlank);
+    window.addEventListener('erp_inventory_updated', handleInventoryUpdated);
+    window.addEventListener('erp_inventory_receive_records_updated', handleInventoryUpdated);
+    window.addEventListener('erp_inventory_issue_records_updated', handleInventoryUpdated);
+
+    // Cross-tab broadcast channel sync
+    let bc: BroadcastChannel | null = null;
+    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+      try {
+        bc = new BroadcastChannel('garments_erp_sync');
+        bc.onmessage = (e) => {
+          if (e.data?.type === 'SYSTEM_RESET' && e.data?.mode === 'blank') {
+            handleResetBlank();
+          }
+        };
+      } catch {}
+    }
+
+    return () => {
+      window.removeEventListener('erp_system_reset_blank', handleResetBlank);
+      window.removeEventListener('erp_inventory_updated', handleInventoryUpdated);
+      window.removeEventListener('erp_inventory_receive_records_updated', handleInventoryUpdated);
+      window.removeEventListener('erp_inventory_issue_records_updated', handleInventoryUpdated);
+      if (bc) bc.close();
+    };
+  }, [onReceiveRecordsChange]);
 
   // --- HANDLER: INWARD RECEIVE MATERIAL (GRN) ---
   const handleReceiveMaterial = (newRecord: ReceiveRecord, itemUpdate?: Partial<InventoryItem>) => {
@@ -345,9 +479,10 @@ export function InventoryView({
           rollCount: newRecord.rollsReceived || 0,
           quantityMeters: newRecord.receivedQty,
           unit: newRecord.unit,
-          qualityGrade: newRecord.qualityGrade,
+          qualityGrade: newRecord.qualityGrade || 'PENDING',
           warehouseLocation: newRecord.warehouseLocation,
-          status: 'IN_STOCK',
+          status: newRecord.qualityGrade === 'PENDING' ? 'INSPECTING' : 'IN_STOCK',
+          qcInspectionVerdict: newRecord.qualityGrade === 'PENDING' ? 'PENDING' : undefined,
           unitCost: itemUpdate?.unitCost || 3.0,
           updatedBy: newRecord.receivedBy,
           lastUpdatedAt: new Date().toISOString(),
@@ -422,9 +557,10 @@ export function InventoryView({
         rollCount: itemData.rollCount || 0,
         quantityMeters: itemData.quantityMeters || 1000,
         unit: itemData.unit || 'Meters',
-        qualityGrade: itemData.qualityGrade || 'GRADE_A',
+        qualityGrade: itemData.qualityGrade || 'PENDING',
         warehouseLocation: itemData.warehouseLocation || 'WH-R01-B01',
-        status: itemData.status || 'IN_STOCK',
+        status: itemData.status || (itemData.qualityGrade === 'PENDING' ? 'INSPECTING' : 'IN_STOCK'),
+        qcInspectionVerdict: itemData.qualityGrade === 'PENDING' ? 'PENDING' : itemData.qcInspectionVerdict,
         unitCost: itemData.unitCost || 3.5,
         updatedBy: user?.name || 'Rafiqul Islam',
         lastUpdatedAt: new Date().toISOString(),
@@ -470,12 +606,75 @@ export function InventoryView({
         }
       );
     }
-    setItems(items.filter((i) => !idsToDelete.has(i.id)));
+    const next = items.filter((i) => !idsToDelete.has(i.id));
+    setItems(next);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('erp_inventory_v1', JSON.stringify(next));
+      localStorage.setItem('erp_inventory', JSON.stringify(next));
+      window.dispatchEvent(new CustomEvent('erp_inventory_updated'));
+    }
     if (inventorySubView.type === 'details' && idsToDelete.has(inventorySubView.item.id)) {
       setInventorySubView({ type: 'none' });
     }
     showToast(`Deleted ${deleteModal.items.length} raw material items`);
     setDeleteModal(null);
+  };
+
+  // --- HANDLER: DELETE RECEIVE (GRN) CONFIRMATION ---
+  const confirmDeleteReceiveRecords = () => {
+    if (!deleteReceiveModal) return;
+    const idsToDelete = new Set(deleteReceiveModal.records.map((r) => r.id));
+    for (const record of deleteReceiveModal.records) {
+      trackEntityDelete(
+        'INVENTORY',
+        record.id,
+        record.grnNumber,
+        record,
+        {
+          userName: user?.name || 'Warehouse Officer',
+          userRole: user?.role || 'INVENTORY_MANAGER',
+          userId: user?.id,
+          summary: `Deleted GRN record ${record.grnNumber} (${record.itemName} - ${record.receivedQty} ${record.unit})`,
+        }
+      );
+    }
+    const next = receiveRecords.filter((r) => !idsToDelete.has(r.id));
+    setReceiveRecords(next);
+    onReceiveRecordsChange?.(next);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('erp_inventory_receive_records', JSON.stringify(next));
+      window.dispatchEvent(new CustomEvent('erp_inventory_updated'));
+    }
+    showToast(`Deleted ${deleteReceiveModal.records.length} inward GRN record(s)`);
+    setDeleteReceiveModal(null);
+  };
+
+  // --- HANDLER: DELETE ISSUE (SIV) CONFIRMATION ---
+  const confirmDeleteIssueRecords = () => {
+    if (!deleteIssueModal) return;
+    const idsToDelete = new Set(deleteIssueModal.records.map((s) => s.id));
+    for (const record of deleteIssueModal.records) {
+      trackEntityDelete(
+        'INVENTORY',
+        record.id,
+        record.sivNumber,
+        record,
+        {
+          userName: user?.name || 'Warehouse Officer',
+          userRole: user?.role || 'INVENTORY_MANAGER',
+          userId: user?.id,
+          summary: `Deleted SIV record ${record.sivNumber} (${record.itemName} - ${record.issuedQty} ${record.unit})`,
+        }
+      );
+    }
+    const next = issueRecords.filter((s) => !idsToDelete.has(s.id));
+    setIssueRecords(next);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('erp_inventory_issue_records', JSON.stringify(next));
+      window.dispatchEvent(new CustomEvent('erp_inventory_updated'));
+    }
+    showToast(`Deleted ${deleteIssueModal.records.length} store issue voucher(s)`);
+    setDeleteIssueModal(null);
   };
 
   // Filtered Stock Ledger Items
@@ -652,10 +851,41 @@ export function InventoryView({
     },
     {
       key: 'qualityGrade',
-      header: 'Grade',
+      header: 'Grade / QC',
       sortable: true,
-      width: '90px',
-      render: (i) => <GradeBadge grade={i.qualityGrade} />,
+      width: '130px',
+      render: (i) => {
+        const hasPassedQc = i.qcInspectionVerdict === 'ACCEPTED' || i.qcInspectionVerdict === 'CONDITIONAL_ACCEPT' || !!i.qcInspectionLot;
+        const isPendingQc = i.qualityGrade === 'PENDING' || i.status === 'INSPECTING' || (!hasPassedQc && !i.qcInspectionVerdict);
+
+        if (hasPassedQc) {
+          return (
+            <div className="flex flex-col gap-0.5">
+              <GradeBadge grade={i.qualityGrade} />
+              <span className="text-[10px] font-mono font-medium text-emerald-700 flex items-center gap-1">
+                <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600 inline shrink-0" />
+                <span className="truncate" title={`QC Certified Lot: ${i.qcInspectionLot || 'Verified'}`}>
+                  QC: {i.qcInspectionLot || 'Verified'}
+                </span>
+              </span>
+            </div>
+          );
+        }
+
+        if (isPendingQc) {
+          return (
+            <div className="flex flex-col gap-0.5">
+              <GradeBadge grade="PENDING" />
+              <span className="text-[10px] font-mono text-amber-700 flex items-center gap-1">
+                <Clock className="w-2.5 h-2.5 text-amber-500 inline shrink-0 animate-pulse" />
+                <span>Awaiting QC</span>
+              </span>
+            </div>
+          );
+        }
+
+        return <GradeBadge grade={i.qualityGrade} />;
+      },
     },
     {
       key: 'status',
@@ -913,7 +1143,7 @@ export function InventoryView({
     {
       key: 'actions',
       header: 'Actions',
-      width: '105px',
+      width: '125px',
       align: 'right',
       render: (r) => (
         <div className="flex items-center justify-end gap-1.5">
@@ -950,6 +1180,17 @@ export function InventoryView({
               title="Export GRN (PDF or Excel)"
             >
               <FileDown className="w-3.5 h-3.5" />
+            </button>
+          )}
+
+          {canDelete && (
+            <button
+              type="button"
+              onClick={() => setDeleteReceiveModal({ isOpen: true, records: [r] })}
+              className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 border border-rose-200 transition-colors cursor-pointer"
+              title={`Delete GRN ${r.grnNumber}`}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
@@ -1101,7 +1342,7 @@ export function InventoryView({
     {
       key: 'actions',
       header: 'Actions',
-      width: '105px',
+      width: '125px',
       align: 'right',
       render: (s) => (
         <div className="flex items-center justify-end gap-1.5">
@@ -1138,6 +1379,17 @@ export function InventoryView({
               title="Export SIV (PDF or Excel)"
             >
               <FileDown className="w-3.5 h-3.5" />
+            </button>
+          )}
+
+          {canDelete && (
+            <button
+              type="button"
+              onClick={() => setDeleteIssueModal({ isOpen: true, records: [s] })}
+              className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 border border-rose-200 transition-colors cursor-pointer"
+              title={`Delete SIV ${s.sivNumber}`}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
@@ -1483,6 +1735,7 @@ export function InventoryView({
                       className="px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 border border-slate-200 hover:border-slate-300 text-slate-700 font-medium focus:ring-2 focus:ring-blue-500 cursor-pointer"
                     >
                       <option value="ALL">All Grades</option>
+                      <option value="PENDING">Pending QC Inspection</option>
                       <option value="GRADE_A">Grade A (Export)</option>
                       <option value="GRADE_B">Grade B (Commercial)</option>
                       <option value="ON_HOLD">On Hold</option>
@@ -1586,6 +1839,18 @@ export function InventoryView({
                       setIsGlobalExportModalOpen(true);
                     },
                   },
+                  ...(canDelete
+                    ? [
+                        {
+                          label: 'Delete Selected',
+                          icon: <Trash2 className="w-3.5 h-3.5" />,
+                          variant: 'danger' as const,
+                          onClick: (selected: ReceiveRecord[]) => {
+                            setDeleteReceiveModal({ isOpen: true, records: selected });
+                          },
+                        },
+                      ]
+                    : []),
                 ]}
               />
             </div>
@@ -1630,6 +1895,18 @@ export function InventoryView({
                       setIsGlobalExportModalOpen(true);
                     },
                   },
+                  ...(canDelete
+                    ? [
+                        {
+                          label: 'Delete Selected',
+                          icon: <Trash2 className="w-3.5 h-3.5" />,
+                          variant: 'danger' as const,
+                          onClick: (selected: IssueRecord[]) => {
+                            setDeleteIssueModal({ isOpen: true, records: selected });
+                          },
+                        },
+                      ]
+                    : []),
                 ]}
               />
             </div>
@@ -1687,6 +1964,42 @@ export function InventoryView({
           }))}
           onConfirm={confirmDeleteItems}
           onCancel={() => setDeleteModal(null)}
+        />
+      )}
+
+      {/* DELETE RECEIVE (GRN) CONFIRMATION MODAL */}
+      {deleteReceiveModal && (
+        <DeleteConfirmationModal
+          isOpen={deleteReceiveModal.isOpen}
+          title={deleteReceiveModal.records.length > 1 ? 'Delete Inward GRN Records' : 'Delete Inward GRN Record'}
+          itemTypeLabel="goods received note (GRN)"
+          confirmLabel={deleteReceiveModal.records.length > 1 ? 'Delete GRNs' : 'Delete GRN'}
+          items={deleteReceiveModal.records.map((r) => ({
+            id: r.id,
+            title: `${r.grnNumber} • ${r.sku}`,
+            subtitle: `${r.supplierName} (PO: ${r.poNumber || '-'}) • ${r.date}`,
+            value: `+${r.receivedQty.toLocaleString()} ${r.unit}`,
+          }))}
+          onConfirm={confirmDeleteReceiveRecords}
+          onCancel={() => setDeleteReceiveModal(null)}
+        />
+      )}
+
+      {/* DELETE ISSUE (SIV) CONFIRMATION MODAL */}
+      {deleteIssueModal && (
+        <DeleteConfirmationModal
+          isOpen={deleteIssueModal.isOpen}
+          title={deleteIssueModal.records.length > 1 ? 'Delete Issue SIV Records' : 'Delete Issue SIV Record'}
+          itemTypeLabel="store issue voucher (SIV)"
+          confirmLabel={deleteIssueModal.records.length > 1 ? 'Delete SIVs' : 'Delete SIV'}
+          items={deleteIssueModal.records.map((s) => ({
+            id: s.id,
+            title: `${s.sivNumber} • ${s.sku}`,
+            subtitle: `${s.departmentDetail} • Style: ${s.styleNumber || '-'} • ${s.date}`,
+            value: `-${s.issuedQty.toLocaleString()} ${s.unit}`,
+          }))}
+          onConfirm={confirmDeleteIssueRecords}
+          onCancel={() => setDeleteIssueModal(null)}
         />
       )}
 

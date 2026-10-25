@@ -178,31 +178,99 @@ export function InspectionEntryPage({
       ? 'PRE_FINAL'
       : 'FINAL');
 
+  // Live Buyer Orders synced with props and storage (strictly from Order Module)
+  const [liveOrders, setLiveOrders] = useState<BuyerOrder[]>(() => {
+    if (orders && orders.length > 0) return orders;
+    if (typeof window !== 'undefined') {
+      if (localStorage.getItem('erp_zero_state') === 'true') return [];
+      try {
+        const stored =
+          localStorage.getItem('erp_buyer_orders_v1') ||
+          localStorage.getItem('erp_buyer_orders');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch {}
+    }
+    return [];
+  });
+
+  React.useEffect(() => {
+    if (orders && orders.length > 0) {
+      setLiveOrders(orders);
+    }
+  }, [orders]);
+
+  React.useEffect(() => {
+    const handleSync = () => {
+      try {
+        if (localStorage.getItem('erp_zero_state') === 'true') {
+          setLiveOrders([]);
+          return;
+        }
+        const stored =
+          localStorage.getItem('erp_buyer_orders_v1') ||
+          localStorage.getItem('erp_buyer_orders');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) {
+            setLiveOrders(parsed);
+            return;
+          }
+        }
+        setLiveOrders([]);
+      } catch {
+        setLiveOrders([]);
+      }
+    };
+    window.addEventListener('erp_buyer_orders_updated', handleSync);
+    window.addEventListener('erp_system_reset_blank', handleSync);
+    return () => {
+      window.removeEventListener('erp_buyer_orders_updated', handleSync);
+      window.removeEventListener('erp_system_reset_blank', handleSync);
+    };
+  }, []);
+
+  const defaultOrder = record?.buyerOrderId
+    ? liveOrders.find((o) => o.id === record.buyerOrderId)
+    : liveOrders[0];
+
   // Form State - Unified All in One Page
   const [inspectionType, setInspectionType] = useState<InspectionType>(initialType);
   const [inspectionCode] = useState(
     record?.inspectionCode || `QMS-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`
   );
-  const [selectedOrderId, setSelectedOrderId] = useState<string>(record?.buyerOrderId || '');
-  const [orderNumber, setOrderNumber] = useState(record?.orderNumber || 'PO-EXP-9920');
-  const [styleNumber, setStyleNumber] = useState(record?.styleNumber || 'STY-ZR-4882-09');
+  const [selectedOrderId, setSelectedOrderId] = useState<string>(
+    record?.buyerOrderId || (defaultOrder?.id || '')
+  );
+  const [orderNumber, setOrderNumber] = useState(
+    record?.orderNumber || (defaultOrder?.orderNumber || '')
+  );
+  const [styleNumber, setStyleNumber] = useState(
+    record?.styleNumber || (defaultOrder?.styleNumber || '')
+  );
   const [styleDescription, setStyleDescription] = useState(
-    record?.styleDescription || 'Slim Fit Stretch Denim Pants'
+    record?.styleDescription || (defaultOrder?.styleDescription || '')
   );
   const [inspectionDate, setInspectionDate] = useState<string>(
     record?.inspectionDate ||
       (record?.createdAt ? record.createdAt.split('T')[0] : new Date().toISOString().split('T')[0])
   );
-  const [buyer, setBuyer] = useState(record?.buyer || 'Inditex (Zara)');
-  const [lotNumber, setLotNumber] = useState(record?.lotNumber || 'LOT-TX-9042D');
+  const [buyer, setBuyer] = useState(record?.buyer || (defaultOrder?.buyerName || ''));
+  const [lotNumber, setLotNumber] = useState(record?.lotNumber || '');
   const [stage, setStage] = useState<InspectionStage>(
     record?.stage ||
       (initialType === 'INLINE'
         ? 'SEWING_IN_LINE'
         : 'FINISHING_PACKING')
   );
-  const [orderQuantity, setOrderQuantity] = useState<number>(record?.orderQuantity || 10000);
-  const [lotQuantity, setLotQuantity] = useState<number>(record?.lotQuantity || record?.orderQuantity || 10000);
+  const [orderQuantity, setOrderQuantity] = useState<number>(
+    record?.orderQuantity || (defaultOrder?.orderQuantity || 0)
+  );
+  const [lotQuantity, setLotQuantity] = useState<number>(
+    record?.lotQuantity || record?.orderQuantity || (defaultOrder?.orderQuantity || 0)
+  );
   const [majorAqlStandard, setMajorAqlStandard] = useState<'1.0' | '1.5' | '2.5' | '4.0'>('2.5');
   const [minorAqlStandard, setMinorAqlStandard] = useState<'2.5' | '4.0'>('4.0');
   const [isSampleSizeManual, setIsSampleSizeManual] = useState<boolean>(false);
@@ -217,7 +285,9 @@ export function InspectionEntryPage({
     return calculateQuantityVariance(orderQuantity, lotQuantity);
   }, [orderQuantity, lotQuantity]);
 
-  const [cartonCount, setCartonCount] = useState<number>(record?.cartonCount || 400);
+  const [cartonCount, setCartonCount] = useState<number>(
+    record?.cartonCount || (defaultOrder?.orderQuantity ? Math.ceil(defaultOrder.orderQuantity / 24) : 0)
+  );
   const [packedPercent, setPackedPercent] = useState<number>(
     record?.packedPercent !== undefined ? record.packedPercent : initialType === 'FINAL' ? 100 : 70
   );
@@ -272,20 +342,32 @@ export function InspectionEntryPage({
       : record?.poNumbers && record.poNumbers.length > 0
       ? record.poNumbers.map((po, idx) => ({
           poNumber: po,
-          orderQuantity: Math.round((record?.orderQuantity || 10000) / record.poNumbers!.length),
-          cartonCount: Math.round((record?.cartonCount || 400) / record.poNumbers!.length),
-          styleNumber: record?.styleNumber || 'STY-ZR-4882-09',
+          orderQuantity: Math.round((record?.orderQuantity || 0) / record.poNumbers!.length),
+          cartonCount: Math.round((record?.cartonCount || 0) / record.poNumbers!.length),
+          styleNumber: record?.styleNumber || '',
           colorOrDestination: `Destination 0${idx + 1}`,
         }))
-      : [
+      : defaultOrder
+      ? [
           {
-            poNumber: record?.orderNumber || 'PO-EXP-9920',
-            orderQuantity: record?.orderQuantity || 10000,
-            cartonCount: record?.cartonCount || 400,
-            styleNumber: record?.styleNumber || 'STY-ZR-4882-09',
+            poNumber: record?.orderNumber || defaultOrder.orderNumber,
+            orderQuantity: record?.orderQuantity || defaultOrder.orderQuantity,
+            cartonCount: record?.cartonCount || Math.ceil(defaultOrder.orderQuantity / 24),
+            styleNumber: record?.styleNumber || defaultOrder.styleNumber,
             colorOrDestination: 'Main Shipment',
           },
-        ];
+        ]
+      : record?.orderNumber
+      ? [
+          {
+            poNumber: record.orderNumber,
+            orderQuantity: record.orderQuantity || 0,
+            cartonCount: record.cartonCount || 0,
+            styleNumber: record.styleNumber || '',
+            colorOrDestination: 'Main Shipment',
+          },
+        ]
+      : [];
 
   const [combinedOrders, setCombinedOrders] = useState<CombinedPoItem[]>(initialCombinedOrders);
   const [isCombinedInspection, setIsCombinedInspection] = useState<boolean>(
@@ -294,11 +376,14 @@ export function InspectionEntryPage({
 
   const handleAddPo = () => {
     const nextIdx = combinedOrders.length + 1;
+    const availableOrder = liveOrders.find((lo) => !combinedOrders.some((co) => co.poNumber === lo.orderNumber));
     const newPo: CombinedPoItem = {
-      poNumber: `PO-${buyer.slice(0, 3).toUpperCase().replace(/[^A-Z]/g, '') || 'EXP'}-${Math.floor(1000 + Math.random() * 9000)}`,
-      orderQuantity: 3000,
-      cartonCount: 120,
-      styleNumber: styleNumber,
+      poNumber: availableOrder
+        ? availableOrder.orderNumber
+        : `PO-${buyer ? buyer.slice(0, 3).toUpperCase().replace(/[^A-Z]/g, '') : 'PO'}-${Math.floor(1000 + Math.random() * 9000)}`,
+      orderQuantity: availableOrder?.orderQuantity || 3000,
+      cartonCount: availableOrder?.orderQuantity ? Math.ceil(availableOrder.orderQuantity / 24) : 120,
+      styleNumber: availableOrder?.styleNumber || styleNumber,
       colorOrDestination: `Destination Split 0${nextIdx}`,
     };
     const updated = [...combinedOrders, newPo];
@@ -346,7 +431,7 @@ export function InspectionEntryPage({
   const handleQuickAddBuyerOrder = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const ordId = e.target.value;
     if (!ordId) return;
-    const ord = orders.find((o) => o.id === ordId);
+    const ord = liveOrders.find((o) => o.id === ordId);
     if (ord) {
       if (combinedOrders.some((p) => p.poNumber === ord.orderNumber)) {
         showToast(`PO ${ord.orderNumber} is already in the combined inspection.`);
@@ -741,14 +826,14 @@ export function InspectionEntryPage({
             </div>
 
             {/* Quick Link Buyer Order Dropdown */}
-            {orders.length > 0 && (
+            {liveOrders.length > 0 && (
               <select
                 value=""
                 onChange={handleQuickAddBuyerOrder}
                 className="px-2.5 py-1 text-xs rounded-lg bg-slate-50 border border-slate-200 font-medium text-slate-700 hover:border-blue-400 focus:ring-2 focus:ring-blue-500 cursor-pointer"
               >
                 <option value="">+ Quick Add Active PO...</option>
-                {orders.map((o) => (
+                {liveOrders.map((o) => (
                   <option key={o.id} value={o.id}>
                     + {o.orderNumber} ({o.buyerName} - {o.orderQuantity.toLocaleString()} pcs)
                   </option>

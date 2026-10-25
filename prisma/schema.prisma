@@ -219,4 +219,27 @@ model PlanningRecord {
   @@map("planning_records")
 }
 
+model PpmMeetingRecord {
+  id                         String   @id @default(cuid())
+  meetingCode                String   @unique
+  title                      String
+  meetingDate                String
+  meetingTime                String?
+  venue                      String?
+  chairperson                String?
+  status                     String   @default("SCHEDULED")
+  buyerName                  String
+  poNumber                   String
+  styleNumber                String
+  productName                String?
+  orderQuantity              Int      @default(0)
+  plannedProductionStartDate String?
+  attendance                 Json?
+  checklist                  Json?
+  actionItems                Json?
+  photos                     Json?
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
 
+  @@map("ppm_meeting_records")
+}

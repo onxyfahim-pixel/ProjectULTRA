@@ -20,6 +20,12 @@ import {
   downloadRiskCsv,
 } from './risk-assessment-export-utils';
 import { loadPdfHeaderSettings, getModuleExportConfig } from '@/lib/pdf/pdf-header-store';
+import {
+  SEVERITY_RUBRIC,
+  OCCURRENCE_RUBRIC,
+  DETECTION_RUBRIC,
+  getRiskLevel,
+} from './riskAssessmentData';
 
 interface RiskAssessmentExportModalProps {
   isOpen: boolean;
@@ -84,50 +90,75 @@ export function RiskAssessmentExportModal({
         'Assessment Type',
         'Assessment Date',
         'Style Number',
-        'Buyer',
-        'Order Number',
+        'Style Description',
+        'Buyer / Brand',
+        'Purchase Order (PO)',
+        'Season',
+        'Order Quantity (pcs)',
         'Department',
-        'Process Step',
+        'Process Step / Operation',
         'Potential Failure Mode',
-        'Potential Effect',
-        'Potential Causes',
-        'Current Controls',
-        'Severity',
-        'Occurrence',
-        'Detection',
-        'RPN',
-        'Risk Level',
-        'Mitigation Action',
+        'Potential Failure Effect',
+        'Root Causes / Mechanisms',
+        'Current Controls / Prevention',
+        'Severity (S)',
+        'Severity Rating Label',
+        'Occurrence (O)',
+        'Occurrence Rating Label',
+        'Detection (D)',
+        'Detection Rating Label',
+        'RPN Score',
+        'Risk Priority Level',
+        'Mitigation Action Protocol',
         'Responsible Lead',
         'Target Date',
         'Status',
-        'Assessor Name',
+        'Section Risks Count',
+        'Lead Assessor',
+        'CFT Team Members',
+        'Notes / Remarks',
       ];
 
-      const rows = activeRecords.map((r) => [
-        r.fmeaCode,
-        r.assessmentType || 'PROCESS',
-        r.assessmentDate || '',
-        r.styleNumber || '',
-        r.buyer || '',
-        r.orderNumber || '',
-        r.department || '',
-        r.processStep,
-        r.potentialFailureMode,
-        r.potentialEffect,
-        r.potentialCauses || '',
-        r.currentControls || '',
-        r.severity,
-        r.occurrence,
-        r.detection,
-        r.rpn || r.severity * r.occurrence * r.detection,
-        r.riskLevel || '',
-        r.mitigationAction,
-        r.responsibleLead,
-        r.targetDate || '',
-        r.status || 'IN_PROGRESS',
-        r.assessorName || '',
-      ]);
+      const rows = activeRecords.map((r) => {
+        const rpn = r.rpn || (r.severity || 1) * (r.occurrence || 1) * (r.detection || 1);
+        const level = r.riskLevel || getRiskLevel(rpn, r.severity || 1);
+        const sectionCount = Array.isArray(r.sectionRisks) ? r.sectionRisks.length : 0;
+        const cft = Array.isArray(r.assessorTeam) ? r.assessorTeam.join('; ') : '';
+
+        return [
+          r.fmeaCode,
+          r.assessmentType || 'PROCESS',
+          r.assessmentDate || '',
+          r.styleNumber || '',
+          r.styleDescription || r.title || '',
+          r.buyer || '',
+          r.orderNumber || '',
+          r.season || '',
+          r.orderQuantity || '',
+          r.department || '',
+          r.processStep,
+          r.potentialFailureMode,
+          r.potentialEffect,
+          r.potentialCauses || '',
+          r.currentControls || '',
+          r.severity,
+          SEVERITY_RUBRIC[r.severity]?.label || '',
+          r.occurrence,
+          OCCURRENCE_RUBRIC[r.occurrence]?.label || '',
+          r.detection,
+          DETECTION_RUBRIC[r.detection]?.label || '',
+          rpn,
+          level,
+          r.mitigationAction,
+          r.responsibleLead,
+          r.targetDate || '',
+          r.status || 'IN_PROGRESS',
+          sectionCount,
+          r.assessorName || '',
+          cft,
+          r.notes || '',
+        ];
+      });
 
       downloadRiskCsv('Risk_Assessment_FMEA_Register', headers, rows);
     } finally {

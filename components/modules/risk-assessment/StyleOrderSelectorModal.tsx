@@ -17,7 +17,6 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { BuyerOrder } from '@/lib/types/modules';
-import { MOCK_BUYER_ORDERS } from '@/lib/db/modules-mock-data';
 
 interface StyleOrderSelectorModalProps {
   isOpen: boolean;
@@ -34,45 +33,54 @@ export function StyleOrderSelectorModal({
   selectedOrderId,
   selectedStyleNumber,
 }: StyleOrderSelectorModalProps) {
-  // Load Buyer Orders from localStorage if updated, otherwise fallback to MOCK_BUYER_ORDERS
+  // Load Buyer Orders strictly from live storage, zero mock fallback
   const [orders, setOrders] = useState<BuyerOrder[]>(() => {
     if (typeof window !== 'undefined') {
+      if (localStorage.getItem('erp_zero_state') === 'true') return [];
       try {
         const stored =
           localStorage.getItem('erp_buyer_orders_v1') ||
           localStorage.getItem('erp_buyer_orders');
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed;
-          }
+          if (Array.isArray(parsed)) return parsed;
         }
       } catch (err) {
         console.warn('Failed parsing stored buyer orders in selector modal:', err);
       }
     }
-    return MOCK_BUYER_ORDERS;
+    return [];
   });
 
   // Keep synced if updated in localStorage
   useEffect(() => {
     const handleUpdate = () => {
       try {
+        if (localStorage.getItem('erp_zero_state') === 'true') {
+          setOrders([]);
+          return;
+        }
         const stored =
           localStorage.getItem('erp_buyer_orders_v1') ||
           localStorage.getItem('erp_buyer_orders');
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed) && parsed.length > 0) {
+          if (Array.isArray(parsed)) {
             setOrders(parsed);
+            return;
           }
         }
+        setOrders([]);
       } catch {
-        // ignore
+        setOrders([]);
       }
     };
     window.addEventListener('erp_buyer_orders_updated', handleUpdate);
-    return () => window.removeEventListener('erp_buyer_orders_updated', handleUpdate);
+    window.addEventListener('erp_system_reset_blank', handleUpdate);
+    return () => {
+      window.removeEventListener('erp_buyer_orders_updated', handleUpdate);
+      window.removeEventListener('erp_system_reset_blank', handleUpdate);
+    };
   }, []);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -236,9 +244,13 @@ export function StyleOrderSelectorModal({
           {filteredOrders.length === 0 ? (
             <div className="text-center py-12 px-4 space-y-2">
               <Package className="w-12 h-12 text-slate-300 mx-auto" />
-              <h4 className="text-sm font-bold text-slate-700">No matching style or order found</h4>
+              <h4 className="text-sm font-bold text-slate-700">
+                {orders.length === 0 ? 'No Purchase Orders in Order Module' : 'No matching style or order found'}
+              </h4>
               <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                Try searching for another style code, PO number, or reset your buyer filter.
+                {orders.length === 0
+                  ? 'Create a PO in Buyer & Order Module and it will immediately appear here.'
+                  : 'Try searching for another style code, PO number, or reset your buyer filter.'}
               </p>
               <button
                 type="button"

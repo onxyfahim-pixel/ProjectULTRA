@@ -18,6 +18,15 @@ function getUserFromRequest(req: NextRequest) {
 // GET: Load all buyer orders from MySQL (with cache fallback)
 export async function GET() {
   try {
+    if (erpStore.isZeroState()) {
+      return NextResponse.json({
+        success: true,
+        orders: [],
+        isMysqlConnected: mysqlManager.getConnectedStatus(),
+        count: 0,
+      });
+    }
+
     let orders: BuyerOrder[] = [];
     if (mysqlManager.getConnectedStatus()) {
       orders = await mysqlManager.loadBuyerOrders();

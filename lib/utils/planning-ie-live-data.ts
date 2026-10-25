@@ -18,25 +18,26 @@ import {
   UniversalAuditRecord,
 } from '@/lib/types/planning-ie';
 import { MOCK_BUYER_ORDERS } from '@/lib/db/modules-mock-data';
-import { getProductionRecords } from '@/lib/db/production-records-store';
+import { getProductionRecords, calculateRecordTargetQty } from '@/lib/db/production-records-store';
 import { computeWIPRecordForPO } from '@/lib/db/wip-record-store';
 import { normalizeSectionKey } from '@/lib/utils/section-target-utils';
 
 /**
- * Fetch current live Buyer Orders from localStorage with mock fallback
+ * Fetch current live Buyer Orders from localStorage (strictly from Order module, zero mock fallback)
  */
 export function getLiveBuyerOrders(): BuyerOrder[] {
-  if (typeof window === 'undefined') return MOCK_BUYER_ORDERS;
+  if (typeof window === 'undefined') return [];
   try {
+    if (localStorage.getItem('erp_zero_state') === 'true') return [];
     const raw =
       localStorage.getItem('erp_buyer_orders_v1') ||
       localStorage.getItem('erp_buyer_orders');
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed)) return parsed;
     }
   } catch {}
-  return MOCK_BUYER_ORDERS;
+  return [];
 }
 
 /**
@@ -283,7 +284,7 @@ export function buildLiveProductionExecutions(
 
   return prodOrders.map((pr, idx) => {
     const completed = Number(pr.completedQuantity) || 0;
-    const target = Number(pr.targetQuantity) || (Number(pr.hourlyTarget || 0) * 8) || 1600;
+    const target = calculateRecordTargetQty(pr);
     const balance = Math.max(0, target - completed);
     const achievePct = target > 0 ? Math.round((completed / target) * 1000) / 10 : 0;
     const efficiency = Number(pr.efficiencyPercent || 82.5);

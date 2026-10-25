@@ -16,6 +16,7 @@ import { InspectionsView } from '@/components/views/InspectionsView';
 import { ProductionView } from '@/components/views/ProductionView';
 import { PlanningAndIeView } from '@/components/views/PlanningAndIeView';
 import { ReportAndAnalysisView } from '@/components/views/ReportAndAnalysisView';
+import { MachineMaintenanceView } from '@/components/views/MachineMaintenanceView';
 
 // 30 Garments QMS Modules
 import { BuyerOrderView } from '@/components/views/BuyerOrderView';
@@ -42,6 +43,7 @@ import { OrganogramView } from '@/components/views/OrganogramView';
 import { JobDescriptionView } from '@/components/views/JobDescriptionView';
 import { TrainingView } from '@/components/views/TrainingView';
 import { MeetingMinutesView } from '@/components/views/MeetingMinutesView';
+import { PpmMeetingView } from '@/components/views/PpmMeetingView';
 import { EventsView } from '@/components/views/EventsView';
 import { CommunicationPortalView } from '@/components/views/CommunicationPortalView';
 import { TexpediaView } from '@/components/views/TexpediaView';
@@ -66,8 +68,8 @@ import {
   INITIAL_RECEIVE_REGISTRY,
 } from '@/lib/db/mock-data';
 import { BuyerOrder } from '@/lib/types/modules';
-import { MOCK_BUYER_ORDERS } from '@/lib/db/modules-mock-data';
 import { getProductionRecords, saveProductionRecords } from '@/lib/db/production-records-store';
+import { getInventoryItems, subscribeToInventory, saveInventoryItems } from '@/lib/db/inventory-store';
 
 const ALL_APP_NAV_TABS: NavTab[] = [
   'dashboard',
@@ -75,6 +77,7 @@ const ALL_APP_NAV_TABS: NavTab[] = [
   'sub_supplier',
   'inventory',
   'production',
+  'ppm_meeting',
   'inspections',
   'defects_library',
   'incoming_qc',
@@ -103,6 +106,7 @@ const ALL_APP_NAV_TABS: NavTab[] = [
   'quality_goals',
   'report_analysis',
   'planning_ie',
+  'machine_maintenance',
   'settings',
 ];
 
@@ -136,42 +140,44 @@ function ErpAppContent() {
   }, []);
 
   // Core Data State
-  const [inventory, setInventory] = useState<InventoryItem[]>(INITIAL_INVENTORY);
+  const [inventory, setInventory] = useState<InventoryItem[]>(() => {
+    if (typeof window !== 'undefined') {
+      return getInventoryItems();
+    }
+    return INITIAL_INVENTORY;
+  });
   const [inspections, setInspections] = useState<InspectionRecord[]>(() => {
     if (typeof window !== 'undefined') {
       try {
+        if (localStorage.getItem('erp_zero_state') === 'true') return [];
         const raw = localStorage.getItem('erp_inspections_v1');
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) {
+          if (Array.isArray(parsed)) {
+            if (parsed.length === 0) return [];
             let hasNew = false;
-            INITIAL_INSPECTIONS.forEach((initInsp) => {
-              const existingIdx = parsed.findIndex((p: any) => p.id === initInsp.id);
-              if (existingIdx === -1) {
-                parsed.push(initInsp);
+            // Purge any mock inspection records (insp-101 through insp-108)
+            const cleanList = parsed.filter((p: any) => p && p.id && !p.id.startsWith('insp-10'));
+            if (cleanList.length !== parsed.length) {
+              hasNew = true;
+            }
+            cleanList.forEach((existing) => {
+              if (existing.excessQuantity === undefined || existing.shortQuantity === undefined) {
+                const lot = Number(existing.lotQuantity) || 0;
+                const ord = Number(existing.orderQuantity) || 0;
+                const diff = lot - ord;
+                existing.excessQuantity = diff > 0 ? diff : 0;
+                existing.shortQuantity = diff < 0 ? Math.abs(diff) : 0;
+                existing.quantityVariance = diff;
                 hasNew = true;
-              } else {
-                const existing = parsed[existingIdx];
-                if (existing.excessQuantity === undefined || existing.shortQuantity === undefined) {
-                  const lot = Number(existing.lotQuantity) || 0;
-                  const ord = Number(existing.orderQuantity) || 0;
-                  const diff = lot - ord;
-                  parsed[existingIdx] = {
-                    ...existing,
-                    excessQuantity: diff > 0 ? diff : 0,
-                    shortQuantity: diff < 0 ? Math.abs(diff) : 0,
-                    quantityVariance: diff,
-                  };
-                  hasNew = true;
-                }
               }
             });
             if (hasNew) {
               try {
-                localStorage.setItem('erp_inspections_v1', JSON.stringify(parsed));
+                localStorage.setItem('erp_inspections_v1', JSON.stringify(cleanList));
               } catch {}
             }
-            return parsed;
+            return cleanList;
           }
         }
       } catch {}
@@ -179,11 +185,15 @@ function ErpAppContent() {
     return INITIAL_INSPECTIONS;
   });
   const [productionOrders, setProductionOrders] = useState<ProductionOrder[]>(() => {
-    return getProductionRecords();
+    if (typeof window !== 'undefined' && localStorage.getItem('erp_zero_state') === 'true') {
+      return [];
+    }
+    return getProductionRecords().filter((p) => !p.id.startsWith('po-rec-'));
   });
   const [orders, setOrders] = useState<BuyerOrder[]>(() => {
     if (typeof window !== 'undefined') {
       try {
+        if (localStorage.getItem('erp_zero_state') === 'true') return [];
         const raw = localStorage.getItem('erp_buyer_orders_v1') || localStorage.getItem('erp_buyer_orders');
         if (raw) {
           const parsed = JSON.parse(raw);
@@ -191,9 +201,34 @@ function ErpAppContent() {
         }
       } catch {}
     }
-    return MOCK_BUYER_ORDERS;
+    return [];
   });
-  const [receiveRecords, setReceiveRecords] = useState<ReceiveRecord[]>(INITIAL_RECEIVE_REGISTRY);
+  const [receiveRecords, setReceiveRecords] = useState<ReceiveRecord[]>(() => {
+    if (typeof window !== 'undefined') {
+      if (localStorage.getItem('erp_zero_state') === 'true') {
+        return [];
+      }
+      const saved = localStorage.getItem('erp_inventory_receive_records');
+      if (saved !== null) {
+        try {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) return parsed;
+        } catch {}
+      }
+    }
+    return INITIAL_RECEIVE_REGISTRY;
+  });
+
+  // Sync receiveRecords to localStorage
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      if (localStorage.getItem('erp_zero_state') === 'true' && receiveRecords.length === 0) {
+        localStorage.setItem('erp_inventory_receive_records', '[]');
+        return;
+      }
+      localStorage.setItem('erp_inventory_receive_records', JSON.stringify(receiveRecords));
+    }
+  }, [receiveRecords]);
 
   // Modal States
   const [stockAdjustItem, setStockAdjustItem] = useState<InventoryItem | null>(null);
@@ -222,6 +257,7 @@ function ErpAppContent() {
               bomItemId: record.bomItemId || next[idx].bomItemId,
               lastUpdatedAt: new Date().toISOString(),
             };
+            saveInventoryItems(next);
             return next;
           } else {
             const newItem: InventoryItem = {
@@ -237,7 +273,7 @@ function ErpAppContent() {
               unit: record.unit,
               qualityGrade: record.qualityGrade,
               warehouseLocation: record.warehouseLocation,
-              status: 'IN_STOCK',
+              status: record.qualityGrade === 'PENDING' ? 'INSPECTING' : 'IN_STOCK',
               unitCost: itemUpdate?.unitCost || 3.0,
               updatedBy: record.receivedBy,
               lastUpdatedAt: new Date().toISOString(),
@@ -248,7 +284,9 @@ function ErpAppContent() {
               buyerName: record.buyerName,
               bomItemId: record.bomItemId,
             };
-            return [newItem, ...prev];
+            const next = [newItem, ...prev];
+            saveInventoryItems(next);
+            return next;
           }
         });
       }
@@ -310,6 +348,9 @@ function ErpAppContent() {
             ? updatedOrdersOrUpdater(prev)
             : updatedOrdersOrUpdater;
         try {
+          if (next.length > 0) {
+            localStorage.removeItem('erp_zero_state');
+          }
           localStorage.setItem('erp_buyer_orders_v1', JSON.stringify(next));
           localStorage.setItem('erp_buyer_orders', JSON.stringify(next));
           window.dispatchEvent(new CustomEvent('erp_buyer_orders_updated'));
@@ -519,19 +560,52 @@ function ErpAppContent() {
 
   useLiveSync(handleLiveEvent);
 
+  // Handle system reset to blank clean slate
+  useEffect(() => {
+    const handleSystemResetBlank = () => {
+      setProductionOrders([]);
+      setOrders([]);
+      setInventory([]);
+      setInspections([]);
+      setReceiveRecords([]);
+      try {
+        localStorage.setItem('erp_inventory_receive_records', '[]');
+        localStorage.setItem('erp_inventory_issue_records', '[]');
+        localStorage.setItem('erp_inventory_v1', '[]');
+        localStorage.setItem('erp_inventory', '[]');
+      } catch {}
+    };
+    window.addEventListener('erp_system_reset_blank', handleSystemResetBlank);
+    return () => window.removeEventListener('erp_system_reset_blank', handleSystemResetBlank);
+  }, []);
+
+  // Sync Inventory across all modules in real time
+  useEffect(() => {
+    const unsubscribe = subscribeToInventory((latestInventory) => {
+      setInventory(latestInventory);
+    });
+    return unsubscribe;
+  }, []);
+
   // Sync Buyer Orders from storage when updated across modules
   useEffect(() => {
     const handleBuyerOrdersUpdated = () => {
       try {
+        if (localStorage.getItem('erp_zero_state') === 'true') {
+          setOrders([]);
+          return;
+        }
         const raw = localStorage.getItem('erp_buyer_orders_v1') || localStorage.getItem('erp_buyer_orders');
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) {
+          if (Array.isArray(parsed)) {
             setOrders(parsed);
+            return;
           }
         }
+        setOrders([]);
       } catch {
-        // ignore
+        setOrders([]);
       }
     };
     window.addEventListener('erp_buyer_orders_updated', handleBuyerOrdersUpdated);
@@ -542,10 +616,14 @@ function ErpAppContent() {
   useEffect(() => {
     const handleInspectionsUpdated = () => {
       try {
+        if (localStorage.getItem('erp_zero_state') === 'true') {
+          setInspections([]);
+          return;
+        }
         const raw = localStorage.getItem('erp_inspections_v1');
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) {
+          if (Array.isArray(parsed)) {
             setInspections(parsed);
           }
         }
@@ -563,10 +641,14 @@ function ErpAppContent() {
   useEffect(() => {
     const handleProdRecordsUpdated = () => {
       try {
+        if (localStorage.getItem('erp_zero_state') === 'true') {
+          setProductionOrders([]);
+          return;
+        }
         const raw = localStorage.getItem('erp_production_orders_v1');
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) {
+          if (Array.isArray(parsed)) {
             setProductionOrders(parsed);
           }
         }
@@ -675,13 +757,15 @@ function ErpAppContent() {
       throw new Error(err.error || 'Failed to batch update grade');
     }
 
-    setInventory((prev) =>
-      prev.map((i) =>
+    setInventory((prev) => {
+      const next = prev.map((i) =>
         ids.includes(i.id)
           ? { ...i, qualityGrade: grade, lastUpdatedAt: new Date().toISOString() }
           : i
-      )
-    );
+      );
+      saveInventoryItems(next);
+      return next;
+    });
   };
 
   const handleSaveInspection = async (
@@ -846,6 +930,7 @@ function ErpAppContent() {
                   <InventoryView
                     items={inventory}
                     orders={orders}
+                    receiveRecords={receiveRecords}
                     onOpenStockAdjust={(item) => {
                       setStockAdjustItem(item);
                       setIsStockAdjustOpen(true);
@@ -853,6 +938,7 @@ function ErpAppContent() {
                     onBatchGradeUpdate={handleBatchGradeUpdate}
                     onAddNewItem={() => setIsInwardModalOpen(true)}
                     onReceiveRecord={handleReceiveMaterialLinkedToOrder}
+                    onReceiveRecordsChange={setReceiveRecords}
                   />
                 )}
 
@@ -875,6 +961,10 @@ function ErpAppContent() {
                     orders={productionOrders}
                     onUpdateOrders={handleUpdateProductionOrders}
                   />
+                )}
+
+                {activeTab === 'ppm_meeting' && (
+                  <PpmMeetingView orders={orders} />
                 )}
 
                 {activeTab === 'inspections' && (
@@ -913,6 +1003,9 @@ function ErpAppContent() {
 
                 {/* Report And Analysis */}
                 {activeTab === 'report_analysis' && <ReportAndAnalysisView />}
+
+                {/* Machine Maintenance Management */}
+                {activeTab === 'machine_maintenance' && <MachineMaintenanceView />}
               </>
             )}
           </div>

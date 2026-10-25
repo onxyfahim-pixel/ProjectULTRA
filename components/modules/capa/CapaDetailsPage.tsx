@@ -128,7 +128,7 @@ export function CapaDetailsPage({
     { code: 'D1', label: 'Team', completed: true },
     { code: 'D2', label: 'Problem', completed: Boolean(capa.issueTitle) },
     { code: 'D3', label: 'Containment', completed: Boolean(capa.containmentAction) },
-    { code: 'D4', label: 'Root Cause', completed: Boolean(capa.rootCause || capa.fiveWhys?.why1) },
+    { code: 'D4', label: 'Root Cause', completed: Boolean(capa.rootCause) },
     { code: 'D5', label: 'Corrective', completed: Boolean(capa.correctiveAction) },
     { code: 'D6', label: 'Implemented', completed: capa.status !== 'OPEN' },
     { code: 'D7', label: 'Preventive', completed: Boolean(capa.preventiveAction) },
@@ -299,7 +299,7 @@ export function CapaDetailsPage({
       <div className="flex items-center gap-2 border-b border-slate-200 pb-1 overflow-x-auto">
         {[
           { id: 'overview', label: '8D Action Plan & Overview', icon: FileText, count: 'D1-D7' },
-          { id: 'rca', label: '5-Whys & Fishbone Diagram', icon: Sparkles, count: 'D4 RCA' },
+          { id: 'rca', label: 'Root Cause Analysis', icon: Sparkles, count: 'D4 RCA' },
           { id: 'evidence', label: 'Completion Evidence & Photos', icon: ImageIcon, count: `${allPhotos.length} Photos` },
           { id: 'signoff', label: 'Verification & Closure Sign-off', icon: ShieldCheck, count: 'D8 Audit' },
         ].map((tab) => {
@@ -578,126 +578,138 @@ export function CapaDetailsPage({
         </div>
       )}
 
-      {/* ─── TAB 2: ROOT CAUSE ANALYSIS (5 WHYS & ISHIKAWA) ──────────────── */}
+      {/* ─── TAB 2: ROOT CAUSE ANALYSIS (D4) ──────────────── */}
       {activeTab === 'rca' && (
         <div className="space-y-5 animate-in fade-in duration-150">
           {/* Confirmed Primary Root Cause Banner */}
-          <div className="bg-rose-50/70 p-5 rounded-2xl border border-rose-200 shadow-xs space-y-2">
-            <div className="flex items-center gap-2 text-rose-800 text-xs font-bold uppercase tracking-wider">
-              <AlertTriangle className="w-4 h-4" />
-              <span>Confirmed Primary Root Cause (D4)</span>
+          <div className="bg-rose-50/70 p-5 rounded-2xl border border-rose-200 shadow-xs space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div className="flex items-center gap-2 text-rose-800 text-xs font-bold uppercase tracking-wider">
+                <AlertTriangle className="w-4 h-4" />
+                <span>Confirmed Primary Root Cause (D4)</span>
+              </div>
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                Verified Root Finding
+              </span>
             </div>
-            <p className="text-sm font-semibold text-rose-950 leading-relaxed">
-              {capa.rootCause}
+            <p className="text-sm font-semibold text-rose-950 leading-relaxed bg-white/80 p-3.5 rounded-xl border border-rose-200/80">
+              {capa.rootCause || 'Root cause investigation summary in progress.'}
             </p>
             {capa.rcaSupportingEvidence && (
-              <div className="pt-2 border-t border-rose-200/60 text-xs text-rose-800">
-                <span className="font-bold">Supporting Evidence: </span>
-                <span>{capa.rcaSupportingEvidence}</span>
+              <div className="pt-2 border-t border-rose-200/60 text-xs text-rose-900 flex items-start gap-2">
+                <span className="font-bold shrink-0">Supporting Evidence &amp; Data:</span>
+                <span className="leading-relaxed">{capa.rcaSupportingEvidence}</span>
               </div>
             )}
           </div>
 
-          {/* 5-Whys Visual Cascade */}
+          {/* Root Cause Technical Analysis & Process Scope */}
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-blue-600" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
-                  5-Whys Drill-Down Investigation Cascade
+                  Root Cause Investigation &amp; Scope Analysis
                 </h3>
               </div>
-              <span className="text-xs font-mono text-slate-500">Why-Why Analysis</span>
+              <span className="text-xs font-mono text-slate-500">ISO 9001:2015 D4</span>
             </div>
 
-            <div className="space-y-3">
-              {[
-                { level: 1, text: capa.fiveWhys?.why1 },
-                { level: 2, text: capa.fiveWhys?.why2 },
-                { level: 3, text: capa.fiveWhys?.why3 },
-                { level: 4, text: capa.fiveWhys?.why4 },
-                { level: 5, text: capa.fiveWhys?.why5 },
-              ].map(({ level, text }) => {
-                if (!text) return null;
-                return (
-                  <div key={level} className="flex items-start gap-3">
-                    <div className="flex flex-col items-center">
-                      <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-800 font-bold font-mono text-xs flex items-center justify-center shrink-0">
-                        W{level}
-                      </div>
-                      {level < 5 && <div className="w-0.5 h-4 bg-blue-200 my-1" />}
-                    </div>
-                    <div className="flex-1 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 leading-relaxed font-medium">
-                      {text}
-                    </div>
-                  </div>
-                );
-              })}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Department / Work Station</span>
+                <span className="font-bold text-slate-800 text-sm block">{capa.department || 'Quality Assurance'}</span>
+                <span className="text-[11px] text-slate-500 block">Stage: {capa.processStage || 'Production Line'}</span>
+              </div>
 
-              {capa.fiveWhys?.rootCauseConclusion && (
-                <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-950 font-semibold flex items-start gap-2.5">
-                  <CheckCircle className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-bold block mb-0.5">5-Whys Synthesis Conclusion:</span>
-                    <span>{capa.fiveWhys.rootCauseConclusion}</span>
-                  </div>
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Non-Conformance Trigger</span>
+                <span className="font-bold text-blue-700 text-sm block">{capa.source.replace(/_/g, ' ')}</span>
+                <span className="text-[11px] text-slate-500 block">Ref: {capa.sourceReference || 'Direct Finding'}</span>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Severity &amp; Risk Impact</span>
+                <span className={`font-bold text-sm block ${capa.severity === 'CRITICAL' ? 'text-rose-600' : capa.severity === 'MAJOR' ? 'text-amber-600' : 'text-blue-600'}`}>
+                  {capa.severity || 'MAJOR'} SEVERITY
+                </span>
+                <span className="text-[11px] text-slate-500 block">Status: {capa.status.replace(/_/g, ' ')}</span>
+              </div>
+            </div>
+
+            {/* Problem Statement Link */}
+            <div className="p-4 rounded-xl bg-slate-50/80 border border-slate-200 space-y-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700 block">
+                Investigated Problem Statement (D2)
+              </span>
+              <p className="text-xs text-slate-700 leading-relaxed font-medium">
+                {capa.problemDescription || capa.problemStatement || capa.issueTitle}
+              </p>
+            </div>
+
+            {/* Immediate Containment Link */}
+            {capa.containmentAction && (
+              <div className="p-4 rounded-xl bg-amber-50/60 border border-amber-200 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-amber-900">
+                    Immediate Containment Action (D3)
+                  </span>
+                  <span className="text-[10px] font-mono text-amber-700">{capa.containmentDate || 'Immediate'}</span>
                 </div>
-              )}
-            </div>
+                <p className="text-xs text-amber-900 leading-relaxed">
+                  {capa.containmentAction}
+                </p>
+              </div>
+            )}
           </div>
 
-          {/* Ishikawa / Fishbone 6M Matrix */}
+          {/* Root Cause Investigation Photographic Evidence */}
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
-                <Layers className="w-4 h-4 text-indigo-600" />
+                <ImageIcon className="w-4 h-4 text-blue-600" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
-                  Ishikawa Fishbone Cause-and-Effect Diagram (6Ms)
+                  Investigation &amp; Defect Evidence Photos
                 </h3>
               </div>
-              <span className="text-xs font-mono text-slate-500">6M Matrix</span>
+              <span className="text-xs font-mono text-slate-500">
+                {allPhotos.filter((p) => p.type === 'ROOT_CAUSE' || p.type === 'BEFORE').length} Photos
+              </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs">
-              {(
-                [
-                  { key: 'man', label: 'Man (Personnel)', icon: User, color: 'text-blue-700 bg-blue-50 border-blue-200' },
-                  { key: 'machine', label: 'Machine (Equipment)', icon: Layers, color: 'text-indigo-700 bg-indigo-50 border-indigo-200' },
-                  { key: 'material', label: 'Material (Fabric/Trims)', icon: Paperclip, color: 'text-amber-700 bg-amber-50 border-amber-200' },
-                  { key: 'method', label: 'Method (SOPs/Processes)', icon: FileText, color: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
-                  { key: 'measurement', label: 'Measurement (Gauges/QA)', icon: CheckCircle2, color: 'text-purple-700 bg-purple-50 border-purple-200' },
-                  { key: 'milieu', label: 'Milieu (Environment/Climate)', icon: Building2, color: 'text-cyan-700 bg-cyan-50 border-cyan-200' },
-                ] as const
-              ).map(({ key, label, icon: IconComp, color }) => {
-                const factors = capa.fishboneFactors?.[key] || [];
-                return (
-                  <div key={key} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2">
-                    <div className="flex items-center gap-1.5 font-bold text-slate-800">
-                      <IconComp className="w-4 h-4 text-slate-500" />
-                      <span>{label}</span>
-                      <span className="ml-auto text-[10px] font-mono text-slate-400">
-                        {factors.length}
-                      </span>
+            {allPhotos.filter((p) => p.type === 'ROOT_CAUSE' || p.type === 'BEFORE').length > 0 ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                {allPhotos
+                  .filter((p) => p.type === 'ROOT_CAUSE' || p.type === 'BEFORE')
+                  .map((photo, idx) => (
+                    <div
+                      key={photo.id || idx}
+                      className="group relative rounded-xl border border-slate-200 overflow-hidden bg-slate-100 shadow-2xs hover:shadow-md transition-all cursor-pointer"
+                      onClick={() => setSelectedPhoto(photo.url)}
+                    >
+                      <div className="aspect-4/3 overflow-hidden bg-slate-900 flex items-center justify-center">
+                        <img
+                          src={photo.url}
+                          alt={photo.caption}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                      </div>
+                      <div className="p-2.5 bg-white border-t border-slate-100">
+                        <p className="text-[11px] font-bold text-slate-800 line-clamp-2 leading-tight">
+                          {photo.caption}
+                        </p>
+                        <span className="text-[9px] text-slate-400 mt-1 block font-mono">
+                          {photo.timestamp || 'Recorded during audit'}
+                        </span>
+                      </div>
                     </div>
-
-                    <div className="space-y-1.5">
-                      {factors.length === 0 ? (
-                        <span className="text-[11px] text-slate-400 italic block">No secondary factors</span>
-                      ) : (
-                        factors.map((factor, idx) => (
-                          <div
-                            key={idx}
-                            className={`p-2 rounded-lg border text-[11px] leading-snug font-medium ${color}`}
-                          >
-                            {factor}
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                  ))}
+              </div>
+            ) : (
+              <div className="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center text-xs text-slate-500">
+                No defect investigation photos attached directly to RCA. Check the Completion Evidence tab for floor photos.
+              </div>
+            )}
           </div>
         </div>
       )}

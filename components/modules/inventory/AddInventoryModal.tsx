@@ -60,7 +60,7 @@ export function AddInventoryModal({
   onClose,
   onSave,
   initialData,
-  orders = MOCK_BUYER_ORDERS,
+  orders = [],
   subSuppliers = MOCK_SUB_SUPPLIERS,
 }: AddInventoryModalProps) {
   // Extract unique styles and POs from existing orders
@@ -101,9 +101,9 @@ export function AddInventoryModal({
     rollCount: initialData?.rollCount ?? 20,
     quantityMeters: initialData?.quantityMeters ?? 2000,
     unit: initialData?.unit || 'Meters',
-    qualityGrade: initialData?.qualityGrade || 'GRADE_A',
+    qualityGrade: initialData?.qualityGrade || 'PENDING',
     warehouseLocation: initialData?.warehouseLocation || SAMPLE_LOCATIONS[0],
-    status: initialData?.status || 'IN_STOCK',
+    status: initialData?.status || 'INSPECTING',
     unitCost: initialData?.unitCost ?? 4.25,
     supplierName: initialData?.supplierName || subSuppliers[0]?.name || 'Pacific Textiles Mills Ltd',
     gsm: initialData?.gsm || 180,
@@ -663,14 +663,20 @@ export function AddInventoryModal({
                   Quality Grade
                 </label>
                 <select
-                  value={formData.qualityGrade}
-                  onChange={(e) =>
-                    setFormData({ ...formData, qualityGrade: e.target.value as QualityGrade })
-                  }
+                  value={formData.qualityGrade || 'PENDING'}
+                  onChange={(e) => {
+                    const newGrade = e.target.value as QualityGrade;
+                    setFormData({
+                      ...formData,
+                      qualityGrade: newGrade,
+                      status: newGrade === 'PENDING' ? 'INSPECTING' : (formData.status === 'INSPECTING' ? 'IN_STOCK' : formData.status),
+                    });
+                  }}
                   className="w-full px-3 py-1.5 text-xs rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-medium focus:ring-2 focus:ring-blue-500 cursor-pointer"
                 >
-                  <option value="GRADE_A">Grade A (Export Ready)</option>
-                  <option value="GRADE_B">Grade B (Commercial)</option>
+                  <option value="PENDING">Pending Incoming QC (Awaiting Inspection)</option>
+                  <option value="GRADE_A">Grade A (Export Ready - Pre-Certified)</option>
+                  <option value="GRADE_B">Grade B (Commercial - Pre-Certified)</option>
                   <option value="ON_HOLD">On Hold (Lab Testing)</option>
                   <option value="REJECTED">Rejected (Quarantine)</option>
                 </select>

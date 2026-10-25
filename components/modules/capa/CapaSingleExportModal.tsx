@@ -53,7 +53,7 @@ export function CapaSingleExportModal({
   };
 
   const handleExportCsv = () => {
-    const rows = [
+    const rows: (string | number)[][] = [
       ['CAPA Number', capa.capaNumber],
       ['Issue Title', capa.issueTitle],
       ['Trigger Source', capa.source],
@@ -73,11 +73,50 @@ export function CapaSingleExportModal({
       ['Effectiveness Verified', capa.effectivenessVerified ? 'YES' : 'NO'],
       ['Verified By', capa.verifiedBy || 'N/A'],
       ['Verification Date', capa.verificationDate || 'N/A'],
+      [],
+      ['--- DETAILED REGISTERED ISSUES TABLE ---', ''],
+      ['#', 'Issue Title', 'Category', 'Severity', 'Description', 'Corrective Action', 'Preventive Action', 'Responsible Person', 'Target Date', 'Status', 'Has Evidence Image', 'Evidence Caption', 'Evidence Image URL'],
     ];
+
+    if (capa.issues && capa.issues.length > 0) {
+      capa.issues.forEach((iss, i) => {
+        rows.push([
+          i + 1,
+          iss.issueTitle || '',
+          iss.category || 'N/A',
+          iss.severity || capa.severity || 'MAJOR',
+          iss.description || '',
+          iss.correctiveAction || '',
+          iss.preventiveAction || '',
+          iss.responsiblePerson || capa.responsiblePerson || '',
+          iss.targetDate || capa.targetCompletionDate || '',
+          iss.status || 'OPEN',
+          iss.evidenceImage ? 'YES' : 'NO',
+          iss.evidenceCaption || '',
+          iss.evidenceImage || '',
+        ]);
+      });
+    } else {
+      rows.push([
+        1,
+        capa.issueTitle,
+        capa.department || 'QA General',
+        capa.severity || 'MAJOR',
+        capa.problemDescription || '',
+        capa.correctiveAction || '',
+        capa.preventiveAction || '',
+        capa.responsiblePerson || '',
+        capa.targetCompletionDate || '',
+        capa.status,
+        allPhotos.length > 0 ? 'YES' : 'NO',
+        allPhotos[0]?.caption || 'Primary Evidence Photo',
+        allPhotos[0]?.url || '',
+      ]);
+    }
 
     downloadCapaCsv(
       `${capa.capaNumber}_8D_Resolution_Summary_${new Date().toISOString().split('T')[0]}`,
-      ['Field', 'Value'],
+      ['Field / Column', 'Detail / Value'],
       rows
     );
     onClose();
@@ -253,7 +292,7 @@ export function CapaSingleExportModal({
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 mt-0.5">
-                    Formatted document with 8D phases, 5-Whys, containment, corrective actions, attached photos &amp; sign-offs.
+                    Formatted document with 8D phases, detailed issues table with evidence photos, containment, corrective/preventive actions &amp; sign-offs.
                   </p>
                 </div>
               </div>

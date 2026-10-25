@@ -54,6 +54,20 @@ export class CentralStorageManager {
       try {
         const raw = fs.readFileSync(DATA_FILE, 'utf-8');
         const parsed = JSON.parse(raw) as CentralErpData;
+        if (parsed.modulesData?._is_zero_state) {
+          return {
+            version: parsed.version || 2,
+            lastSavedAt: parsed.lastSavedAt || new Date().toISOString(),
+            hostSystem: parsed.hostSystem || 'Garments QMS ERP Host Center (MySQL Dual-Engine)',
+            inventory: [],
+            inspections: [],
+            productionOrders: [],
+            auditLogs: parsed.auditLogs || [],
+            modulesData: parsed.modulesData,
+            attachments: [],
+          };
+        }
+
         if (
           Array.isArray(parsed.inventory) &&
           Array.isArray(parsed.inspections) &&
@@ -61,80 +75,24 @@ export class CentralStorageManager {
         ) {
           let needsUpdate = false;
 
-          // 1. Ensure all INITIAL_PRODUCTION_ORDERS are present and synced with standard sections/lines/orders
-          const existingPoMap = new Map(parsed.productionOrders.map((p) => [p.id, p]));
-          INITIAL_PRODUCTION_ORDERS.forEach((initOrd) => {
-            const existing = existingPoMap.get(initOrd.id);
-            if (!existing) {
-              parsed.productionOrders.push(initOrd);
-              needsUpdate = true;
-            } else {
-              // Ensure orderNumber, buyer, style, section, line and valid recordDate are synced
-              const isSectionMismatch = existing.section !== initOrd.section;
-              const isLineMismatch = existing.lineId !== initOrd.lineId;
-              const isOrderMismatch = existing.orderNumber !== initOrd.orderNumber;
-              const isDateEmpty = !existing.recordDate || existing.recordDate === '';
-              if (isSectionMismatch || isLineMismatch || isOrderMismatch || isDateEmpty) {
-                Object.assign(existing, {
-                  orderNumber: initOrd.orderNumber,
-                  buyer: initOrd.buyer,
-                  styleName: initOrd.styleName,
-                  styleNumber: initOrd.styleNumber,
-                  unit: initOrd.unit,
-                  section: initOrd.section,
-                  sewingLine: initOrd.sewingLine,
-                  lineId: initOrd.lineId,
-                  recordDate: initOrd.recordDate || existing.recordDate,
-                  hourlyReports: existing.hourlyReports && existing.hourlyReports.length > 0 ? existing.hourlyReports : initOrd.hourlyReports,
-                  top3Defects: existing.top3Defects && existing.top3Defects.length > 0 ? existing.top3Defects : initOrd.top3Defects,
-                });
-                needsUpdate = true;
-              }
-            }
-          });
+          // 1. Purge legacy mock data (po-201 to po-206, po-209, and po-rec-XX)
+          const LEGACY_PO_IDS = new Set(['po-201', 'po-202', 'po-203', 'po-204', 'po-205', 'po-206', 'po-209']);
+          const filteredProductionOrders = parsed.productionOrders.filter(
+            (p) => !LEGACY_PO_IDS.has(p.id) && !p.id.startsWith('po-20') && !p.id.startsWith('po-rec-')
+          );
+          if (filteredProductionOrders.length !== parsed.productionOrders.length) {
+            parsed.productionOrders = filteredProductionOrders;
+            needsUpdate = true;
+          }
 
-          // 2. Ensure all INITIAL_INSPECTIONS are present and synced
-          const existingInspMap = new Map(parsed.inspections.map((i) => [i.id, i]));
-          INITIAL_INSPECTIONS.forEach((initInsp) => {
-            const existing = existingInspMap.get(initInsp.id);
-            if (!existing) {
-              parsed.inspections.push(initInsp);
-              needsUpdate = true;
-            } else {
-              const isOrderMismatch = !existing.orderNumber || existing.orderNumber !== initInsp.orderNumber;
-              const isLineMismatch = existing.lineId !== initInsp.lineId;
-              const isQtyMissing =
-                existing.lotQuantity === undefined ||
-                existing.orderQuantity === undefined ||
-                existing.excessQuantity === undefined ||
-                existing.shortQuantity === undefined;
-
-              if (isOrderMismatch || isLineMismatch || isQtyMissing || existing.status !== initInsp.status) {
-                Object.assign(existing, {
-                  orderNumber: initInsp.orderNumber,
-                  poNumbers: initInsp.poNumbers,
-                  buyer: initInsp.buyer,
-                  styleNumber: initInsp.styleNumber,
-                  styleDescription: initInsp.styleDescription,
-                  sewingLine: initInsp.sewingLine,
-                  lineId: initInsp.lineId,
-                  stage: initInsp.stage,
-                  inspectionType: initInsp.inspectionType || existing.inspectionType,
-                  orderQuantity: initInsp.orderQuantity,
-                  lotQuantity: initInsp.lotQuantity,
-                  excessQuantity: initInsp.excessQuantity,
-                  shortQuantity: initInsp.shortQuantity,
-                  quantityVariance: initInsp.quantityVariance,
-                  status: initInsp.status,
-                  cartonCount: initInsp.cartonCount ?? existing.cartonCount,
-                  packedPercent: initInsp.packedPercent ?? existing.packedPercent,
-                  sizeBreakdown: existing.sizeBreakdown && existing.sizeBreakdown.length > 0 ? existing.sizeBreakdown : initInsp.sizeBreakdown,
-                  combinedOrders: existing.combinedOrders && existing.combinedOrders.length > 0 ? existing.combinedOrders : initInsp.combinedOrders,
-                });
-                needsUpdate = true;
-              }
-            }
-          });
+          // 2. Purge legacy mock inspections (insp-101 to insp-108)
+          const filteredInspections = parsed.inspections.filter(
+            (i) => !i.id.startsWith('insp-10')
+          );
+          if (filteredInspections.length !== parsed.inspections.length) {
+            parsed.inspections = filteredInspections;
+            needsUpdate = true;
+          }
 
           // 3. For any remaining inspections without explicit quantities, reconcile from sizeBreakdown or PO
           parsed.inspections.forEach((r) => {

@@ -19,6 +19,11 @@ import {
   exportSingleProductionOrderExcel,
 } from './production-export-utils';
 import { loadPdfHeaderSettings } from '@/lib/pdf/pdf-header-store';
+import {
+  calculateRecordTargetQty,
+  calculateRecordEfficiency,
+  getRecordTop3Defects,
+} from '@/lib/db/production-records-store';
 
 interface ProductionSingleExportModalProps {
   isOpen: boolean;
@@ -34,7 +39,10 @@ export function ProductionSingleExportModal({
   if (!isOpen || !order) return null;
 
   const pdfSettings = loadPdfHeaderSettings();
-  const variance = (order.completedQuantity || 0) - (order.targetQuantity || 0);
+  const dailyTarget = calculateRecordTargetQty(order);
+  const variance = (order.completedQuantity || 0) - dailyTarget;
+  const eff = calculateRecordEfficiency(order);
+  const topDefects = getRecordTop3Defects(order);
 
   const [includeSignatures, setIncludeSignatures] = React.useState<boolean>(
     () => pdfSettings.signatureSettings?.enabled ?? true
@@ -116,15 +124,20 @@ export function ProductionSingleExportModal({
                   {(order.completedQuantity || 0).toLocaleString()} pcs
                 </div>
                 <div className="text-[10px] text-slate-500 font-mono">
-                  Target: {(order.targetQuantity || 0).toLocaleString()} pcs
+                  Daily Target: {dailyTarget.toLocaleString()} pcs
                 </div>
+                {order.targetQuantity > 0 && (
+                  <div className="text-[9px] text-slate-400 font-mono">
+                    WIP Order: {(order.targetQuantity || 0).toLocaleString()} pcs
+                  </div>
+                )}
               </div>
             </div>
 
             <div className="pt-2 border-t border-slate-200/80 grid grid-cols-3 gap-2 text-[10px] text-slate-600">
               <div>
-                <span className="text-slate-400 block">Efficiency:</span>
-                <span className="font-mono font-semibold text-blue-700">{order.efficiencyPercent || 0}%</span>
+                <span className="text-slate-400 block">Line Efficiency:</span>
+                <span className="font-mono font-bold text-blue-700">{eff}%</span>
               </div>
               <div>
                 <span className="text-slate-400 block">DHU / Defect:</span>
@@ -135,6 +148,29 @@ export function ProductionSingleExportModal({
                 <span className="font-semibold text-slate-800 truncate block">
                   {order.supervisorName || '-'}
                 </span>
+              </div>
+            </div>
+
+            {/* Top 3 Defects Preview */}
+            <div className="pt-2 border-t border-slate-200/80">
+              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
+                Top Quality Defects:
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {topDefects.length > 0 ? (
+                  topDefects.map((td, i) => (
+                    <span
+                      key={td.defectType}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-900 border border-amber-200 font-mono"
+                    >
+                      <span className="text-amber-600">#{i + 1}</span> {td.defectType} ({td.count} pcs)
+                    </span>
+                  ))
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                    ✓ Clean Pass — 0 defects recorded
+                  </span>
+                )}
               </div>
             </div>
 

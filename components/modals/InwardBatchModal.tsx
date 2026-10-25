@@ -21,7 +21,7 @@ export function InwardBatchModal({ isOpen, onClose, onSave }: InwardBatchModalPr
   const [quantityMeters, setQuantityMeters] = useState(1200);
   const [rollCount, setRollCount] = useState(24);
   const [warehouseLocation, setWarehouseLocation] = useState('WH-R02-B05');
-  const [qualityGrade, setQualityGrade] = useState<QualityGrade>('GRADE_A');
+  const [qualityGrade, setQualityGrade] = useState<QualityGrade>('PENDING');
   const [styleNumber, setStyleNumber] = useState('STY-TS-2026');
   const [unitCost, setUnitCost] = useState(3.85);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -49,7 +49,8 @@ export function InwardBatchModal({ isOpen, onClose, onSave }: InwardBatchModalPr
         rollCount: Number(rollCount),
         warehouseLocation,
         qualityGrade,
-        status: 'IN_STOCK',
+        status: qualityGrade === 'PENDING' ? 'INSPECTING' : 'IN_STOCK',
+        qcInspectionVerdict: qualityGrade === 'PENDING' ? 'PENDING' : undefined,
         styleNumber,
         unitCost: Number(unitCost),
         createdAt: new Date().toISOString(),
@@ -187,14 +188,15 @@ export function InwardBatchModal({ isOpen, onClose, onSave }: InwardBatchModalPr
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Initial Inspection Grade
+              Initial Quality Status
             </label>
             <select
               value={qualityGrade}
               onChange={(e) => setQualityGrade(e.target.value as QualityGrade)}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 font-semibold"
             >
-              <option value="GRADE_A">Grade A (Passed Inward 4-Point)</option>
+              <option value="PENDING">Pending Incoming QC (Awaiting Inspection)</option>
+              <option value="GRADE_A">Grade A (Pre-Certified Export)</option>
               <option value="GRADE_B">Grade B (Commercial)</option>
               <option value="ON_HOLD">On Hold (Pending Shade/Shrinkage Lab)</option>
             </select>

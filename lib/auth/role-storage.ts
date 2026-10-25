@@ -1,4 +1,4 @@
-import { RoleDefinition, DEFAULT_SYSTEM_ROLES } from './rbac-rules';
+import { RoleDefinition, DEFAULT_SYSTEM_ROLES, ALL_MODULE_IDS } from './rbac-rules';
 import { erpStore } from '../db/store';
 
 const ROLES_MODULE_KEY = 'erp_roles_matrix';
@@ -12,12 +12,51 @@ export class RoleStorageManager {
       return [...DEFAULT_SYSTEM_ROLES];
     }
 
+    let needsSave = false;
+
     // Ensure Super Admin always exists
     const hasAdmin = stored.some((r) => r.id === 'super_admin' || r.isSystemRole);
     if (!hasAdmin) {
-      const merged = [DEFAULT_SYSTEM_ROLES[0], ...stored];
-      erpStore.saveModuleData(ROLES_MODULE_KEY, merged);
-      return merged;
+      stored.unshift(DEFAULT_SYSTEM_ROLES[0]);
+      needsSave = true;
+    }
+
+    // Ensure all modules in ALL_MODULE_IDS are registered in super_admin
+    const adminRole = stored.find((r) => r.id === 'super_admin');
+    if (adminRole) {
+      if (!adminRole.permissions) adminRole.permissions = {};
+      ALL_MODULE_IDS.forEach((modId) => {
+        if (!adminRole.permissions[modId]) {
+          adminRole.permissions[modId] = {
+            view: true,
+            create: true,
+            edit: true,
+            delete: true,
+            export: true,
+            approve: true,
+            review: true,
+          };
+          needsSave = true;
+        }
+      });
+    }
+
+    // Ensure default system roles have newly added modules from DEFAULT_SYSTEM_ROLES
+    DEFAULT_SYSTEM_ROLES.forEach((defRole) => {
+      const existing = stored.find((r) => r.id === defRole.id);
+      if (existing) {
+        if (!existing.permissions) existing.permissions = {};
+        Object.keys(defRole.permissions).forEach((modId) => {
+          if (existing.permissions[modId] === undefined) {
+            existing.permissions[modId] = { ...defRole.permissions[modId] };
+            needsSave = true;
+          }
+        });
+      }
+    });
+
+    if (needsSave) {
+      erpStore.saveModuleData(ROLES_MODULE_KEY, stored);
     }
 
     return stored;

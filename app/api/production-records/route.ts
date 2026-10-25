@@ -17,6 +17,15 @@ function getUserFromRequest(req: NextRequest) {
 
 export async function GET() {
   try {
+    if (erpStore.isZeroState()) {
+      return NextResponse.json({
+        success: true,
+        records: [],
+        isMysqlConnected: mysqlManager.getConnectedStatus(),
+        count: 0,
+      });
+    }
+
     let records: ProductionOrder[] = [];
     if (mysqlManager.getConnectedStatus()) {
       records = await mysqlManager.loadProductionRecords();

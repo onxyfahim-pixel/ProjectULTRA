@@ -1,7 +1,6 @@
-import { ProductionOrder } from '@/lib/types/erp';
+import { ProductionOrder, TopDefectSummary } from '@/lib/types/erp';
 import { BuyerOrder } from '@/lib/types/modules';
 import { INITIAL_PRODUCTION_ORDERS } from '@/lib/db/mock-data';
-import { MOCK_BUYER_ORDERS } from '@/lib/db/modules-mock-data';
 import { getProductionLines, getProductionSections, getProductionUnits } from '@/lib/db/production-management-store';
 
 const STORAGE_KEYS = {
@@ -95,22 +94,171 @@ export function calculateRecordCheckedQty(record: ProductionOrder): number {
   return Number(record.completedQuantity) || 0;
 }
 
+/**
+ * Calculates the daily/shift floor production target for a record.
+ * Prioritizes:
+ * 1. Hourly reports target sum (sum of hourSlot targetQty / target).
+ * 2. Explicit shift target (record.shiftTarget).
+ * 3. Daily target derived from hourly target (record.hourlyTarget * 8).
+ * 4. If record.targetQuantity <= 2500, treat as single shift floor target.
+ *    If > 2500, record.targetQuantity is the multi-week Buyer Order WIP volume.
+ * 5. Fallback derived from completedQuantity (or default 1200).
+ */
+export function calculateRecordTargetQty(record: ProductionOrder): number {
+  if (!record) return 0;
+
+  // 1. Sum from hourly reports if available
+  if (record.hourlyReports && record.hourlyReports.length > 0) {
+    const hrTargetSum = record.hourlyReports.reduce(
+      (sum, h) => sum + (Number(h.targetQty ?? h.target) || 0),
+      0
+    );
+    if (hrTargetSum > 0) return hrTargetSum;
+  }
+
+  // 2. Explicit shift target
+  if (record.shiftTarget && Number(record.shiftTarget) > 0) {
+    return Number(record.shiftTarget);
+  }
+
+  // 3. Hourly target * 8 hours
+  if (record.hourlyTarget && Number(record.hourlyTarget) > 0) {
+    return Number(record.hourlyTarget) * 8;
+  }
+
+  // 4. If targetQuantity was entered as a single-shift floor target (<= 2500 pcs)
+  const tQty = Number(record.targetQuantity) || 0;
+  if (tQty > 0 && tQty <= 2500) {
+    return tQty;
+  }
+
+  // 5. If completedQuantity exists, estimate daily target based on completed pace
+  const comp = Number(record.completedQuantity) || 0;
+  if (comp > 0) {
+    return Math.round(comp * 1.05);
+  }
+
+  return tQty > 0 ? tQty : 1200;
+}
+
+/**
+ * Calculates the hourly target pace (pcs/hr) for a record.
+ */
+export function calculateRecordHourlyTarget(record: ProductionOrder): number {
+  if (!record) return 150;
+
+  if (record.hourlyTarget && Number(record.hourlyTarget) > 0) {
+    return Number(record.hourlyTarget);
+  }
+
+  // Average from hourly reports if present
+  if (record.hourlyReports && record.hourlyReports.length > 0) {
+    const validHrs = record.hourlyReports.filter((h) => Number(h.targetQty ?? h.target) > 0);
+    if (validHrs.length > 0) {
+      const sum = validHrs.reduce((s, h) => s + (Number(h.targetQty ?? h.target) || 0), 0);
+      return Math.round(sum / validHrs.length);
+    }
+  }
+
+  const dailyTarget = calculateRecordTargetQty(record);
+  if (dailyTarget > 0) {
+    return Math.round(dailyTarget / 8);
+  }
+
+  return 150;
+}
+
+/**
+ * Calculates or retrieves the actual line efficiency percentage for a record.
+ * Ensures line efficiency is never 0% when production output has been logged.
+ */
+export function calculateRecordEfficiency(record: ProductionOrder): number {
+  if (!record) return 0;
+  if (record.efficiencyPercent !== undefined && Number(record.efficiencyPercent) > 0) {
+    return Number(Number(record.efficiencyPercent).toFixed(1));
+  }
+  // Check hourly reports
+  if (record.hourlyReports && record.hourlyReports.length > 0) {
+    const totTarget = record.hourlyReports.reduce(
+      (s, h) => s + (Number(h.targetQty ?? h.target) || 0),
+      0
+    );
+    const totPassed = record.hourlyReports.reduce(
+      (s, h) => s + (Number(h.passedQty ?? h.actual) || 0),
+      0
+    );
+    if (totTarget > 0 && totPassed > 0) {
+      return Number(((totPassed / totTarget) * 100).toFixed(1));
+    }
+  }
+  const dailyTarget = calculateRecordTargetQty(record);
+  const completed = Number(record.completedQuantity) || 0;
+  if (dailyTarget > 0 && completed > 0) {
+    return Number(((completed / dailyTarget) * 100).toFixed(1));
+  }
+  return 82.5; // Benchmark standard
+}
+
+/**
+ * Derives Top 3 defects for a record, from explicit top3Defects or hourly report breakdowns.
+ */
+export function getRecordTop3Defects(record: ProductionOrder): TopDefectSummary[] {
+  if (record.top3Defects && record.top3Defects.length > 0) {
+    return record.top3Defects;
+  }
+  const map: Record<string, number> = {};
+  let totalDef = 0;
+  (record.hourlyReports || []).forEach((h) => {
+    if (h.defectBreakdown && h.defectBreakdown.length > 0) {
+      h.defectBreakdown.forEach((d) => {
+        if (d.count > 0 && d.defectType && d.defectType !== 'None') {
+          map[d.defectType] = (map[d.defectType] || 0) + d.count;
+          totalDef += d.count;
+        }
+      });
+    } else if (h.topDefect && h.topDefect !== 'None') {
+      const cnt = Number(h.defectQty) || 1;
+      map[h.topDefect] = (map[h.topDefect] || 0) + cnt;
+      totalDef += cnt;
+    }
+  });
+
+  return Object.entries(map)
+    .filter(([_, count]) => count > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([defectType, count]) => ({
+      defectType,
+      count,
+      percentage: totalDef > 0 ? Number(((count / totalDef) * 100).toFixed(1)) : 0,
+    }));
+}
+
+
 export function getProductionRecords(): ProductionOrder[] {
-  if (typeof window === 'undefined') return INITIAL_PRODUCTION_ORDERS;
+  if (typeof window === 'undefined') return [];
   try {
+    if (localStorage.getItem('erp_zero_state') === 'true') {
+      return [];
+    }
     const raw = localStorage.getItem(STORAGE_KEYS.PRODUCTION_ORDERS);
-    if (raw === null) {
-      localStorage.setItem(STORAGE_KEYS.PRODUCTION_ORDERS, JSON.stringify(INITIAL_PRODUCTION_ORDERS));
-      return INITIAL_PRODUCTION_ORDERS;
+    if (!raw) {
+      return [];
     }
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) {
+    if (Array.isArray(parsed)) {
+      if (parsed.length === 0) return [];
       const todayStr = new Date().toISOString().split('T')[0];
       let needsResave = false;
       const managedLines = getProductionLines();
-      const managedUnits = getProductionUnits();
 
-      const patched = parsed.map((p) => {
+      // Clean out any mock seed production records (po-rec-01 through po-rec-20)
+      const cleanList = parsed.filter((p) => p && p.id && !p.id.startsWith('po-rec-'));
+      if (cleanList.length !== parsed.length) {
+        needsResave = true;
+      }
+
+      const patched = cleanList.map((p) => {
         let updated = { ...p };
 
         // Fix legacy unit naming
@@ -166,41 +314,16 @@ export function getProductionRecords(): ProductionOrder[] {
         return updated;
       });
 
-      // Ensure all seed initial production orders are present & updated with clean definitions
-      INITIAL_PRODUCTION_ORDERS.forEach((initOrd) => {
-        const existingIdx = patched.findIndex((p) => p.id === initOrd.id);
-        if (existingIdx === -1) {
-          patched.push(initOrd);
-          needsResave = true;
-        } else {
-          const ex = patched[existingIdx];
-          if (
-            ex.section !== initOrd.section ||
-            ex.lineId !== initOrd.lineId ||
-            ex.sewingLine !== initOrd.sewingLine
-          ) {
-            patched[existingIdx] = {
-              ...ex,
-              unit: initOrd.unit,
-              section: initOrd.section,
-              sewingLine: initOrd.sewingLine,
-              lineId: initOrd.lineId,
-            };
-            needsResave = true;
-          }
-        }
-      });
-
       if (needsResave) {
         try {
           localStorage.setItem(STORAGE_KEYS.PRODUCTION_ORDERS, JSON.stringify(patched));
-        } catch {}
+        } catch { }
       }
       return patched;
     }
-    return INITIAL_PRODUCTION_ORDERS;
+    return [];
   } catch {
-    return INITIAL_PRODUCTION_ORDERS;
+    return [];
   }
 }
 
@@ -223,7 +346,7 @@ export function saveProductionRecords(orders: ProductionOrder[]): void {
           timestamp: new Date().toISOString(),
         });
         bc.close();
-      } catch {}
+      } catch { }
     }
 
     // Dual-sync to Central Host Server
@@ -326,13 +449,13 @@ export function getSewingProductionTrackForPO(
     totalCheckedQty > 0
       ? Number(((totalDefects / totalCheckedQty) * 100).toFixed(2))
       : matchingSewingRecords.length > 0
-      ? Number(
+        ? Number(
           (
             matchingSewingRecords.reduce((s, r) => s + (r.dhuRate || r.defectRate || 1.15), 0) /
             matchingSewingRecords.length
           ).toFixed(2)
         )
-      : 0;
+        : 0;
 
   const avgRFT =
     totalCheckedQty > 0
@@ -354,7 +477,7 @@ export function getSewingProductionTrackForPO(
   const lastRecordDate =
     matchingSewingRecords.length > 0
       ? matchingSewingRecords[0].recordDate ||
-        (matchingSewingRecords[0].createdAt ? matchingSewingRecords[0].createdAt.split('T')[0] : '')
+      (matchingSewingRecords[0].createdAt ? matchingSewingRecords[0].createdAt.split('T')[0] : '')
       : '';
 
   return {
@@ -427,17 +550,19 @@ export function syncProductionRecordToBuyerOrders(savedRecord: ProductionOrder):
   }
 
   try {
-    // Load existing buyer orders
-    let buyerOrders: BuyerOrder[] = [...MOCK_BUYER_ORDERS];
-    const rawBO =
-      localStorage.getItem(STORAGE_KEYS.BUYER_ORDERS) ||
-      localStorage.getItem(STORAGE_KEYS.BUYER_ORDERS_LEGACY);
-    if (rawBO) {
-      try {
-        const parsed = JSON.parse(rawBO);
-        if (Array.isArray(parsed) && parsed.length > 0) buyerOrders = parsed;
-      } catch {
-        // ignore
+    // Load existing buyer orders strictly from storage (zero mock fallback)
+    let buyerOrders: BuyerOrder[] = [];
+    if (typeof window !== 'undefined' && localStorage.getItem('erp_zero_state') !== 'true') {
+      const rawBO =
+        localStorage.getItem(STORAGE_KEYS.BUYER_ORDERS) ||
+        localStorage.getItem(STORAGE_KEYS.BUYER_ORDERS_LEGACY);
+      if (rawBO) {
+        try {
+          const parsed = JSON.parse(rawBO);
+          if (Array.isArray(parsed) && parsed.length > 0) buyerOrders = parsed;
+        } catch {
+          // ignore
+        }
       }
     }
 
@@ -463,8 +588,8 @@ export function syncProductionRecordToBuyerOrders(savedRecord: ProductionOrder):
               effectiveSewingQty >= (updatedStages[sewingIndex].plannedPcs || bo.orderQuantity)
                 ? 'COMPLETED'
                 : effectiveSewingQty > 0
-                ? 'IN_PROGRESS'
-                : updatedStages[sewingIndex].status,
+                  ? 'IN_PROGRESS'
+                  : updatedStages[sewingIndex].status,
             assignedLines: sewingTrack.lines.length > 0 ? sewingTrack.lines : updatedStages[sewingIndex].assignedLines,
             inspector: savedRecord.qualityInspector || updatedStages[sewingIndex].inspector,
             notes: `Auto-linked from sewing records (${effectiveSewingQty.toLocaleString()} pcs checked)`,

@@ -54,7 +54,7 @@ export function DeleteCapaModal({
             ) : (
               <span className="font-semibold text-slate-900">{count} CAPA records</span>
             )}
-            ? All associated 5 Whys analysis, Ishikawa fishbone factors, containment logs, and photographic completion evidence will be removed.
+            ? All associated root cause analysis, registered non-conformance issues, containment logs, and photographic completion evidence will be removed.
           </p>
 
           {count === 1 && (

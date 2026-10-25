@@ -33,6 +33,8 @@ import {
   Activity,
   Edit3,
   RotateCcw,
+  Trash2,
+  Settings,
 } from 'lucide-react';
 import {
   ProductionOrder,
@@ -59,7 +61,6 @@ import {
   getCommonProductionDefects,
   addProductionDefect,
 } from '@/lib/db/production-defects-store';
-import { MOCK_BUYER_ORDERS } from '@/lib/db/modules-mock-data';
 import { BuyerOrder } from '@/lib/types/modules';
 import {
   getSectionTargetForOrder,
@@ -84,6 +85,23 @@ const DEFAULT_HOURLY_SLOTS = [
   '14:00 - 15:00',
   '15:00 - 16:00',
   '16:00 - 17:00',
+];
+
+const EXTENDED_HOURLY_SLOTS = [
+  '08:00 - 09:00',
+  '09:00 - 10:00',
+  '10:00 - 11:00',
+  '11:00 - 12:00',
+  '12:00 - 13:00',
+  '14:00 - 15:00',
+  '15:00 - 16:00',
+  '16:00 - 17:00',
+  '17:00 - 18:00 (OT 1)',
+  '18:00 - 19:00 (OT 2)',
+  '19:00 - 20:00 (OT 3)',
+  '20:00 - 21:00 (OT 4)',
+  '21:00 - 22:00 (OT 5)',
+  '22:00 - 23:00 (OT 6)',
 ];
 
 const SHIFT_OPTIONS = [
@@ -119,49 +137,7 @@ const QUICK_NOTES = [
   'Operator guided on seam',
 ];
 
-const STANDARD_SECTIONS = [
-  'Sewing Floor',
-  'Cutting Floor',
-  'Finishing & Packing',
-  'Industrial Washing',
-  'Packing & Warehouse',
-  'Quality Assurance (QA)',
-];
 
-const SECTION_LINE_PRESETS: Record<string, Array<{ id: string; name: string; chief: string; qc: string }>> = {
-  'Sewing Floor': [
-    { id: 'Line 01', name: 'Sewing Line 01 (Knit Tops)', chief: 'Kabir Hossain', qc: 'Md. Rafiqul Islam' },
-    { id: 'Line 02', name: 'Sewing Line 02 (Knit Polo & Fleece)', chief: 'Jahangir Alam', qc: 'Mizanur Rahman' },
-    { id: 'Line 03', name: 'Sewing Line 03 (Woven Bottoms)', chief: 'Abul Kashem', qc: 'Nasir Uddin' },
-    { id: 'Line 04', name: 'Sewing Line 04 (Heavy Denim)', chief: 'Mahbubur Rahman', qc: 'Al-Amin Hossain' },
-    { id: 'Line 05', name: 'Sewing Line 05 (Precision Knit)', chief: 'Shahinur Islam', qc: 'Suman Roy' },
-    { id: 'Line 06', name: 'Sewing Line 06 (Fleece Assembly)', chief: 'Delowar Hossain', qc: 'Rokonuzzaman' },
-    { id: 'Line 07', name: 'Sewing Line 07 (Cargo & Utility)', chief: 'Kamrul Hasan', qc: 'Mehedi Hasan' },
-    { id: 'Line 08', name: 'Sewing Line 08 (Intimates & Activewear)', chief: 'Shahadat Hossain', qc: 'Anisur Rahman' },
-  ],
-  'Cutting Floor': [
-    { id: 'CUT-01', name: 'Cutting Table 01 (Gerber CNC Auto-Cutter)', chief: 'Monir Hossain', qc: 'Harunur Rashid' },
-    { id: 'CUT-02', name: 'Cutting Table 02 (Manual Spreader & Band Knife)', chief: 'Selim Reza', qc: 'Biplob Hossain' },
-    { id: 'CUT-03', name: 'Cutting Table 03 (Precision Laser Cutter)', chief: 'Tanvir Ahmed', qc: 'Faruk Hossain' },
-  ],
-  'Finishing & Packing': [
-    { id: 'FIN-01', name: 'Finishing Line 01 (Steam Tunnel Pressing)', chief: 'Golam Rabbani', qc: 'Zahirul Islam' },
-    { id: 'FIN-02', name: 'Finishing Line 02 (Thread Trimming & Ironing)', chief: 'Moklesur Rahman', qc: 'Shakil Khan' },
-    { id: 'FIN-03', name: 'Needle & Metal Detection Station 01', chief: 'Anwar Parvez', qc: 'Nazrul Islam' },
-  ],
-  'Industrial Washing': [
-    { id: 'WASH-01', name: 'Industrial Washing Bay 01 (Enzyme & Stone)', chief: 'Shah Alam', qc: 'Habibur Rahman' },
-    { id: 'WASH-02', name: 'Industrial Washing Bay 02 (Ozone & Laser)', chief: 'Nurul Islam', qc: 'Mamunur Rashid' },
-  ],
-  'Packing & Warehouse': [
-    { id: 'PACK-01', name: 'Automatic Carton Packing Line 01', chief: 'Abdul Halim', qc: 'Ashraful Alam' },
-    { id: 'PACK-02', name: 'Barcode Scanning & Palletizer Station 02', chief: 'Rezaul Karim', qc: 'Kawsar Ahmed' },
-  ],
-  'Quality Assurance (QA)': [
-    { id: 'QA-01', name: 'Inline Roving QC Audit Station', chief: 'Tareq Rahman', qc: 'Masud Rana' },
-    { id: 'QA-02', name: 'End-Line 100% Traffic Inspection Table', chief: 'Zillur Rahman', qc: 'Md. Enamul Haque' },
-  ],
-};
 
 // Virtual Click Sound generator for tactile hardware feel
 function playVirtualClick(freq = 680, duration = 0.03) {
@@ -254,17 +230,17 @@ export function MobileProductionEntryPage({
   const [orderNumber, setOrderNumber] = useState<string>(
     initialOrder?.orderNumber || ''
   );
-  const [buyer, setBuyer] = useState<string>(initialOrder?.buyer || 'Inditex (Zara)');
+  const [buyer, setBuyer] = useState<string>(initialOrder?.buyer || '');
   const [styleName, setStyleName] = useState<string>(
-    initialOrder?.styleName || 'Cotton Crew Tee'
+    initialOrder?.styleName || ''
   );
   const [styleNumber, setStyleNumber] = useState<string>(
-    initialOrder?.styleNumber || 'STY-TS-2026'
+    initialOrder?.styleNumber || ''
   );
   const [itemInfo, setItemInfo] = useState<string>(
-    initialOrder?.itemInfo || '100% Combed Cotton Single Jersey 180 GSM'
+    initialOrder?.itemInfo || ''
   );
-  const [smvTarget, setSmvTarget] = useState<number>(initialOrder?.smvTarget || 14.5);
+  const [smvTarget, setSmvTarget] = useState<number>(initialOrder?.smvTarget || 0);
   const [unit, setUnit] = useState<string>(
     initialOrder?.unit || 'Unit 01 (Dhaka Complex)'
   );
@@ -276,16 +252,17 @@ export function MobileProductionEntryPage({
   );
   const [status, setStatus] = useState<LineStatus>(initialOrder?.status || 'RUNNING');
   const [targetQuantity, setTargetQuantity] = useState<number>(
-    initialOrder?.targetQuantity || 1200
+    initialOrder?.targetQuantity || 0
   );
   const [hourlyTarget, setHourlyTarget] = useState<number>(() => {
     if (initialOrder?.hourlyTarget && initialOrder.hourlyTarget > 0) return initialOrder.hourlyTarget;
-    return Math.round((initialOrder?.targetQuantity || 1200) / 8);
+    return 0;
   });
   const [shiftTarget, setShiftTarget] = useState<number>(() => {
     if (initialOrder?.shiftTarget && initialOrder.shiftTarget > 0) return initialOrder.shiftTarget;
     if (initialOrder?.hourlyTarget && initialOrder.hourlyTarget > 0) return initialOrder.hourlyTarget * 8;
-    return initialOrder?.targetQuantity || 1200;
+    if (initialOrder?.targetQuantity && initialOrder.targetQuantity <= 2500) return initialOrder.targetQuantity;
+    return 1200;
   });
   const [operatorCount, setOperatorCount] = useState<number>(
     initialOrder?.operatorCount || 24
@@ -324,6 +301,78 @@ export function MobileProductionEntryPage({
     return () => window.removeEventListener('erp_production_management_updated', loadManagedData);
   }, []);
 
+  // Available Units: strictly from Management Tab
+  const availableUnits = useMemo(() => {
+    return managedUnits.filter((u) => u.status === 'ACTIVE' || !u.status);
+  }, [managedUnits]);
+
+  // Available Sections: strictly from Management Tab for current unit
+  const availableSectionsForUnit = useMemo(() => {
+    const selectedUnitObj = managedUnits.find((u) => u.name === unit || u.id === unit);
+    const matching = managedSections.filter((s) => {
+      if (!selectedUnitObj) return true;
+      return s.unitId === selectedUnitObj.id || s.unitName === selectedUnitObj.name;
+    });
+
+    const lineSectionsInUnit = new Set(
+      managedLines
+        .filter((l) => !selectedUnitObj || l.unitId === selectedUnitObj.id || l.unitName === selectedUnitObj.name)
+        .map((l) => l.sectionName)
+    );
+
+    const merged = matching.map((s) => s.name);
+    lineSectionsInUnit.forEach((sec) => {
+      if (sec && !merged.includes(sec)) merged.push(sec);
+    });
+
+    return merged.length > 0 ? merged : managedSections.map((s) => s.name);
+  }, [managedUnits, managedSections, managedLines, unit]);
+
+  // Available Lines: strictly from Management Tab for current unit and section
+  const availableLinesForSection = useMemo(() => {
+    const selectedUnitObj = managedUnits.find((u) => u.name === unit || u.id === unit);
+    const matching = managedLines.filter((l) => {
+      const matchUnit = !selectedUnitObj || l.unitId === selectedUnitObj.id || l.unitName === selectedUnitObj.name;
+      const matchSec = !section || l.sectionName === section;
+      return matchUnit && matchSec;
+    });
+
+    if (matching.length > 0) return matching;
+
+    return managedLines.filter(
+      (l) => !selectedUnitObj || l.unitId === selectedUnitObj.id || l.unitName === selectedUnitObj.name
+    );
+  }, [managedUnits, managedLines, unit, section]);
+
+  const handleSelectUnit = (newUnit: string) => {
+    setUnit(newUnit);
+    const selectedUnitObj = managedUnits.find((u) => u.name === newUnit || u.id === newUnit);
+    const sectionsInUnit = managedSections.filter(
+      (s) => !selectedUnitObj || s.unitId === selectedUnitObj.id || s.unitName === selectedUnitObj.name
+    );
+    const hasCurrentSec = sectionsInUnit.some((s) => s.name === section);
+    let targetSec = section;
+    if (!hasCurrentSec && sectionsInUnit.length > 0) {
+      targetSec = sectionsInUnit[0].name;
+      setSection(targetSec);
+    }
+    const linesInUnitSec = managedLines.filter(
+      (l) =>
+        (!selectedUnitObj || l.unitId === selectedUnitObj.id || l.unitName === selectedUnitObj.name) &&
+        (!targetSec || l.sectionName === targetSec)
+    );
+    if (linesInUnitSec.length > 0) {
+      handleSelectLine(linesInUnitSec[0].name);
+    } else {
+      const anyInUnit = managedLines.filter(
+        (l) => !selectedUnitObj || l.unitId === selectedUnitObj.id || l.unitName === selectedUnitObj.name
+      );
+      if (anyInUnit.length > 0) {
+        handleSelectLine(anyInUnit[0].name);
+      }
+    }
+  };
+
   const handleSelectSection = (newSec: string) => {
     setSection(newSec);
 
@@ -343,11 +392,19 @@ export function MobileProductionEntryPage({
       }))
     );
 
-    const presets = SECTION_LINE_PRESETS[newSec];
-    if (presets && presets.length > 0) {
-      setLineId(presets[0].name);
-      setSupervisorName(presets[0].chief);
-      setQualityInspector(presets[0].qc);
+    const selectedUnitObj = managedUnits.find((u) => u.name === unit || u.id === unit);
+    const matching = managedLines.filter(
+      (l) =>
+        l.sectionName === newSec &&
+        (!selectedUnitObj || l.unitName === selectedUnitObj.name || l.unitId === selectedUnitObj.id)
+    );
+    if (matching.length > 0) {
+      handleSelectLine(matching[0].name);
+    } else {
+      const anySec = managedLines.filter((l) => l.sectionName === newSec);
+      if (anySec.length > 0) {
+        handleSelectLine(anySec[0].name);
+      }
     }
     showToast(`✓ Switched to ${secTarget.sectionName} • Hourly Target: ${secTarget.hourlyTarget} pcs/hr (SMV ${secTarget.smv}m)`);
   };
@@ -359,17 +416,16 @@ export function MobileProductionEntryPage({
     );
     if (found) {
       if (found.unitName) setUnit(found.unitName);
+      if (found.sectionName) setSection(found.sectionName);
       if (found.lineChief) setSupervisorName(found.lineChief);
       if (found.qualityController) setQualityInspector(found.qualityController);
       if (found.operatorCount) setOperatorCount(found.operatorCount);
+      if (found.targetCapacityPerHour) {
+        setHourlyTarget(found.targetCapacityPerHour);
+        setShiftTarget(found.targetCapacityPerHour * 8);
+      }
       showToast(`Linked line: ${found.name}`);
       return;
-    }
-    const currentPresets = SECTION_LINE_PRESETS[section] || [];
-    const presetFound = currentPresets.find((p) => p.name === selectedLineName || p.id === selectedLineName);
-    if (presetFound) {
-      setSupervisorName(presetFound.chief);
-      setQualityInspector(presetFound.qc);
     }
   };
 
@@ -422,28 +478,54 @@ export function MobileProductionEntryPage({
   };
 
   // ==========================================
-  // 4. PO AUTO-SUGGEST & BUYER ORDERS
+  // 4. PO AUTO-SUGGEST & BUYER ORDERS (strictly from live Order module)
   // ==========================================
   const [isPoDropdownOpen, setIsPoDropdownOpen] = useState(false);
-  const availableBuyerOrders = useMemo(() => {
-    let list: BuyerOrder[] = [...MOCK_BUYER_ORDERS];
-    try {
-      if (typeof window !== 'undefined') {
-        const stored = localStorage.getItem('erp_buyer_orders');
+  const [availableBuyerOrders, setAvailableBuyerOrders] = useState<BuyerOrder[]>(() => {
+    if (typeof window !== 'undefined') {
+      if (localStorage.getItem('erp_zero_state') === 'true') return [];
+      try {
+        const stored =
+          localStorage.getItem('erp_buyer_orders_v1') ||
+          localStorage.getItem('erp_buyer_orders');
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            const existingIds = new Set(list.map((o) => o.id));
-            parsed.forEach((po) => {
-              if (!existingIds.has(po.id)) list.unshift(po);
-            });
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch {}
+    }
+    return [];
+  });
+
+  // Keep live orders updated immediately across modules
+  useEffect(() => {
+    const handleSync = () => {
+      try {
+        if (localStorage.getItem('erp_zero_state') === 'true') {
+          setAvailableBuyerOrders([]);
+          return;
+        }
+        const stored =
+          localStorage.getItem('erp_buyer_orders_v1') ||
+          localStorage.getItem('erp_buyer_orders');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) {
+            setAvailableBuyerOrders(parsed);
+            return;
           }
         }
+        setAvailableBuyerOrders([]);
+      } catch {
+        setAvailableBuyerOrders([]);
       }
-    } catch {
-      // ignore
-    }
-    return list;
+    };
+    window.addEventListener('erp_buyer_orders_updated', handleSync);
+    window.addEventListener('erp_system_reset_blank', handleSync);
+    return () => {
+      window.removeEventListener('erp_buyer_orders_updated', handleSync);
+      window.removeEventListener('erp_system_reset_blank', handleSync);
+    };
   }, []);
 
   const filteredBuyerOrders = useMemo(() => {
@@ -468,22 +550,23 @@ export function MobileProductionEntryPage({
 
     // Section-Wise Target resolution from Buyer Order WIP & IE Planning
     const secTarget = getSectionTargetForOrder(bo, section);
+    const chosenHourly = bo.hourlyTarget && bo.hourlyTarget > 0 ? bo.hourlyTarget : secTarget.hourlyTarget;
     setSmvTarget(secTarget.smv);
-    setHourlyTarget(secTarget.hourlyTarget);
-    setShiftTarget(secTarget.dailyTarget || secTarget.hourlyTarget * 8);
+    setHourlyTarget(chosenHourly);
+    setShiftTarget(chosenHourly * 8);
     if (secTarget.manpower) setOperatorCount(secTarget.manpower);
 
     // Sync all hourly slots
     setHourlyData((prev) =>
       prev.map((h) => ({
         ...h,
-        targetQty: secTarget.hourlyTarget,
+        targetQty: chosenHourly,
       }))
     );
 
     setIsPoDropdownOpen(false);
     showToast(
-      `✓ Loaded PO: ${bo.orderNumber} • ${secTarget.sectionName} Hourly Target: ${secTarget.hourlyTarget} pcs/hr (SMV ${secTarget.smv}m)`
+      `✓ Loaded PO: ${bo.orderNumber} • ${secTarget.sectionName} Hourly Target: ${chosenHourly} pcs/hr (SMV ${secTarget.smv}m)`
     );
   };
 
@@ -514,6 +597,128 @@ export function MobileProductionEntryPage({
 
   const [activeHourIndex, setActiveHourIndex] = useState<number>(0);
   const currentHour = hourlyData[activeHourIndex] || hourlyData[0];
+
+  // Hour options modal state
+  const [isHourModalOpen, setIsHourModalOpen] = useState(false);
+  const [editingHourIndex, setEditingHourIndex] = useState<number>(0);
+  const [editingSlotName, setEditingSlotName] = useState<string>('');
+  const [editingSlotTarget, setEditingSlotTarget] = useState<number>(0);
+
+  const openHourModal = (index?: number) => {
+    const targetIndex = index !== undefined ? index : activeHourIndex;
+    setEditingHourIndex(targetIndex);
+    const targetHour = hourlyData[targetIndex] || hourlyData[0];
+    if (targetHour) {
+      setEditingSlotName(targetHour.hourSlot);
+      setEditingSlotTarget(targetHour.targetQty || 0);
+    }
+    setIsHourModalOpen(true);
+  };
+
+  const handleSaveHourSlotDetails = () => {
+    setHourlyData((prev) => {
+      const copy = [...prev];
+      if (copy[editingHourIndex]) {
+        copy[editingHourIndex] = {
+          ...copy[editingHourIndex],
+          hourSlot: editingSlotName.trim() || copy[editingHourIndex].hourSlot,
+          targetQty: Math.max(0, editingSlotTarget),
+        };
+      }
+      return copy;
+    });
+    setIsHourModalOpen(false);
+    showToast(`Updated Hour ${editingHourIndex + 1} (${editingSlotName || 'Slot'})`);
+  };
+
+  const handleAddHour = (customSlotName?: string) => {
+    if (soundEnabled) playVirtualClick(750);
+    triggerHaptic(20);
+    const nextIdx = hourlyData.length;
+    const slotName =
+      customSlotName ||
+      EXTENDED_HOURLY_SLOTS[nextIdx] ||
+      `Hour ${nextIdx + 1} (OT)`;
+    const pace =
+      hourlyTarget > 0
+        ? hourlyTarget
+        : Math.round((targetQuantity || 1200) / (hourlyData.length + 1));
+    const newEntry: HourlyReportEntry = {
+      id: `m-hr-${Date.now()}-${nextIdx + 1}`,
+      hourSlot: slotName,
+      targetQty: pace,
+      checkedQty: 0,
+      passedQty: 0,
+      defectQty: 0,
+      rejectQty: 0,
+      defectRate: 0,
+      rftRate: 100,
+      defectBreakdown: [],
+      topDefect: 'None',
+      operatorId: `Line 01 Station ${(nextIdx % 8) + 1}`,
+      remarks: '',
+    };
+    setHourlyData((prev) => [...prev, newEntry]);
+    setActiveHourIndex(hourlyData.length);
+    showToast(`Added Hour ${hourlyData.length + 1} (${slotName})`);
+  };
+
+  const handleRemoveHour = (indexToRemove: number) => {
+    if (hourlyData.length <= 1) {
+      showToast('Cannot remove the only remaining hour slot');
+      return;
+    }
+    if (soundEnabled) playVirtualClick(340);
+    triggerHaptic(15);
+    setHourlyData((prev) => prev.filter((_, idx) => idx !== indexToRemove));
+    if (activeHourIndex >= hourlyData.length - 1) {
+      setActiveHourIndex(Math.max(0, hourlyData.length - 2));
+    }
+    showToast(`Removed hour slot #${indexToRemove + 1}`);
+  };
+
+  const handleSetWorkingHours = (hoursCount: number) => {
+    if (hoursCount < 1) return;
+    if (soundEnabled) playVirtualClick(800);
+    triggerHaptic(25);
+    const pace =
+      hourlyTarget > 0
+        ? hourlyTarget
+        : Math.round((targetQuantity || 1200) / hoursCount);
+
+    setHourlyData((prev) => {
+      if (prev.length === hoursCount) return prev;
+      if (prev.length < hoursCount) {
+        const copy = [...prev];
+        for (let i = prev.length; i < hoursCount; i++) {
+          const slotName = EXTENDED_HOURLY_SLOTS[i] || `Hour ${i + 1} (OT)`;
+          copy.push({
+            id: `m-hr-${Date.now()}-${i + 1}`,
+            hourSlot: slotName,
+            targetQty: pace,
+            checkedQty: 0,
+            passedQty: 0,
+            defectQty: 0,
+            rejectQty: 0,
+            defectRate: 0,
+            rftRate: 100,
+            defectBreakdown: [],
+            topDefect: 'None',
+            operatorId: `Line 01 Station ${(i % 8) + 1}`,
+            remarks: '',
+          });
+        }
+        return copy;
+      } else {
+        return prev.slice(0, hoursCount);
+      }
+    });
+
+    if (activeHourIndex >= hoursCount) {
+      setActiveHourIndex(hoursCount - 1);
+    }
+    showToast(`Configured ${hoursCount} Hours for shift`);
+  };
 
   // Direct piece count input modal
   const [isDirectInputOpen, setIsDirectInputOpen] = useState(false);
@@ -656,10 +861,15 @@ export function MobileProductionEntryPage({
     const totalDefects = hourlyData.reduce((s, h) => s + (h.defectQty || 0), 0);
     const totalRejects = hourlyData.reduce((s, h) => s + (h.rejectQty || 0), 0);
     const totalChecked = totalPassed + totalDefects + totalRejects;
+    const hourlyTargetSum = hourlyData.reduce((s, h) => s + (h.targetQty || 0), 0);
     const totalTarget =
-      targetQuantity > 0
+      hourlyTargetSum > 0
+        ? hourlyTargetSum
+        : shiftTarget > 0
+        ? shiftTarget
+        : targetQuantity > 0 && targetQuantity <= 2500
         ? targetQuantity
-        : hourlyData.reduce((s, h) => s + (h.targetQty || 150), 0);
+        : 1200;
     const avgDhu =
       totalChecked > 0 ? Number(((totalDefects / totalChecked) * 100).toFixed(2)) : 0;
     const avgRft =
@@ -679,7 +889,7 @@ export function MobileProductionEntryPage({
       avgRft,
       efficiency,
     };
-  }, [hourlyData, targetQuantity]);
+  }, [hourlyData, targetQuantity, shiftTarget]);
 
   // Save active hour & go to next
   const handleSaveAndNextHour = () => {
@@ -735,21 +945,26 @@ export function MobileProductionEntryPage({
       orderNumber: finalOrderNumber,
       recordDate: recordDate,
       shift: shift,
-      buyer: buyer.trim() || 'Inditex (Zara)',
-      styleName: styleName.trim() || 'Cotton Crew Tee',
-      styleNumber: styleNumber.trim() || 'STY-TS-2026',
+      buyer: buyer.trim(),
+      styleName: styleName.trim(),
+      styleNumber: styleNumber.trim(),
       itemInfo: itemInfo.trim(),
       unit: matchedLine?.unitName || unit,
       section: matchedLine?.sectionName || section,
       sewingLine: lineNameToSave,
       lineId: lineCodeToSave,
-      targetQuantity: shiftTotals.totalTarget,
+      targetQuantity: targetQuantity > 0 ? targetQuantity : shiftTotals.totalTarget,
       completedQuantity: shiftTotals.totalPassed,
       totalDefects: shiftTotals.totalDefects,
       defectRate: shiftTotals.avgDhu,
       dhuRate: shiftTotals.avgDhu,
       rftRate: shiftTotals.avgRft,
-      efficiencyPercent: shiftTotals.efficiency,
+      efficiencyPercent:
+        shiftTotals.efficiency > 0
+          ? shiftTotals.efficiency
+          : shiftTotals.totalTarget > 0
+          ? Number(((shiftTotals.totalPassed / shiftTotals.totalTarget) * 100).toFixed(1))
+          : 0,
       rejectQuantity: shiftTotals.totalRejects,
       status: status,
       dueDate: dueDate,
@@ -757,8 +972,8 @@ export function MobileProductionEntryPage({
       supervisorName: supervisorName,
       qualityInspector: qualityInspector,
       smvTarget: smvTarget,
-      hourlyTarget: hourlyTarget,
-      shiftTarget: shiftTarget,
+      hourlyTarget: hourlyTarget > 0 ? hourlyTarget : Math.round(shiftTotals.totalTarget / (hourlyData.length || 8)),
+      shiftTarget: shiftTotals.totalTarget,
       top3Defects: top3Defects,
       remarks: remarks || `Logged via Mobile Entry on ${new Date().toLocaleTimeString()}`,
       createdAt: initialOrder?.createdAt || new Date().toISOString(),
@@ -914,7 +1129,7 @@ export function MobileProductionEntryPage({
             </div>
           </div>
 
-          {/* 8-Hour Carousel (Light Theme) */}
+          {/* Shift Hours Carousel (Light Theme) */}
           <div className="px-2 py-1.5 bg-slate-50 border-b border-slate-200 overflow-x-auto no-scrollbar shrink-0">
             <div className="flex items-center gap-1.5 min-w-max px-1">
               {hourlyData.map((hr, idx) => {
@@ -923,7 +1138,7 @@ export function MobileProductionEntryPage({
 
                 return (
                   <button
-                    key={hr.hourSlot}
+                    key={hr.id || hr.hourSlot || idx}
                     type="button"
                     onClick={() => {
                       if (soundEnabled) playVirtualClick(700);
@@ -958,6 +1173,17 @@ export function MobileProductionEntryPage({
                   </button>
                 );
               })}
+
+              {/* + Add Overtime / Extra Hour Button */}
+              <button
+                type="button"
+                onClick={() => handleAddHour()}
+                className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-white hover:bg-blue-50 border border-dashed border-blue-300 text-blue-700 transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 shrink-0"
+                title="Add Overtime / Extra Hour Slot"
+              >
+                <Plus className="w-3.5 h-3.5 text-blue-600" />
+                <span className="text-[10px] font-bold">+ Hour (OT)</span>
+              </button>
             </div>
           </div>
 
@@ -965,26 +1191,58 @@ export function MobileProductionEntryPage({
           <main className="flex-1 overflow-y-auto px-3.5 py-3 space-y-3.5 overscroll-contain">
             {/* SECTION A: GIANT HOURLY OUTPUT COUNTER */}
             <section className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] uppercase font-mono font-extrabold tracking-wider text-blue-700 block">
-                    HOUR {activeHourIndex + 1} • {currentHour.hourSlot}
-                  </span>
-                  <span className="text-xs text-slate-500">
-                    Target: <strong className="text-slate-800 font-mono">{currentHour.targetQty} pcs</strong>
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] uppercase font-mono font-extrabold tracking-wider text-blue-700 shrink-0">
+                      HOUR {activeHourIndex + 1} OF {hourlyData.length}
+                    </span>
+                    {/* Hour Select Dropdown */}
+                    <select
+                      value={activeHourIndex}
+                      onChange={(e) => {
+                        const idx = Number(e.target.value);
+                        setActiveHourIndex(idx);
+                        if (soundEnabled) playVirtualClick(700);
+                        triggerHaptic(10);
+                      }}
+                      className="text-[11px] font-bold bg-blue-50/80 border border-blue-200 text-blue-800 rounded-lg px-1.5 py-0.5 outline-none cursor-pointer max-w-[130px] truncate"
+                      title="Jump to hour"
+                    >
+                      {hourlyData.map((hr, idx) => (
+                        <option key={hr.id || idx} value={idx}>
+                          H{idx + 1}: {hr.hourSlot} ({hr.passedQty}p)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <span className="text-xs text-slate-500 block truncate mt-0.5">
+                    Target: <strong className="text-slate-800 font-mono">{currentHour.targetQty} pcs</strong> • {currentHour.hourSlot}
                   </span>
                 </div>
 
-                <div
-                  className={`px-2.5 py-0.5 rounded-full text-xs font-mono font-bold border ${
-                    hourEfficiency >= 85
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-                      : hourEfficiency >= 75
-                      ? 'bg-amber-50 text-amber-700 border-amber-300'
-                      : 'bg-rose-50 text-rose-700 border-rose-300'
-                  }`}
-                >
-                  {hourEfficiency}% Pace
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openHourModal(activeHourIndex)}
+                    className="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 flex items-center gap-1 cursor-pointer transition-colors"
+                    title="Hour slot options: change target, rename slot or set shift hours"
+                  >
+                    <Clock className="w-3 h-3 text-blue-600" />
+                    <span className="hidden xs:inline">Hour</span> Options
+                  </button>
+
+                  <div
+                    className={`px-2 py-0.5 rounded-full text-xs font-mono font-bold border ${
+                      hourEfficiency >= 85
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                        : hourEfficiency >= 75
+                        ? 'bg-amber-50 text-amber-700 border-amber-300'
+                        : 'bg-rose-50 text-rose-700 border-rose-300'
+                    }`}
+                  >
+                    {hourEfficiency}%
+                  </div>
                 </div>
               </div>
 
@@ -1283,66 +1541,99 @@ export function MobileProductionEntryPage({
               )}
             </div>
 
-            {/* 1. Manufacturing Unit */}
+            {/* Buyer Order Direct Select Dropdown */}
             <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-700">
-                1. Manufacturing Unit *
+              <label className="text-xs font-bold text-blue-900 flex items-center gap-1.5">
+                <Tag className="w-3.5 h-3.5 text-blue-600" />
+                Pick Order from Buyer &amp; Order Module:
               </label>
               <select
-                value={unit}
-                onChange={(e) => setUnit(e.target.value)}
-                className="w-full px-3 py-2 text-xs font-semibold rounded-xl bg-slate-50 border border-slate-300 text-slate-900 outline-none focus:border-blue-600 focus:bg-white cursor-pointer"
+                value={orderNumber}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (!val) {
+                    setOrderNumber('');
+                    return;
+                  }
+                  const bo = availableBuyerOrders.find((b) => b.orderNumber === val);
+                  if (bo) handleSelectBuyerOrder(bo);
+                  else setOrderNumber(val);
+                }}
+                className="w-full px-3 py-2 text-xs font-semibold rounded-xl bg-white border border-blue-300 text-slate-900 outline-none focus:border-blue-600 cursor-pointer shadow-xs"
               >
-                {managedUnits.length > 0 ? (
-                  managedUnits.map((u) => (
-                    <option key={u.id} value={u.name}>
-                      {u.name}
+                <option value="">-- Choose PO / Style from Buyer Module --</option>
+                {availableBuyerOrders.length === 0 ? (
+                  <option value="" disabled>⚠️ No PO orders found in Order Module</option>
+                ) : (
+                  availableBuyerOrders.map((bo) => (
+                    <option key={bo.id} value={bo.orderNumber}>
+                      [{bo.orderNumber}] {bo.buyerName} • {bo.styleNumber} ({bo.styleDescription})
                     </option>
                   ))
-                ) : (
-                  <>
-                    <option value="Unit 01 (Dhaka Complex)">Unit 01 (Dhaka Complex)</option>
-                    <option value="Unit 02 (Chittagong SEZ)">Unit 02 (Chittagong SEZ)</option>
-                    <option value="Unit 03 (Ashulia Modern Plant)">Unit 03 (Ashulia Modern Plant)</option>
-                    <option value="Unit 04 (Gazipur Export Zone)">Unit 04 (Gazipur Export Zone)</option>
-                  </>
                 )}
               </select>
             </div>
 
-            {/* 2. Manufacturing Section */}
+            {/* 1. Manufacturing Unit - Strictly from Management Tab */}
             <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-700">
-                2. Manufacturing Section *
-              </label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-slate-700">
+                  1. Manufacturing Unit *
+                </label>
+                <span className="text-[10px] text-blue-600 font-semibold">Management Tab</span>
+              </div>
               <select
-                value={section}
-                onChange={(e) => handleSelectSection(e.target.value)}
-                className="w-full px-3 py-2 text-xs font-bold text-blue-700 rounded-xl bg-blue-50/60 border border-blue-200 outline-none focus:border-blue-600 focus:bg-white cursor-pointer"
+                value={unit}
+                onChange={(e) => handleSelectUnit(e.target.value)}
+                className="w-full px-3 py-2 text-xs font-semibold rounded-xl bg-slate-50 border border-slate-300 text-slate-900 outline-none focus:border-blue-600 focus:bg-white cursor-pointer"
               >
-                {STANDARD_SECTIONS.map((sec) => (
-                  <option key={sec} value={sec}>
-                    {sec}
+                {availableUnits.map((u) => (
+                  <option key={u.id} value={u.name}>
+                    {u.name} ({u.unitCode})
                   </option>
                 ))}
               </select>
             </div>
 
-            {/* 3. Production Line / Workstation */}
+            {/* 2. Manufacturing Section - Strictly from Management Tab */}
             <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-700">
-                3. Production Line / Workstation *
-              </label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-slate-700">
+                  2. Manufacturing Section *
+                </label>
+                <span className="text-[10px] text-indigo-600 font-semibold">{unit.split('(')[0].trim()}</span>
+              </div>
+              <select
+                value={section}
+                onChange={(e) => handleSelectSection(e.target.value)}
+                className="w-full px-3 py-2 text-xs font-bold text-blue-700 rounded-xl bg-blue-50/60 border border-blue-200 outline-none focus:border-blue-600 focus:bg-white cursor-pointer"
+              >
+                {availableSectionsForUnit.map((secName) => (
+                  <option key={secName} value={secName}>
+                    {secName}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* 3. Production Line / Workstation - Strictly from Management Tab */}
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-slate-700">
+                  3. Production Line / Workstation *
+                </label>
+                <span className="text-[10px] text-blue-600 font-mono font-semibold">
+                  {availableLinesForSection.length} Lines
+                </span>
+              </div>
               <select
                 value={lineId}
                 onChange={(e) => handleSelectLine(e.target.value)}
                 className="w-full px-3 py-2 text-xs font-bold rounded-xl bg-slate-50 border border-slate-300 text-slate-900 outline-none focus:border-blue-600 focus:bg-white cursor-pointer"
               >
-                {(
-                  SECTION_LINE_PRESETS[section] || SECTION_LINE_PRESETS['Sewing Floor']
-                ).map((l) => (
-                  <option key={l.id} value={l.name}>
-                    {l.name}
+                {availableLinesForSection.map((lineItem) => (
+                  <option key={lineItem.id} value={lineItem.name}>
+                    [{lineItem.lineCode || lineItem.id}] {lineItem.name} • Chief: {lineItem.lineChief || 'Lead'}
                   </option>
                 ))}
               </select>
@@ -1418,10 +1709,103 @@ export function MobileProductionEntryPage({
               </div>
             </div>
 
+            {/* Shift Working Hours & Hourly Target Options */}
+            <div className="p-3 rounded-2xl bg-gradient-to-r from-blue-50/70 to-indigo-50/50 border border-blue-200/80 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-blue-900 flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-blue-600" />
+                  Working Hours &amp; Hourly Target
+                </label>
+                <span className="text-[10px] font-mono font-bold text-blue-700 bg-blue-100/70 px-2 py-0.5 rounded-full">
+                  {hourlyData.length} Hours Configured
+                </span>
+              </div>
+
+              {/* Working Hours Presets */}
+              <div className="space-y-1">
+                <span className="text-[10px] text-slate-600 font-semibold block">Shift Duration Presets:</span>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {[
+                    { h: 8, label: '8h Std' },
+                    { h: 9, label: '9h (+1)' },
+                    { h: 10, label: '10h (+2)' },
+                    { h: 11, label: '11h (+3)' },
+                    { h: 12, label: '12h (+4)' },
+                  ].map((preset) => {
+                    const isActive = hourlyData.length === preset.h;
+                    return (
+                      <button
+                        key={preset.h}
+                        type="button"
+                        onClick={() => handleSetWorkingHours(preset.h)}
+                        className={`py-1.5 px-1 rounded-xl text-xs font-bold transition-all text-center cursor-pointer ${
+                          isActive
+                            ? 'bg-blue-600 text-white shadow-xs'
+                            : 'bg-white text-slate-700 border border-slate-300 hover:bg-blue-50'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Hourly Target vs Shift Target Sync */}
+              <div className="grid grid-cols-2 gap-2 pt-0.5">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-700">Hourly Target (pcs/hr)</label>
+                  <input
+                    type="number"
+                    value={hourlyTarget || (currentHour?.targetQty ?? 0)}
+                    onChange={(e) => {
+                      const val = Math.max(0, parseInt(e.target.value) || 0);
+                      setHourlyTarget(val);
+                      setShiftTarget(val * hourlyData.length);
+                      setTargetQuantity(val * hourlyData.length);
+                      setHourlyData((prev) => prev.map((h) => ({ ...h, targetQty: val })));
+                    }}
+                    placeholder="e.g. 150"
+                    className="w-full px-2.5 py-1.5 text-xs font-mono font-bold rounded-xl bg-white border border-blue-300 text-slate-900 outline-none focus:border-blue-600"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-700">Shift Target ({hourlyData.length} hrs)</label>
+                  <input
+                    type="number"
+                    value={targetQuantity}
+                    onChange={(e) => {
+                      const val = Math.max(0, parseInt(e.target.value) || 0);
+                      setTargetQuantity(val);
+                      setShiftTarget(val);
+                      const pace = Math.round(val / (hourlyData.length || 8));
+                      setHourlyTarget(pace);
+                      setHourlyData((prev) => prev.map((h) => ({ ...h, targetQty: pace })));
+                    }}
+                    placeholder="e.g. 1200"
+                    className="w-full px-2.5 py-1.5 text-xs font-mono font-bold rounded-xl bg-white border border-blue-300 text-slate-900 outline-none focus:border-blue-600"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between text-[10px] text-slate-500 pt-0.5">
+                <span>Rate: {hourlyTarget || Math.round(targetQuantity / (hourlyData.length || 8))} pcs / hr</span>
+                <button
+                  type="button"
+                  onClick={() => openHourModal(activeHourIndex)}
+                  className="font-bold text-blue-600 hover:underline flex items-center gap-1 cursor-pointer"
+                >
+                  <Clock className="w-3 h-3" />
+                  <span>Customize Slots</span>
+                </button>
+              </div>
+            </div>
+
             {/* Target Quantity & SMV */}
             <div className="grid grid-cols-3 gap-2">
               <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-700">Shift Target</label>
+                <label className="text-xs font-bold text-slate-700">Total Shift Target</label>
                 <input
                   type="number"
                   value={targetQuantity}
@@ -1552,11 +1936,21 @@ export function MobileProductionEntryPage({
             </div>
           </div>
 
-          {/* 8-Hour Table Overview */}
+          {/* Shift Table Overview */}
           <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-2">
-            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-              8-Hour Shift Log Sheet
-            </h3>
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                {hourlyData.length}-Hour Shift Log Sheet
+              </h3>
+              <button
+                type="button"
+                onClick={() => openHourModal(activeHourIndex)}
+                className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200 flex items-center gap-1 cursor-pointer"
+              >
+                <Clock className="w-3 h-3" />
+                <span>Hour Options</span>
+              </button>
+            </div>
 
             <div className="space-y-1.5">
               {hourlyData.map((hr, idx) => (
@@ -1733,6 +2127,166 @@ export function MobileProductionEntryPage({
                 className="py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer"
               >
                 Add &amp; Log +1
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: HOUR OPTIONS / CONFIGURATION */}
+      {isHourModalOpen && (
+        <div className="fixed inset-0 z-[1000000] bg-black/60 backdrop-blur-2xs flex items-center justify-center p-3 animate-in fade-in">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-4 space-y-3.5 shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100 shrink-0">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center font-bold">
+                  <Clock className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Hour Slot Options</h3>
+                  <p className="text-[11px] text-slate-500">Configure shift hours and overtime slots</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsHourModalOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 overflow-y-auto pr-0.5">
+              {/* Working Hours Duration Presets */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700 block">Total Shift Working Hours</label>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {[8, 9, 10, 11, 12].map((cnt) => (
+                    <button
+                      key={cnt}
+                      type="button"
+                      onClick={() => handleSetWorkingHours(cnt)}
+                      className={`py-1.5 rounded-xl text-xs font-bold transition-all text-center cursor-pointer ${
+                        hourlyData.length === cnt
+                          ? 'bg-blue-600 text-white shadow-xs'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {cnt}h {cnt > 8 ? `(+${cnt - 8})` : 'Std'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Select active hour to customize */}
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-700">Select Hour Slot to Edit</label>
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
+                  {hourlyData.map((hr, idx) => (
+                    <button
+                      key={hr.id || idx}
+                      type="button"
+                      onClick={() => {
+                        setEditingHourIndex(idx);
+                        setEditingSlotName(hr.hourSlot);
+                        setEditingSlotTarget(hr.targetQty || 0);
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold shrink-0 transition-colors cursor-pointer ${
+                        editingHourIndex === idx
+                          ? 'bg-slate-900 text-white'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      H{idx + 1}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => handleAddHour()}
+                    className="px-2 py-1 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 shrink-0 flex items-center gap-0.5 cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Add</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Edit Current Slot Details */}
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wide">
+                    Hour {editingHourIndex + 1} Details
+                  </span>
+                  {hourlyData.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveHour(editingHourIndex)}
+                      className="text-[10px] font-bold text-rose-600 hover:text-rose-700 flex items-center gap-0.5 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>Remove Slot</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-slate-600">Hour Time Slot Label</label>
+                  <input
+                    type="text"
+                    value={editingSlotName}
+                    onChange={(e) => setEditingSlotName(e.target.value)}
+                    placeholder="e.g. 08:00 - 09:00 or 17:00 - 18:00 (OT)"
+                    className="w-full px-3 py-1.5 text-xs rounded-lg bg-white border border-slate-300 text-slate-900 outline-none focus:border-blue-600"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-slate-600">Hourly Target (pcs)</label>
+                  <input
+                    type="number"
+                    value={editingSlotTarget}
+                    onChange={(e) => setEditingSlotTarget(parseInt(e.target.value) || 0)}
+                    placeholder="e.g. 150"
+                    className="w-full px-3 py-1.5 text-xs font-mono font-bold rounded-lg bg-white border border-slate-300 text-slate-900 outline-none focus:border-blue-600"
+                  />
+                </div>
+              </div>
+
+              {/* Quick actions for all hours */}
+              <div className="flex items-center justify-between pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pace = editingSlotTarget > 0 ? editingSlotTarget : 150;
+                    setHourlyData((prev) => prev.map((h) => ({ ...h, targetQty: pace })));
+                    setHourlyTarget(pace);
+                    setShiftTarget(pace * hourlyData.length);
+                    setTargetQuantity(pace * hourlyData.length);
+                    showToast(`Applied ${pace} pcs target to all ${hourlyData.length} hours`);
+                  }}
+                  className="text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
+                >
+                  Apply this target to all hours
+                </button>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsHourModalOpen(false)}
+                className="py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 cursor-pointer"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveHourSlotDetails}
+                className="py-2 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 cursor-pointer"
+              >
+                Save Details
               </button>
             </div>
           </div>

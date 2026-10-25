@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   X,
   CheckCircle2,
@@ -14,9 +14,14 @@ import {
   Plus,
   Trash2,
   FileCheck,
+  Waves,
+  Droplets,
+  Eye,
+  Check,
 } from 'lucide-react';
 import { InventoryItem, MaterialCategory, QualityGrade } from '@/lib/types/erp';
 import { IncomingQCLot, DefectFinding } from '@/lib/types/modules';
+import { getInventoryItems, subscribeToInventory } from '@/lib/db/inventory-store';
 
 interface AddInspectionModalProps {
   isOpen: boolean;
@@ -24,6 +29,7 @@ interface AddInspectionModalProps {
   onSave: (lot: IncomingQCLot, syncToInventory?: boolean) => void;
   inventoryItems?: InventoryItem[];
   initialData?: IncomingQCLot | null;
+  existingLots?: IncomingQCLot[];
 }
 
 const PROTOCOL_OPTIONS: Record<
@@ -73,9 +79,71 @@ export function AddInspectionModal({
   onSave,
   inventoryItems = [],
   initialData,
+  existingLots = [],
 }: AddInspectionModalProps) {
   const [selectedItemId, setSelectedItemId] = useState<string>('');
   const [syncToInventory, setSyncToInventory] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
+
+  // Live inventory state reading directly from centralized store
+  const [liveInventory, setLiveInventory] = useState<InventoryItem[]>(() => {
+    if (typeof window !== 'undefined') {
+      const items = getInventoryItems();
+      if (items && items.length > 0) return items;
+    }
+    return inventoryItems;
+  });
+
+  // Keep inventory live when modal is open and subscribe to cross-tab updates
+  useEffect(() => {
+    if (isOpen) {
+      setLiveInventory(getInventoryItems());
+      const unsubscribe = subscribeToInventory((updated) => {
+        setLiveInventory(updated);
+      });
+      return unsubscribe;
+    }
+  }, [isOpen]);
+
+  // Sync prop updates if parent passes new items
+  useEffect(() => {
+    if (inventoryItems && inventoryItems.length > 0) {
+      setLiveInventory((prev) => {
+        // Merge prop items if not yet in live inventory
+        const idSet = new Set(prev.map((p) => p.id));
+        const missing = inventoryItems.filter((i) => !idSet.has(i.id));
+        return missing.length > 0 ? [...prev, ...missing] : prev;
+      });
+    }
+  }, [inventoryItems]);
+
+  // Filter out inventory items that have already passed incoming QC inspection
+  const availableInventoryItems = useMemo(() => {
+    return liveInventory.filter((item) => {
+      // If editing an existing inspection, always allow its own linked inventory item
+      if (initialData && (item.id === initialData.inventoryItemId || item.sku === initialData.inventorySku)) {
+        return true;
+      }
+
+      // Check if stock lot already passed inspection in existingLots
+      if (existingLots && existingLots.length > 0) {
+        const hasPassedInQc = existingLots.some(
+          (l) =>
+            (l.inventoryItemId === item.id || l.inventorySku === item.sku || (item.batchLot && l.lotNumber === item.batchLot)) &&
+            (l.result === 'ACCEPTED' || l.result === 'CONDITIONAL_ACCEPT')
+        );
+        if (hasPassedInQc) return false;
+      }
+
+      // Check if this stock item has an official QC verdict of ACCEPTED or CONDITIONAL_ACCEPT
+      if (item.qcInspectionVerdict === 'ACCEPTED' || item.qcInspectionVerdict === 'CONDITIONAL_ACCEPT') {
+        return false;
+      }
+
+      return true;
+    });
+  }, [liveInventory, existingLots, initialData]);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -100,6 +168,22 @@ export function AddInspectionModal({
     deltaE: 0.4,
     bowingPercent: 1.0,
     rollsInspected: 5,
+    // Fabric Wash & Shrinkage test params
+    washTestRequired: false,
+    shrinkageLengthPercent: -2.0,
+    shrinkageWidthPercent: -1.5,
+    spiralityPercent: 1.2,
+    washCycleTemp: '40°C Standard - 3 Cycles (AATCC 135 / ISO 6330)',
+    washTestResult: 'PASSED' as 'PASSED' | 'FAILED' | 'PENDING',
+    // Fabric Shade Band test params
+    shadeBandGroup: 'Band A (Primary Standard Lot)',
+    shadeRatingGreyScale: 4.5,
+    shadeRollToRoll: 'GOOD' as 'EXCELLENT' | 'GOOD' | 'SLIGHT_VARIATION' | 'UNACCEPTABLE',
+    shadeStatus: 'APPROVED' as 'APPROVED' | 'CONDITIONAL' | 'REJECTED',
+    // Fabric Moisture Content test params
+    moistureContentPercent: 7.8,
+    moistureStatus: 'NORMAL' as 'NORMAL' | 'ACCEPTABLE' | 'HIGH_MOISTURE' | 'EXCESSIVE',
+    moistureTestMethod: 'Aqua-Boy TEM-I Digital Moisture Meter',
     // Thread params
     tensileStrengthCndtex: 38.0,
     elongationPercent: 18.0,
@@ -180,6 +264,22 @@ export function AddInspectionModal({
         burstingStrengthKpa: initialData.burstingStrengthKpa || 1400,
         dropTestPassed: initialData.dropTestPassed ?? true,
         barcodeGrade: initialData.barcodeGrade || 'A',
+        // Fabric Wash & Shrinkage test params
+        washTestRequired: initialData.washTestRequired ?? (initialData.shrinkageLengthPercent !== undefined),
+        shrinkageLengthPercent: initialData.shrinkageLengthPercent ?? -2.0,
+        shrinkageWidthPercent: initialData.shrinkageWidthPercent ?? -1.5,
+        spiralityPercent: initialData.spiralityPercent ?? 1.2,
+        washCycleTemp: initialData.washCycleTemp || '40°C Standard - 3 Cycles (AATCC 135 / ISO 6330)',
+        washTestResult: initialData.washTestResult || 'PASSED',
+        // Fabric Shade Band test params
+        shadeBandGroup: initialData.shadeBandGroup || 'Band A (Primary Standard Lot)',
+        shadeRatingGreyScale: initialData.shadeRatingGreyScale ?? 4.5,
+        shadeRollToRoll: initialData.shadeRollToRoll || 'GOOD',
+        shadeStatus: initialData.shadeStatus || 'APPROVED',
+        // Fabric Moisture Content test params
+        moistureContentPercent: initialData.moistureContentPercent ?? 7.8,
+        moistureStatus: initialData.moistureStatus || 'NORMAL',
+        moistureTestMethod: initialData.moistureTestMethod || 'Aqua-Boy TEM-I Digital Moisture Meter',
         result: initialData.result || 'ACCEPTED',
         qualityGradeAssigned: initialData.qualityGradeAssigned || 'GRADE_A',
         inspectorName: initialData.inspectorName || 'Kazi Farhan (Senior QC)',
@@ -193,6 +293,19 @@ export function AddInspectionModal({
       setFormData((prev) => ({
         ...prev,
         lotNumber: `LOT-QC-${Math.floor(1000 + Math.random() * 9000)}`,
+        washTestRequired: false,
+        shrinkageLengthPercent: -2.0,
+        shrinkageWidthPercent: -1.5,
+        spiralityPercent: 1.2,
+        washCycleTemp: '40°C Standard - 3 Cycles (AATCC 135 / ISO 6330)',
+        washTestResult: 'PASSED',
+        shadeBandGroup: 'Band A (Primary Standard Lot)',
+        shadeRatingGreyScale: 4.5,
+        shadeRollToRoll: 'GOOD',
+        shadeStatus: 'APPROVED',
+        moistureContentPercent: 7.8,
+        moistureStatus: 'NORMAL',
+        moistureTestMethod: 'Aqua-Boy TEM-I Digital Moisture Meter',
       }));
       setDefectsList([]);
     }
@@ -201,7 +314,7 @@ export function AddInspectionModal({
   // When inventory item is selected, auto-populate details & appropriate testing protocol
   const handleSelectInventoryItem = (itemId: string) => {
     setSelectedItemId(itemId);
-    const item = inventoryItems.find((i) => i.id === itemId);
+    const item = liveInventory.find((i) => i.id === itemId) || inventoryItems.find((i) => i.id === itemId);
     if (!item) return;
 
     const cat = item.category || 'FABRIC';
@@ -215,6 +328,7 @@ export function AddInspectionModal({
       materialName: item.fabricType,
       supplierName: item.supplierName || 'Pacific Textiles Mills Ltd',
       styleNumber: item.styleNumber || 'STY-HM-2026-01',
+      poNumber: item.poNumber || prev.poNumber,
       receivedQuantity: item.quantityMeters,
       unit: item.unit || 'Meters',
       inspectedQuantity: Math.max(1, Math.round(item.quantityMeters * 0.1)),
@@ -224,6 +338,7 @@ export function AddInspectionModal({
       actualGsm: item.gsm || 180,
       targetGsm: item.gsm || 180,
       rollWidthInches: item.widthInches || 60,
+      deltaE: item.deltaE !== undefined ? item.deltaE : prev.deltaE,
     }));
   };
 
@@ -241,6 +356,9 @@ export function AddInspectionModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingRef.current || isSubmitting) return;
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
 
     const totalDefectCount = defectsList.reduce((sum, d) => sum + d.count, 0);
 
@@ -271,6 +389,39 @@ export function AddInspectionModal({
       deltaE: formData.materialCategory === 'FABRIC' ? Number(formData.deltaE) : undefined,
       bowingPercent: formData.materialCategory === 'FABRIC' ? Number(formData.bowingPercent) : undefined,
       rollsInspected: formData.materialCategory === 'FABRIC' ? Number(formData.rollsInspected) : undefined,
+      // Fabric Wash & Shrinkage test params
+      washTestRequired: formData.materialCategory === 'FABRIC' ? formData.washTestRequired : undefined,
+      shrinkageLengthPercent:
+        formData.materialCategory === 'FABRIC' && formData.washTestRequired
+          ? Number(formData.shrinkageLengthPercent)
+          : undefined,
+      shrinkageWidthPercent:
+        formData.materialCategory === 'FABRIC' && formData.washTestRequired
+          ? Number(formData.shrinkageWidthPercent)
+          : undefined,
+      spiralityPercent:
+        formData.materialCategory === 'FABRIC' && formData.washTestRequired
+          ? Number(formData.spiralityPercent)
+          : undefined,
+      washCycleTemp:
+        formData.materialCategory === 'FABRIC' && formData.washTestRequired
+          ? formData.washCycleTemp
+          : undefined,
+      washTestResult:
+        formData.materialCategory === 'FABRIC' && formData.washTestRequired
+          ? formData.washTestResult
+          : undefined,
+      // Fabric Shade Band test params
+      shadeBandGroup: formData.materialCategory === 'FABRIC' ? formData.shadeBandGroup : undefined,
+      shadeRatingGreyScale:
+        formData.materialCategory === 'FABRIC' ? Number(formData.shadeRatingGreyScale) : undefined,
+      shadeRollToRoll: formData.materialCategory === 'FABRIC' ? formData.shadeRollToRoll : undefined,
+      shadeStatus: formData.materialCategory === 'FABRIC' ? formData.shadeStatus : undefined,
+      // Fabric Moisture Content test params
+      moistureContentPercent:
+        formData.materialCategory === 'FABRIC' ? Number(formData.moistureContentPercent) : undefined,
+      moistureStatus: formData.materialCategory === 'FABRIC' ? formData.moistureStatus : undefined,
+      moistureTestMethod: formData.materialCategory === 'FABRIC' ? formData.moistureTestMethod : undefined,
       tensileStrengthCndtex: formData.materialCategory === 'SEWING_THREAD' ? Number(formData.tensileStrengthCndtex) : undefined,
       elongationPercent: formData.materialCategory === 'SEWING_THREAD' ? Number(formData.elongationPercent) : undefined,
       tpiTwistPerInch: formData.materialCategory === 'SEWING_THREAD' ? Number(formData.tpiTwistPerInch) : undefined,
@@ -300,6 +451,10 @@ export function AddInspectionModal({
 
     onSave(record, syncToInventory);
     onClose();
+    setTimeout(() => {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
+    }, 600);
   };
 
   const cat = formData.materialCategory;
@@ -356,13 +511,30 @@ export function AddInspectionModal({
               onChange={(e) => handleSelectInventoryItem(e.target.value)}
               className="w-full px-3 py-2 text-xs rounded-xl bg-white border border-blue-200 focus:ring-2 focus:ring-blue-500 font-semibold text-slate-800"
             >
-              <option value="">-- Choose Raw Material Item to Inspect --</option>
-              {inventoryItems.map((itm) => (
-                <option key={itm.id} value={itm.id}>
-                  [{itm.category || 'FABRIC'}] {itm.sku} - {itm.fabricType} ({itm.color}) • Stock: {itm.quantityMeters} {itm.unit || 'm'} • Lot: {itm.batchLot}
+              <option value="">
+                -- Choose Raw Material Item to Inspect ({availableInventoryItems.length} Available) --
+              </option>
+              {availableInventoryItems.length === 0 ? (
+                <option value="" disabled>
+                  ✓ All inventory stock items have already passed inspection
                 </option>
-              ))}
+              ) : (
+                availableInventoryItems.map((itm) => (
+                  <option key={itm.id} value={itm.id}>
+                    [{itm.category || 'FABRIC'}] {itm.sku} - {itm.fabricType} ({itm.color}) • Stock: {itm.quantityMeters} {itm.unit || 'm'} • Lot: {itm.batchLot}
+                  </option>
+                ))
+              )}
             </select>
+
+            {inventoryItems.length > availableInventoryItems.length && (
+              <div className="flex items-center gap-1.5 text-[11px] text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>
+                  <strong>{inventoryItems.length - availableInventoryItems.length} passed stock items</strong> excluded from inspection options. Only uninspected or pending stock is shown.
+                </span>
+              </div>
+            )}
           </div>
 
           {/* SECTION 2: BASIC SHIPMENT INFO */}
@@ -484,60 +656,326 @@ export function AddInspectionModal({
 
             {/* FABRIC: ASTM D5430 (4-Point System, GSM, Delta E, Bowing) */}
             {cat === 'FABRIC' && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    4-Point Penalty Score *
-                  </label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={formData.pointsPer100SqYd}
-                    onChange={(e) => setFormData({ ...formData, pointsPer100SqYd: parseFloat(e.target.value) || 0 })}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-white border border-slate-200 focus:ring-2 focus:ring-blue-500 font-mono font-bold text-blue-700"
-                  />
-                  <span className="text-[10px] text-slate-500">Max limit: 28.0 pts</span>
+              <div className="space-y-3.5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      4-Point Penalty Score *
+                    </label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={formData.pointsPer100SqYd}
+                      onChange={(e) => setFormData({ ...formData, pointsPer100SqYd: parseFloat(e.target.value) || 0 })}
+                      className="w-full px-3 py-2 text-xs rounded-xl bg-white border border-slate-200 focus:ring-2 focus:ring-blue-500 font-mono font-bold text-blue-700"
+                    />
+                    <span className="text-[10px] text-slate-500">Max limit: 28.0 pts</span>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Actual GSM (Cut Weight)
+                    </label>
+                    <input
+                      type="number"
+                      value={formData.actualGsm}
+                      onChange={(e) => setFormData({ ...formData, actualGsm: parseInt(e.target.value) || 0 })}
+                      className="w-full px-3 py-2 text-xs rounded-xl bg-white border border-slate-200 focus:ring-2 focus:ring-blue-500 font-mono"
+                    />
+                    <span className="text-[10px] text-slate-500">Target: {formData.targetGsm} GSM (±5%)</span>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      CIE Shade Delta E (D65)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.05"
+                      value={formData.deltaE}
+                      onChange={(e) => setFormData({ ...formData, deltaE: parseFloat(e.target.value) || 0 })}
+                      className="w-full px-3 py-2 text-xs rounded-xl bg-white border border-slate-200 focus:ring-2 focus:ring-blue-500 font-mono"
+                    />
+                    <span className="text-[10px] text-slate-500">Tolerance: ΔE ≤ 0.8</span>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Weft Bowing &amp; Skewing %
+                    </label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={formData.bowingPercent}
+                      onChange={(e) => setFormData({ ...formData, bowingPercent: parseFloat(e.target.value) || 0 })}
+                      className="w-full px-3 py-2 text-xs rounded-xl bg-white border border-slate-200 focus:ring-2 focus:ring-blue-500 font-mono"
+                    />
+                    <span className="text-[10px] text-slate-500">Max limit: &lt; 3.0%</span>
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Actual GSM (Cut Weight)
-                  </label>
-                  <input
-                    type="number"
-                    value={formData.actualGsm}
-                    onChange={(e) => setFormData({ ...formData, actualGsm: parseInt(e.target.value) || 0 })}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-white border border-slate-200 focus:ring-2 focus:ring-blue-500 font-mono"
-                  />
-                  <span className="text-[10px] text-slate-500">Target: {formData.targetGsm} GSM (±5%)</span>
+                {/* FABRIC TEST 1: WASH TEST & SHRINKAGE RECORD */}
+                <div className="p-3.5 rounded-xl bg-gradient-to-r from-blue-50/70 to-cyan-50/50 border border-blue-200 space-y-3">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={formData.washTestRequired}
+                        onChange={(e) => setFormData({ ...formData, washTestRequired: e.target.checked })}
+                        className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer"
+                      />
+                      <span className="text-xs font-bold text-blue-950 flex items-center gap-1.5">
+                        <Waves className="w-4 h-4 text-blue-600" />
+                        <span>Fabric Wash &amp; Shrinkage Test Record (ISO 6330 / AATCC 135)</span>
+                      </span>
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={() => setFormData({ ...formData, washTestRequired: !formData.washTestRequired })}
+                      className={`text-[10px] font-bold px-2.5 py-1 rounded-full border transition-colors cursor-pointer ${
+                        formData.washTestRequired
+                          ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
+                          : 'bg-white text-blue-700 border-blue-300 hover:bg-blue-50'
+                      }`}
+                    >
+                      {formData.washTestRequired ? '✓ Wash Record Active' : '+ Click to Submit Shrinkage Record'}
+                    </button>
+                  </div>
+
+                  {formData.washTestRequired && (
+                    <div className="space-y-3 pt-2.5 border-t border-blue-200/60 animate-in fade-in duration-150">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Length (Warp) Shrink % *
+                          </label>
+                          <input
+                            type="number"
+                            step="0.1"
+                            value={formData.shrinkageLengthPercent}
+                            onChange={(e) => setFormData({ ...formData, shrinkageLengthPercent: parseFloat(e.target.value) || 0 })}
+                            placeholder="-2.0"
+                            className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white border border-blue-200 focus:ring-2 focus:ring-blue-500 font-mono font-bold text-slate-900"
+                          />
+                          <span className="text-[10px] text-slate-500">Standard: ≤ ±3.0%</span>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Width (Weft) Shrink % *
+                          </label>
+                          <input
+                            type="number"
+                            step="0.1"
+                            value={formData.shrinkageWidthPercent}
+                            onChange={(e) => setFormData({ ...formData, shrinkageWidthPercent: parseFloat(e.target.value) || 0 })}
+                            placeholder="-1.5"
+                            className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white border border-blue-200 focus:ring-2 focus:ring-blue-500 font-mono font-bold text-slate-900"
+                          />
+                          <span className="text-[10px] text-slate-500">Standard: ≤ ±3.0%</span>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Spirality / Torque % *
+                          </label>
+                          <input
+                            type="number"
+                            step="0.1"
+                            value={formData.spiralityPercent}
+                            onChange={(e) => setFormData({ ...formData, spiralityPercent: parseFloat(e.target.value) || 0 })}
+                            placeholder="1.2"
+                            className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white border border-blue-200 focus:ring-2 focus:ring-blue-500 font-mono font-bold text-slate-900"
+                          />
+                          <span className="text-[10px] text-slate-500">Standard: ≤ 3.0%</span>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Wash Test Verdict
+                          </label>
+                          <select
+                            value={formData.washTestResult}
+                            onChange={(e) => setFormData({ ...formData, washTestResult: e.target.value as 'PASSED' | 'FAILED' | 'PENDING' })}
+                            className={`w-full px-2.5 py-1.5 text-xs font-bold rounded-xl border outline-none ${
+                              formData.washTestResult === 'PASSED'
+                                ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                                : formData.washTestResult === 'PENDING'
+                                ? 'bg-amber-50 border-amber-300 text-amber-800'
+                                : 'bg-rose-50 border-rose-300 text-rose-800'
+                            }`}
+                          >
+                            <option value="PASSED">PASSED (Within Specs)</option>
+                            <option value="FAILED">FAILED (Excessive Shrink)</option>
+                            <option value="PENDING">PENDING (Wash In Progress)</option>
+                          </select>
+                          <span className="text-[10px] text-slate-500">Wash status</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <label className="text-[11px] font-bold text-slate-700 shrink-0">Wash Protocol / Temp:</label>
+                        <input
+                          type="text"
+                          value={formData.washCycleTemp}
+                          onChange={(e) => setFormData({ ...formData, washCycleTemp: e.target.value })}
+                          placeholder="40°C Standard Wash - 3 Cycles (AATCC 135 / ISO 6330)"
+                          className="flex-1 px-2.5 py-1 text-xs rounded-lg bg-white border border-blue-200 text-slate-800"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    CIE Shade Delta E (D65)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.05"
-                    value={formData.deltaE}
-                    onChange={(e) => setFormData({ ...formData, deltaE: parseFloat(e.target.value) || 0 })}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-white border border-slate-200 focus:ring-2 focus:ring-blue-500 font-mono"
-                  />
-                  <span className="text-[10px] text-slate-500">Tolerance: ΔE ≤ 0.8</span>
+                {/* FABRIC TEST 2: SHADE BAND & CONTINUITY RECORD */}
+                <div className="p-3.5 rounded-xl bg-gradient-to-r from-purple-50/70 to-indigo-50/50 border border-purple-200 space-y-3">
+                  <div className="flex items-center justify-between pb-1.5 border-b border-purple-200/60">
+                    <span className="text-xs font-bold text-purple-950 flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-purple-600" />
+                      <span>Fabric Shade Band &amp; Continuity Record</span>
+                    </span>
+                    <span className="text-[10px] font-mono font-bold text-purple-800 bg-purple-100 px-2 py-0.5 rounded-full">
+                      D65 Light Box Matching
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Shade Band / Lot Group *
+                      </label>
+                      <input
+                        type="text"
+                        value={formData.shadeBandGroup}
+                        onChange={(e) => setFormData({ ...formData, shadeBandGroup: e.target.value })}
+                        placeholder="e.g. Band A (Primary)"
+                        className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white border border-purple-200 focus:ring-2 focus:ring-purple-500 font-semibold text-slate-800"
+                      />
+                      <span className="text-[10px] text-slate-500">Sorting lot for cutting</span>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Grey Scale Rating (1-5) *
+                      </label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="1"
+                        max="5"
+                        value={formData.shadeRatingGreyScale}
+                        onChange={(e) => setFormData({ ...formData, shadeRatingGreyScale: parseFloat(e.target.value) || 0 })}
+                        placeholder="4.5"
+                        className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white border border-purple-200 focus:ring-2 focus:ring-purple-500 font-mono font-bold text-purple-800"
+                      />
+                      <span className="text-[10px] text-slate-500">Standard: ≥ 4.0 Grade</span>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Roll-to-Roll &amp; Selvedge
+                      </label>
+                      <select
+                        value={formData.shadeRollToRoll}
+                        onChange={(e) => setFormData({ ...formData, shadeRollToRoll: e.target.value as any })}
+                        className="w-full px-2.5 py-1.5 text-xs font-semibold rounded-xl bg-white border border-purple-200 focus:ring-2 focus:ring-purple-500 text-slate-800"
+                      >
+                        <option value="EXCELLENT">EXCELLENT (Uniform shade)</option>
+                        <option value="GOOD">GOOD (Commercial match)</option>
+                        <option value="SLIGHT_VARIATION">SLIGHT (Separate cutting)</option>
+                        <option value="UNACCEPTABLE">UNACCEPTABLE (Severe difference)</option>
+                      </select>
+                      <span className="text-[10px] text-slate-500">Roll variation check</span>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Shade Approval Status
+                      </label>
+                      <select
+                        value={formData.shadeStatus}
+                        onChange={(e) => setFormData({ ...formData, shadeStatus: e.target.value as any })}
+                        className={`w-full px-2.5 py-1.5 text-xs font-bold rounded-xl border outline-none ${
+                          formData.shadeStatus === 'APPROVED'
+                            ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                            : formData.shadeStatus === 'CONDITIONAL'
+                            ? 'bg-amber-50 border-amber-300 text-amber-800'
+                            : 'bg-rose-50 border-rose-300 text-rose-800'
+                        }`}
+                      >
+                        <option value="APPROVED">APPROVED (Cut Allowed)</option>
+                        <option value="CONDITIONAL">CONDITIONAL (Segregated)</option>
+                        <option value="REJECTED">REJECTED (Off-shade)</option>
+                      </select>
+                      <span className="text-[10px] text-slate-500">Colorist sign-off</span>
+                    </div>
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Weft Bowing & Skewing %
-                  </label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={formData.bowingPercent}
-                    onChange={(e) => setFormData({ ...formData, bowingPercent: parseFloat(e.target.value) || 0 })}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-white border border-slate-200 focus:ring-2 focus:ring-blue-500 font-mono"
-                  />
-                  <span className="text-[10px] text-slate-500">Max limit: &lt; 3.0%</span>
+                {/* FABRIC TEST 3: MOISTURE RECORD */}
+                <div className="p-3.5 rounded-xl bg-gradient-to-r from-amber-50/70 to-emerald-50/50 border border-amber-200 space-y-3">
+                  <div className="flex items-center justify-between pb-1.5 border-b border-amber-200/60">
+                    <span className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
+                      <Droplets className="w-4 h-4 text-amber-600" />
+                      <span>Fabric Moisture Content &amp; Regain Record</span>
+                    </span>
+                    <span className="text-[10px] font-mono font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
+                      ASTM D2654 Standard
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Moisture Content % *
+                      </label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={formData.moistureContentPercent}
+                        onChange={(e) => setFormData({ ...formData, moistureContentPercent: parseFloat(e.target.value) || 0 })}
+                        placeholder="7.8"
+                        className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white border border-amber-200 focus:ring-2 focus:ring-amber-500 font-mono font-bold text-amber-900"
+                      />
+                      <span className="text-[10px] text-slate-500">Standard: 6.5% - 8.5% for Cotton</span>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Moisture Assessment
+                      </label>
+                      <select
+                        value={formData.moistureStatus}
+                        onChange={(e) => setFormData({ ...formData, moistureStatus: e.target.value as any })}
+                        className={`w-full px-2.5 py-1.5 text-xs font-bold rounded-xl border outline-none ${
+                          formData.moistureStatus === 'NORMAL' || formData.moistureStatus === 'ACCEPTABLE'
+                            ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                            : 'bg-rose-50 border-rose-300 text-rose-800'
+                        }`}
+                      >
+                        <option value="NORMAL">NORMAL (6.5% - 8.5%)</option>
+                        <option value="ACCEPTABLE">ACCEPTABLE (8.6% - 10.0%)</option>
+                        <option value="HIGH_MOISTURE">HIGH MOISTURE (&gt; 10.0% - Risk)</option>
+                        <option value="EXCESSIVE">EXCESSIVE (&gt; 12.0% - Dry Required)</option>
+                      </select>
+                      <span className="text-[10px] text-slate-500">Mold &amp; weight control</span>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Testing Device / Instrument
+                      </label>
+                      <input
+                        type="text"
+                        value={formData.moistureTestMethod}
+                        onChange={(e) => setFormData({ ...formData, moistureTestMethod: e.target.value })}
+                        placeholder="Aqua-Boy TEM-I Digital Moisture Meter"
+                        className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white border border-amber-200 focus:ring-2 focus:ring-amber-500 text-slate-800"
+                      />
+                      <span className="text-[10px] text-slate-500">Calibration verified</span>
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
@@ -959,10 +1397,13 @@ export function AddInspectionModal({
             </button>
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-colors cursor-pointer"
+              disabled={isSubmitting}
+              className={`inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-colors cursor-pointer ${
+                isSubmitting ? 'opacity-50 cursor-not-allowed' : ''
+              }`}
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>Save & Sync Inspection Certificate</span>
+              <span>{isSubmitting ? 'Saving Certificate...' : 'Save & Sync Inspection Certificate'}</span>
             </button>
           </div>
         </form>

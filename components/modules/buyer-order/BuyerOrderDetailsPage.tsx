@@ -382,9 +382,18 @@ export function BuyerOrderDetailsPage({
 
               <div className="flex items-center gap-2 p-1.5 rounded-lg bg-emerald-50/60 border border-emerald-100">
                 <div>
-                  <span className="text-[10px] text-emerald-700 font-bold block">Production Target</span>
+                  <span className="text-[10px] text-emerald-700 font-bold block">Daily Target</span>
                   <span className="font-bold text-emerald-950 font-mono">
                     {(order.productionTarget || order.dailyTarget || 1200).toLocaleString()} pcs/d
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 p-1.5 rounded-lg bg-blue-50/60 border border-blue-100">
+                <div>
+                  <span className="text-[10px] text-blue-700 font-bold block">Hourly Target</span>
+                  <span className="font-bold text-blue-950 font-mono">
+                    {(order.hourlyTarget || Math.round((order.productionTarget || order.dailyTarget || 1200) / 8)).toLocaleString()} pcs/hr
                   </span>
                 </div>
               </div>

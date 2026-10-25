@@ -607,12 +607,31 @@ export function BuyerOrderEditPage({
     );
     const metrics = calculateWIPPipelineMetrics(wipData, formData.orderQuantity);
 
+    const safeHourly = formData.hourlyTarget && formData.hourlyTarget > 0
+      ? formData.hourlyTarget
+      : (formData.dailyTarget ? Math.max(1, Math.round(formData.dailyTarget / 8)) : 150);
+    const safeDaily = formData.dailyTarget && formData.dailyTarget > 0
+      ? formData.dailyTarget
+      : safeHourly * 8;
+
+    const mergedSectionTargets = {
+      ...sectionTargets,
+      sewing: {
+        ...sectionTargets.sewing,
+        hourlyTarget: safeHourly,
+        dailyTarget: safeDaily,
+      },
+    };
+
     const finalOrder: BuyerOrder = {
       ...formData,
-      sectionTargets,
+      hourlyTarget: safeHourly,
+      dailyTarget: safeDaily,
+      productionTarget: safeDaily,
+      sectionTargets: mergedSectionTargets,
       wipRecord: {
         ...wipData,
-        sectionTargets,
+        sectionTargets: mergedSectionTargets,
       },
       productionTracking: {
         currentStage: formData.status,
@@ -620,6 +639,11 @@ export function BuyerOrderEditPage({
         stages: updatedStages,
       },
     };
+
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('erp_zero_state');
+    }
+
     onSave(finalOrder);
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('erp_buyer_orders_updated'));
@@ -932,12 +956,41 @@ export function BuyerOrderEditPage({
                   const val = parseInt(e.target.value) || 0;
                   handleInputChange('productionTarget', val);
                   handleInputChange('dailyTarget', val);
+                  const hVal = Math.max(1, Math.round(val / 8));
+                  handleInputChange('hourlyTarget', hVal);
+                  handleUpdateSectionTarget('sewing', 'dailyTarget', val);
                 }}
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs focus:ring-2 focus:ring-blue-500 outline-none"
                 placeholder="1200"
               />
               <span className="text-[10px] text-slate-400 mt-0.5 block">
                 Scheduled daily line output for production monitoring
+              </span>
+            </div>
+
+            <div>
+              <label className="block text-slate-700 font-semibold mb-1 flex items-center justify-between">
+                <span>Planned Hourly Target (Pcs/Hr) *</span>
+                <span className="text-[10px] text-blue-600 font-mono font-bold">Auto-Syncs to Prod & QC</span>
+              </label>
+              <input
+                type="number"
+                min="1"
+                value={formData.hourlyTarget ?? (formData.dailyTarget ? Math.max(1, Math.round(formData.dailyTarget / 8)) : 150)}
+                onChange={(e) => {
+                  const val = Math.max(1, parseInt(e.target.value) || 0);
+                  handleInputChange('hourlyTarget', val);
+                  const dVal = val * 8;
+                  handleInputChange('dailyTarget', dVal);
+                  handleInputChange('productionTarget', dVal);
+                  handleUpdateSectionTarget('sewing', 'hourlyTarget', val);
+                }}
+                className="w-full px-3 py-2 rounded-xl border border-blue-300 bg-blue-50/30 font-mono font-bold text-blue-900 text-xs focus:ring-2 focus:ring-blue-500 outline-none"
+                placeholder="150"
+                required
+              />
+              <span className="text-[10px] text-slate-500 mt-0.5 block">
+                Target pace/hour per line (auto-syncs to Production &amp; Quality records)
               </span>
             </div>
 

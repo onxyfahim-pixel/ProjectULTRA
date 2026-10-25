@@ -38,6 +38,7 @@ import { useLiveModuleData } from '@/hooks/use-live-module-data';
 import { useModulePermission } from '@/hooks/use-module-permission';
 import { InventoryItem, MaterialCategory, QualityGrade } from '@/lib/types/erp';
 import { INITIAL_INVENTORY } from '@/lib/db/mock-data';
+import { getInventoryItems, syncQcResultToInventory, subscribeToInventory } from '@/lib/db/inventory-store';
 import { AddInspectionModal } from '../modules/incoming-qc/AddInspectionModal';
 import { IncomingQcDetailsPage } from '../modules/incoming-qc/IncomingQcDetailsPage';
 import { DeleteConfirmationModal } from '../modules/buyer-order/DeleteConfirmationModal';
@@ -70,7 +71,15 @@ export function IncomingQcView({
   const { canCreate, canEdit, canDelete, canExport } = useModulePermission('incoming_qc');
   const [viewMode, setViewMode] = useState<'summary' | 'list' | 'cards'>('summary');
   const [lots, setLots] = useLiveModuleData<IncomingQCLot[]>('incoming_qc_lots', MOCK_INCOMING_QC);
-  const [inventory, setInventory] = useState<InventoryItem[]>(initialInventory);
+  
+  // Live inventory state initialized from centralized store
+  const [inventory, setInventory] = useState<InventoryItem[]>(() => {
+    if (typeof window !== 'undefined') {
+      const stored = getInventoryItems();
+      if (stored && stored.length > 0) return stored;
+    }
+    return initialInventory;
+  });
 
   // Sub-view: Detailed single QC certificate view
   const [qcSubView, setQcSubView] = useState<QcSubView>({ type: 'none' });
@@ -106,46 +115,57 @@ export function IncomingQcView({
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // Sync inventory prop
+  // Subscribe to live inventory updates so any stock saved in Inventory immediately appears here
+  React.useEffect(() => {
+    setInventory(getInventoryItems());
+    const unsubscribe = subscribeToInventory((latestInventory) => {
+      setInventory(latestInventory);
+    });
+    return unsubscribe;
+  }, []);
+
+  // Sync inventory prop if parent explicitly passes updated list
   React.useEffect(() => {
     if (initialInventory && initialInventory.length > 0) {
-      setInventory(initialInventory);
+      setInventory((prev) => {
+        const idSet = new Set(prev.map((p) => p.id));
+        const missing = initialInventory.filter((i) => !idSet.has(i.id));
+        return missing.length > 0 ? [...prev, ...missing] : prev;
+      });
     }
   }, [initialInventory]);
 
   // Handler: Save or Update Inspection
   const handleSaveInspection = (savedLot: IncomingQCLot, syncToInventory: boolean = true) => {
+    setLots((prev) => {
+      const existsIndex = prev.findIndex(
+        (l) => l.id === savedLot.id || (savedLot.lotNumber && l.lotNumber === savedLot.lotNumber)
+      );
+      if (existsIndex >= 0) {
+        const copy = [...prev];
+        copy[existsIndex] = savedLot;
+        return copy;
+      }
+      return [savedLot, ...prev];
+    });
+
     if (lotToEdit) {
-      setLots((prev) => prev.map((l) => (l.id === lotToEdit.id ? savedLot : l)));
       if (qcSubView.type === 'details' && qcSubView.lot.id === lotToEdit.id) {
         setQcSubView({ type: 'details', lot: savedLot });
       }
       showToast(`Updated inspection certificate for ${savedLot.lotNumber}`);
     } else {
-      setLots((prev) => [savedLot, ...prev]);
       showToast(`Logged new incoming QC certificate for ${savedLot.lotNumber}`);
     }
 
-    // Sync Quality Grade to linked Inventory item
-    if (syncToInventory && savedLot.inventoryItemId) {
-      const itemToUpdate = inventory.find(
-        (i) => i.id === savedLot.inventoryItemId || i.sku === savedLot.inventorySku
-      );
-      if (itemToUpdate) {
-        const updatedItem: InventoryItem = {
-          ...itemToUpdate,
-          qualityGrade: savedLot.qualityGradeAssigned,
-          status: savedLot.result === 'ACCEPTED' ? 'IN_STOCK' : 'INSPECTING',
-          lastUpdatedAt: new Date().toISOString(),
-          updatedBy: savedLot.inspectorName,
-        };
-
-        setInventory((prev) =>
-          prev.map((i) => (i.id === updatedItem.id ? updatedItem : i))
-        );
-
+    // Sync Quality Grade and QC verification to linked Inventory item
+    if (syncToInventory && (savedLot.inventoryItemId || savedLot.inventorySku || savedLot.lotNumber)) {
+      const syncResult = syncQcResultToInventory(savedLot);
+      if (syncResult.updated && syncResult.item) {
+        const updatedList = getInventoryItems();
+        setInventory(updatedList);
         if (onUpdateInventoryItem) {
-          onUpdateInventoryItem(updatedItem);
+          onUpdateInventoryItem(syncResult.item);
         }
       }
     }
@@ -165,18 +185,12 @@ export function IncomingQcView({
       setQcSubView({ type: 'details', lot: updatedLot });
     }
 
-    // Sync to inventory item
-    if (lot.inventoryItemId) {
-      const itemToUpdate = inventory.find((i) => i.id === lot.inventoryItemId);
-      if (itemToUpdate) {
-        const updatedItem: InventoryItem = {
-          ...itemToUpdate,
-          qualityGrade: newGrade,
-          status: newResult === 'ACCEPTED' ? 'IN_STOCK' : 'INSPECTING',
-          lastUpdatedAt: new Date().toISOString(),
-        };
-        setInventory((prev) => prev.map((i) => (i.id === updatedItem.id ? updatedItem : i)));
-        if (onUpdateInventoryItem) onUpdateInventoryItem(updatedItem);
+    // Sync to inventory item via centralized store
+    const syncResult = syncQcResultToInventory(updatedLot);
+    if (syncResult.updated && syncResult.item) {
+      setInventory(getInventoryItems());
+      if (onUpdateInventoryItem) {
+        onUpdateInventoryItem(syncResult.item);
       }
     }
 
@@ -550,7 +564,12 @@ export function IncomingQcView({
             setIsAddModalOpen(true);
           }}
           onQuickStatusChange={handleQuickStatusChange}
-          inventoryItem={inventory.find((i) => i.id === qcSubView.lot.inventoryItemId)}
+          inventoryItem={inventory.find(
+            (i) =>
+              i.id === qcSubView.lot.inventoryItemId ||
+              i.sku === qcSubView.lot.inventorySku ||
+              (qcSubView.lot.lotNumber && i.batchLot === qcSubView.lot.lotNumber)
+          )}
           showToast={showToast}
         />
       ) : (
@@ -1054,6 +1073,7 @@ export function IncomingQcView({
         onSave={handleSaveInspection}
         inventoryItems={inventory}
         initialData={lotToEdit}
+        existingLots={lots}
       />
 
       {/* DELETE CONFIRMATION MODAL */}
