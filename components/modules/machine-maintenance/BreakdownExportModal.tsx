@@ -8,12 +8,14 @@ import {
   X,
   AlertTriangle,
   Wrench,
+  Building2,
 } from 'lucide-react';
 import { BreakdownRepairRecord } from '@/lib/types/machine-maintenance';
 import {
   exportBreakdownLogCsv,
   printBreakdownWorkOrder,
 } from './machine-maintenance-export-utils';
+import { loadPdfHeaderSettings } from '@/lib/pdf/pdf-header-store';
 
 interface BreakdownExportModalProps {
   isOpen: boolean;
@@ -29,6 +31,8 @@ export function BreakdownExportModal({
   const [selectedTicketId, setSelectedTicketId] = useState<string>(
     records[0]?.id || ''
   );
+
+  const pdfSettings = loadPdfHeaderSettings();
 
   if (!isOpen) return null;
 
@@ -69,6 +73,21 @@ export function BreakdownExportModal({
           >
             <X className="w-5 h-5" />
           </button>
+        </div>
+
+        {/* PDF Header Sync Banner */}
+        <div className="flex items-center gap-2.5 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 text-xs">
+          <div className="w-7 h-7 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+            <Building2 className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="font-bold text-slate-800 dark:text-slate-200 truncate">
+              {pdfSettings.companyName || 'Apex Textile & Apparel Mills Ltd.'}
+            </div>
+            <div className="text-[11px] text-slate-400">
+              Synced with Organization PDF Letterhead settings
+            </div>
+          </div>
         </div>
 
         {/* Target Record for Work Order Print */}

@@ -234,9 +234,12 @@ export function NotificationTab() {
     setTimeout(() => setTestSentNotice(null), 4000);
   };
 
-  // Filter alerts by category and search
+  // Filter alerts by module permission, category, and search
   const filteredCatalog = useMemo(() => {
     return MODULE_ALERT_CATALOG.filter((item) => {
+      if (!isSuperAdmin && item.module && !can(item.module, 'view')) {
+        return false;
+      }
       if (activeCategory !== 'ALL' && item.category !== activeCategory) {
         return false;
       }
@@ -250,7 +253,7 @@ export function NotificationTab() {
       }
       return true;
     });
-  }, [activeCategory, searchQuery]);
+  }, [activeCategory, searchQuery, isSuperAdmin, can]);
 
   return (
     <form onSubmit={handleSave} className="space-y-6 animate-in fade-in duration-200">

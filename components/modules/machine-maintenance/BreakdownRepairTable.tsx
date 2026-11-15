@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Search,
   Plus,
@@ -16,6 +16,8 @@ import {
   Wrench,
   DollarSign,
   Flame,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import {
   BreakdownRepairRecord,
@@ -55,6 +57,14 @@ export function BreakdownRepairTable({
   const [priorityFilter, setPriorityFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, categoryFilter, priorityFilter, statusFilter, pageSize]);
+
   const filteredRecords = useMemo(() => {
     return records.filter((r) => {
       const q = searchTerm.toLowerCase();
@@ -74,6 +84,12 @@ export function BreakdownRepairTable({
       return matchesSearch && matchesCat && matchesPri && matchesSt;
     });
   }, [records, searchTerm, categoryFilter, priorityFilter, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / pageSize));
+  const paginatedRecords = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredRecords.slice(start, start + pageSize);
+  }, [filteredRecords, currentPage, pageSize]);
 
   const activeLineStops = records.filter(
     (r) => r.priority === 'CRITICAL_LINE_STOP' && r.repairStatus !== 'VERIFIED_CLOSED'
@@ -296,7 +312,7 @@ export function BreakdownRepairTable({
                 </td>
               </tr>
             ) : (
-              filteredRecords.map((bd) => (
+              paginatedRecords.map((bd) => (
                 <tr
                   key={bd.id}
                   className="hover:bg-slate-50/90 dark:hover:bg-slate-800/50 transition-colors group"
@@ -423,13 +439,65 @@ export function BreakdownRepairTable({
         </table>
       </div>
 
-      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-2">
-        <span>
-          Showing <strong>{filteredRecords.length}</strong> of <strong>{records.length}</strong> breakdown tickets
-        </span>
-        <span className="text-[11px] text-slate-400">
-          Syncs automatically into Maintenance KPI calculations for MTBF, MTTR, and Availability.
-        </span>
+      {/* Pagination Footer */}
+      <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400 shadow-xs">
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+            <span>Rows per page:</span>
+            <select
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setCurrentPage(1);
+              }}
+              className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+            >
+              <option value={5}>5</option>
+              <option value={10}>10</option>
+              <option value={25}>25</option>
+              <option value={50}>50</option>
+            </select>
+          </div>
+          <span>
+            Showing <strong>{filteredRecords.length > 0 ? (currentPage - 1) * pageSize + 1 : 0}</strong> &ndash;{' '}
+            <strong>{Math.min(currentPage * pageSize, filteredRecords.length)}</strong> of <strong>{filteredRecords.length}</strong> breakdown tickets
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+            disabled={currentPage <= 1}
+            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          {Array.from({ length: totalPages }).map((_, i) => (
+            <button
+              key={i + 1}
+              type="button"
+              onClick={() => setCurrentPage(i + 1)}
+              className={`w-7 h-7 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                currentPage === i + 1
+                  ? 'bg-rose-600 text-white shadow-xs'
+                  : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              {i + 1}
+            </button>
+          ))}
+
+          <button
+            type="button"
+            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+            disabled={currentPage >= totalPages}
+            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
       </div>
     </div>
   );

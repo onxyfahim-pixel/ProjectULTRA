@@ -46,11 +46,13 @@ import {
   getProductionUnits,
   getProductionSections,
   getProductionLines,
+  getProductionFloors,
 } from '@/lib/db/production-management-store';
 import {
   ProductionUnit,
   ProductionSection,
   ProductionLine,
+  ProductionFloor,
   ProductionDefectItem,
   ProductionDefectCategory,
   ProductionDefectSeverity,
@@ -163,6 +165,9 @@ export function AddProductionRecordPage({
   const [unit, setUnit] = useState<string>(
     initialOrder?.unit || 'Unit 01 (Dhaka Complex)'
   );
+  const [floor, setFloor] = useState<string>(
+    initialOrder?.floor || 'Floor 2 (Sewing Lines)'
+  );
   const [section, setSection] = useState<string>(
     initialOrder?.section || 'Sewing Floor'
   );
@@ -218,8 +223,9 @@ export function AddProductionRecordPage({
   );
   const [remarks, setRemarks] = useState<string>(initialOrder?.remarks || '');
 
-  // Managed Units, Sections, Lines from Production Management
+  // Managed Units, Floors, Sections, Lines from Production Management
   const [managedUnits, setManagedUnits] = useState<ProductionUnit[]>([]);
+  const [managedFloors, setManagedFloors] = useState<ProductionFloor[]>([]);
   const [managedSections, setManagedSections] = useState<ProductionSection[]>([]);
   const [managedLines, setManagedLines] = useState<ProductionLine[]>([]);
   const [selectedManagedLine, setSelectedManagedLine] = useState<ProductionLine | null>(null);
@@ -227,9 +233,11 @@ export function AddProductionRecordPage({
   useEffect(() => {
     const loadManagedData = () => {
       const u = getProductionUnits();
+      const fls = getProductionFloors();
       const s = getProductionSections();
       const l = getProductionLines();
       setManagedUnits(u);
+      setManagedFloors(fls);
       setManagedSections(s);
       setManagedLines(l);
 
@@ -248,6 +256,7 @@ export function AddProductionRecordPage({
           setLineId(found.lineCode || found.id);
           setUnit(found.unitName || initialOrder.unit || 'Unit 01 (Dhaka Complex)');
           setSection(found.sectionName || initialOrder.section || 'Sewing Floor');
+          if (found.floor) setFloor(found.floor);
         }
       } else if (!initialOrder && l.length > 0) {
         // Pre-select first managed line if creating a fresh record
@@ -255,6 +264,7 @@ export function AddProductionRecordPage({
         setSelectedManagedLine(defaultLine);
         setUnit(defaultLine.unitName || 'Unit 01 (Dhaka Complex)');
         setSection(defaultLine.sectionName || 'Sewing Floor');
+        if (defaultLine.floor) setFloor(defaultLine.floor);
         setSewingLine(defaultLine.name);
         setLineId(defaultLine.lineCode || defaultLine.id);
         if (!supervisorName) setSupervisorName(defaultLine.lineChief);
@@ -265,8 +275,22 @@ export function AddProductionRecordPage({
     loadManagedData();
 
     window.addEventListener('erp_production_management_updated', loadManagedData);
-    return () => window.removeEventListener('erp_production_management_updated', loadManagedData);
+    window.addEventListener('erp_production_floors_updated', loadManagedData);
+    return () => {
+      window.removeEventListener('erp_production_management_updated', loadManagedData);
+      window.removeEventListener('erp_production_floors_updated', loadManagedData);
+    };
   }, [initialOrder]);
+
+  // Strictly floors belonging to selected unit
+  const availableFloorsForUnit = useMemo(() => {
+    const selectedUnitObj = managedUnits.find((u) => u.name === unit || u.id === unit);
+    const matching = managedFloors.filter((f) => {
+      if (!selectedUnitObj) return true;
+      return f.unitId === selectedUnitObj.id || f.unitName === selectedUnitObj.name;
+    });
+    return matching.length > 0 ? matching : managedFloors;
+  }, [managedUnits, managedFloors, unit]);
 
   // Strictly active Units from Management Tab
   const availableUnits = useMemo(() => {
@@ -351,6 +375,15 @@ export function AddProductionRecordPage({
   const handleSelectUnit = (newUnit: string) => {
     setUnit(newUnit);
     const selectedUnitObj = managedUnits.find((u) => u.name === newUnit || u.id === newUnit);
+
+    // Auto-sync floor for newly selected unit
+    const floorsInUnit = managedFloors.filter(
+      (f) => !selectedUnitObj || f.unitId === selectedUnitObj.id || f.unitName === selectedUnitObj.name
+    );
+    if (floorsInUnit.length > 0 && !floorsInUnit.some((f) => f.name === floor)) {
+      setFloor(floorsInUnit[0].name);
+    }
+
     // Find sections in this unit
     const sectionsInUnit = managedSections.filter(
       (s) => !selectedUnitObj || s.unitId === selectedUnitObj.id || s.unitName === selectedUnitObj.name
@@ -430,6 +463,7 @@ export function AddProductionRecordPage({
       setLineId(foundManaged.lineCode || foundManaged.id);
       setSewingLine(foundManaged.name);
       if (foundManaged.unitName) setUnit(foundManaged.unitName);
+      if (foundManaged.floor) setFloor(foundManaged.floor);
       if (foundManaged.sectionName) setSection(foundManaged.sectionName);
       if (foundManaged.lineChief) setSupervisorName(foundManaged.lineChief);
       if (foundManaged.qualityController) setQualityInspector(foundManaged.qualityController);
@@ -955,6 +989,7 @@ export function AddProductionRecordPage({
       hourlyTarget: Number(hourlyTarget) || 0,
       shiftTarget: Number(shiftTarget) || (Number(hourlyTarget) * 8) || 0,
       unit: unit,
+      floor: floor || selectedManagedLine?.floor || (managedLines.find((l) => l.name === sewingLine || l.lineCode === lineId)?.floor) || '',
       section: section,
       targetQuantity: Number(targetQuantity) || (Number(shiftTarget) || 0),
       completedQuantity: Number(completedQuantity) || hourlySummary.totalPassed || 0,
@@ -1511,6 +1546,31 @@ export function AddProductionRecordPage({
               ))}
             </select>
             <p className="text-[10px] text-slate-500">Only units configured in Management Tab can be selected.</p>
+          </div>
+
+          {/* Plant Floor - Strictly from Management Tab */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5 text-sky-600" />
+                Plant Floor <span className="text-rose-500">*</span>
+              </label>
+              <span className="text-[10px] font-semibold text-sky-600 bg-sky-50 px-1.5 py-0.5 rounded border border-sky-100">
+                Floor Master
+              </span>
+            </div>
+            <select
+              value={floor}
+              onChange={(e) => setFloor(e.target.value)}
+              className="w-full px-3 py-2 text-xs font-semibold bg-white border border-sky-200 rounded-lg text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-sky-500 shadow-xs cursor-pointer"
+            >
+              {availableFloorsForUnit.map((fl) => (
+                <option key={fl.id || fl.name} value={fl.name}>
+                  {fl.name}
+                </option>
+              ))}
+            </select>
+            <p className="text-[10px] text-slate-500">Auto-synced from Management Floors for {unit}.</p>
           </div>
 
           {/* Manufacturing Floor Section - Strictly from Management Tab */}

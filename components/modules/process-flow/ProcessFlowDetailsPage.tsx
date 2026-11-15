@@ -141,16 +141,18 @@ export function ProcessFlowDetailsPage({
         {/* Action Buttons styled like Buyer Order */}
         <div className="flex items-center flex-wrap gap-2">
           {/* Quick status selector */}
-          <select
-            value={flow.status || 'ACTIVE'}
-            onChange={(e) => handleStatusChange(e.target.value as any)}
-            className="px-2.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-50 border border-slate-200 hover:border-slate-300 text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-blue-500 cursor-pointer"
-          >
-            <option value="DRAFT">Status: Draft</option>
-            <option value="UNDER_REVIEW">Status: Under Review</option>
-            <option value="ACTIVE">Status: Active</option>
-            <option value="ARCHIVED">Status: Archived</option>
-          </select>
+          {canEdit && (
+            <select
+              value={flow.status || 'ACTIVE'}
+              onChange={(e) => handleStatusChange(e.target.value as any)}
+              className="px-2.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-50 border border-slate-200 hover:border-slate-300 text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-blue-500 cursor-pointer"
+            >
+              <option value="DRAFT">Status: Draft</option>
+              <option value="UNDER_REVIEW">Status: Under Review</option>
+              <option value="ACTIVE">Status: Active</option>
+              <option value="ARCHIVED">Status: Archived</option>
+            </select>
+          )}
 
 
           {canCreate && (
@@ -289,7 +291,8 @@ export function ProcessFlowDetailsPage({
               const idx = steps.findIndex((s) => s.id === st.id || s.stepNumber === st.stepNumber);
               if (idx !== -1) setSelectedStepIndex(idx);
             }}
-            onUpdateFlow={onUpdateStatus}
+            onUpdateFlow={canEdit ? onUpdateStatus : undefined}
+            showEditorToggle={canEdit}
           />
         ) : (
           <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-4">

@@ -54,7 +54,7 @@ export function TrainingDetailsPage({
   onUpdateAttendees,
   showToast,
 }: TrainingDetailsPageProps) {
-  const { canExport } = useModulePermission('training');
+  const { canCreate, canEdit, canDelete, canExport } = useModulePermission('training');
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [attendees, setAttendees] = useState<TrainingAttendee[]>(course.attendees || []);
   const [selectedImageModal, setSelectedImageModal] = useState<string | null>(null);
@@ -77,6 +77,7 @@ export function TrainingDetailsPage({
   };
 
   const handleAttendanceToggle = (id: string, status: TrainingAttendee['attendanceStatus']) => {
+    if (!canEdit) return;
     const updated = attendees.map((a) =>
       a.id === id
         ? {
@@ -169,17 +170,19 @@ export function TrainingDetailsPage({
         {/* Action Buttons: Buyer & Order Style */}
         <div className="flex items-center flex-wrap gap-2 shrink-0">
           {/* Status selector */}
-          <select
-            value={course.status}
-            onChange={(e) => handleStatusChange(e.target.value as TrainingStatus)}
-            className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-50 border border-slate-200 hover:border-slate-300 text-slate-700 cursor-pointer transition-colors"
-          >
-            <option value="SCHEDULED">SCHEDULED</option>
-            <option value="IN_PROGRESS">IN PROGRESS</option>
-            <option value="COMPLETED">COMPLETED</option>
-            <option value="OVERDUE">OVERDUE</option>
-            <option value="CANCELLED">CANCELLED</option>
-          </select>
+          {canEdit && (
+            <select
+              value={course.status}
+              onChange={(e) => handleStatusChange(e.target.value as TrainingStatus)}
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-50 border border-slate-200 hover:border-slate-300 text-slate-700 cursor-pointer transition-colors"
+            >
+              <option value="SCHEDULED">SCHEDULED</option>
+              <option value="IN_PROGRESS">IN PROGRESS</option>
+              <option value="COMPLETED">COMPLETED</option>
+              <option value="OVERDUE">OVERDUE</option>
+              <option value="CANCELLED">CANCELLED</option>
+            </select>
+          )}
 
 
           {/* Export Course Dossier */}
@@ -196,34 +199,40 @@ export function TrainingDetailsPage({
           )}
 
           {/* Duplicate Button */}
-          <button
-            type="button"
-            onClick={() => onDuplicate(course)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 rounded-lg border border-slate-200 transition-colors cursor-pointer"
-          >
-            <Copy className="w-3.5 h-3.5 text-slate-600" />
-            <span className="hidden sm:inline">Duplicate</span>
-          </button>
+          {canCreate && (
+            <button
+              type="button"
+              onClick={() => onDuplicate(course)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 rounded-lg border border-slate-200 transition-colors cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5 text-slate-600" />
+              <span className="hidden sm:inline">Duplicate</span>
+            </button>
+          )}
 
           {/* Edit Button */}
-          <button
-            type="button"
-            onClick={() => onEdit(course)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 rounded-lg border border-amber-200 transition-colors cursor-pointer"
-          >
-            <Edit className="w-3.5 h-3.5" />
-            <span>Edit Record</span>
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => onEdit(course)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 rounded-lg border border-amber-200 transition-colors cursor-pointer"
+            >
+              <Edit className="w-3.5 h-3.5" />
+              <span>Edit Record</span>
+            </button>
+          )}
 
           {/* Delete Button */}
-          <button
-            type="button"
-            onClick={() => onDelete(course)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg border border-rose-200 transition-colors cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Delete</span>
-          </button>
+          {canDelete && (
+            <button
+              type="button"
+              onClick={() => onDelete(course)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg border border-rose-200 transition-colors cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Delete</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -349,14 +358,16 @@ export function TrainingDetailsPage({
             <span className="font-mono text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200">
               {(course.imageUrl ? 1 : 0) + (course.evidenceImages?.length || 0)} Media Files
             </span>
-            <button
-              type="button"
-              onClick={() => onEdit(course)}
-              className="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 rounded-lg border border-slate-200 transition-colors cursor-pointer"
-            >
-              <Edit className="w-3.5 h-3.5 text-slate-500" />
-              <span>Manage Photos</span>
-            </button>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => onEdit(course)}
+                className="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 rounded-lg border border-slate-200 transition-colors cursor-pointer"
+              >
+                <Edit className="w-3.5 h-3.5 text-slate-500" />
+                <span>Manage Photos</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -448,14 +459,16 @@ export function TrainingDetailsPage({
             <p className="text-[11px] text-slate-500 max-w-md mx-auto">
               Attach primary training photos or practical demonstration evidence to have them printed in the official audit dossier.
             </p>
-            <button
-              type="button"
-              onClick={() => onEdit(course)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors cursor-pointer"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              <span>Upload Training Photos</span>
-            </button>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => onEdit(course)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Upload Training Photos</span>
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -475,19 +488,21 @@ export function TrainingDetailsPage({
             <span className="font-mono text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
               {presentCount} / {attendees.length} Present
             </span>
-            <button
-              type="button"
-              onClick={() => setShowAddTrainee(!showAddTrainee)}
-              className="inline-flex items-center gap-1 px-3 py-1 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{showAddTrainee ? 'Close Form' : '+ Add Trainee'}</span>
-            </button>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => setShowAddTrainee(!showAddTrainee)}
+                className="inline-flex items-center gap-1 px-3 py-1 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{showAddTrainee ? 'Close Form' : '+ Add Trainee'}</span>
+              </button>
+            )}
           </div>
         </div>
 
         {/* Quick Add Trainee Form */}
-        {showAddTrainee && (
+        {canEdit && showAddTrainee && (
           <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3 animate-in fade-in duration-150 text-xs">
             <span className="font-bold text-slate-900 block">
               Enroll New Trainee into this Session:
@@ -581,8 +596,11 @@ export function TrainingDetailsPage({
                       <div className="inline-flex items-center gap-1">
                         <button
                           type="button"
+                          disabled={!canEdit}
                           onClick={() => handleAttendanceToggle(att.id, 'PRESENT')}
-                          className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold cursor-pointer transition-colors ${
+                          className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold transition-colors ${
+                            canEdit ? 'cursor-pointer' : 'cursor-default opacity-85'
+                          } ${
                             att.attendanceStatus === 'PRESENT'
                               ? 'bg-emerald-600 text-white shadow-xs'
                               : 'bg-slate-100 text-slate-600 hover:bg-emerald-50'
@@ -592,8 +610,11 @@ export function TrainingDetailsPage({
                         </button>
                         <button
                           type="button"
+                          disabled={!canEdit}
                           onClick={() => handleAttendanceToggle(att.id, 'ABSENT')}
-                          className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold cursor-pointer transition-colors ${
+                          className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold transition-colors ${
+                            canEdit ? 'cursor-pointer' : 'cursor-default opacity-85'
+                          } ${
                             att.attendanceStatus === 'ABSENT'
                               ? 'bg-rose-600 text-white shadow-xs'
                               : 'bg-slate-100 text-slate-600 hover:bg-rose-50'
@@ -603,8 +624,11 @@ export function TrainingDetailsPage({
                         </button>
                         <button
                           type="button"
+                          disabled={!canEdit}
                           onClick={() => handleAttendanceToggle(att.id, 'EXCUSED')}
-                          className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold cursor-pointer transition-colors ${
+                          className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold transition-colors ${
+                            canEdit ? 'cursor-pointer' : 'cursor-default opacity-85'
+                          } ${
                             att.attendanceStatus === 'EXCUSED'
                               ? 'bg-amber-500 text-white shadow-xs'
                               : 'bg-slate-100 text-slate-600 hover:bg-amber-50'
@@ -621,14 +645,18 @@ export function TrainingDetailsPage({
                       </span>
                     </td>
                     <td className="py-3 px-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveTrainee(att.id)}
-                        className="p-1 rounded text-rose-500 hover:bg-rose-50 cursor-pointer"
-                        title="Remove from session"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {canEdit ? (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveTrainee(att.id)}
+                          className="p-1 rounded text-rose-500 hover:bg-rose-50 cursor-pointer"
+                          title="Remove from session"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      ) : (
+                        <span className="text-[10px] text-slate-400">—</span>
+                      )}
                     </td>
                   </tr>
                 ))}

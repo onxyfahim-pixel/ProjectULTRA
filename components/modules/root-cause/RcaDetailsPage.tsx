@@ -123,7 +123,7 @@ export function RcaDetailsPage({
   const [newPhotoCaption, setNewPhotoCaption] = useState('');
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
-  const { canExport } = useModulePermission('root_cause');
+  const { canEdit, canDelete, canExport } = useModulePermission('root_cause');
 
   const statusInfo = STATUS_CONFIG[rcaCase.status] || STATUS_CONFIG.COMPLETED;
   const severityInfo = SEVERITY_CONFIG[rcaCase.severity || 'MAJOR'] || SEVERITY_CONFIG.MAJOR;
@@ -240,27 +240,31 @@ export function RcaDetailsPage({
         {/* Action Controls */}
         <div className="flex items-center gap-2 flex-wrap">
           {/* Status Quick Select */}
-          <select
-            value={rcaCase.status}
-            onChange={(e) => handleStatusChange(e.target.value as RcaStatus)}
-            className="text-xs font-semibold bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-700 shadow-2xs hover:border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-blue-500 cursor-pointer"
-          >
-            <option value="DRAFT">Status: Draft</option>
-            <option value="INVESTIGATING">Status: Investigating (DMAIC)</option>
-            <option value="ROOT_CAUSE_IDENTIFIED">Status: Root Cause Isolated</option>
-            <option value="CAPA_ASSIGNED">Status: CAPA Mandated</option>
-            <option value="VERIFIED_CLOSED">Status: Verified &amp; Closed</option>
-            <option value="COMPLETED">Status: Completed</option>
-          </select>
+          {canEdit && (
+            <select
+              value={rcaCase.status}
+              onChange={(e) => handleStatusChange(e.target.value as RcaStatus)}
+              className="text-xs font-semibold bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-700 shadow-2xs hover:border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-blue-500 cursor-pointer"
+            >
+              <option value="DRAFT">Status: Draft</option>
+              <option value="INVESTIGATING">Status: Investigating (DMAIC)</option>
+              <option value="ROOT_CAUSE_IDENTIFIED">Status: Root Cause Isolated</option>
+              <option value="CAPA_ASSIGNED">Status: CAPA Mandated</option>
+              <option value="VERIFIED_CLOSED">Status: Verified &amp; Closed</option>
+              <option value="COMPLETED">Status: Completed</option>
+            </select>
+          )}
 
 
-          <button
-            onClick={() => onEdit(rcaCase)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-colors shadow-xs cursor-pointer"
-          >
-            <Edit className="w-3.5 h-3.5" />
-            <span>Edit Case</span>
-          </button>
+          {canEdit && (
+            <button
+              onClick={() => onEdit(rcaCase)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-colors shadow-xs cursor-pointer"
+            >
+              <Edit className="w-3.5 h-3.5" />
+              <span>Edit Case</span>
+            </button>
+          )}
 
           {canExport && (
             <button
@@ -273,13 +277,15 @@ export function RcaDetailsPage({
             </button>
           )}
 
-          <button
-            onClick={() => setIsDeleteModalOpen(true)}
-            className="p-2 text-xs font-semibold rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 transition-colors shadow-2xs cursor-pointer"
-            title="Delete this RCA record"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
+          {canDelete && (
+            <button
+              onClick={() => setIsDeleteModalOpen(true)}
+              className="p-2 text-xs font-semibold rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 transition-colors shadow-2xs cursor-pointer"
+              title="Delete this RCA record"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -738,13 +744,15 @@ export function RcaDetailsPage({
               High-resolution photo documentation of defect mode, tooling condition, and corrected samples.
             </p>
           </div>
-          <button
-            onClick={() => setIsAddPhotoOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Evidence Photo</span>
-          </button>
+          {canEdit && (
+            <button
+              onClick={() => setIsAddPhotoOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Evidence Photo</span>
+            </button>
+          )}
         </div>
 
         {rcaCase.evidenceImages && rcaCase.evidenceImages.length > 0 ? (
@@ -785,12 +793,14 @@ export function RcaDetailsPage({
             <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
               Attach macro defect photographs, needle conditions, or machine setup sheets to document this RCA.
             </p>
-            <button
-              onClick={() => setIsAddPhotoOpen(true)}
-              className="mt-3 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors cursor-pointer"
-            >
-              Upload Evidence Image
-            </button>
+            {canEdit && (
+              <button
+                onClick={() => setIsAddPhotoOpen(true)}
+                className="mt-3 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors cursor-pointer"
+              >
+                Upload Evidence Image
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -830,7 +840,7 @@ export function RcaDetailsPage({
       )}
 
       {/* Add Photo Modal */}
-      {isAddPhotoOpen && (
+      {canEdit && isAddPhotoOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
           <div className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-blue-50/50">

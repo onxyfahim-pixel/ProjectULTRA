@@ -68,29 +68,29 @@ export function ModuleHeader({
 
   if (isStacked) {
     return (
-      <div id={id} className={`bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3.5 ${className}`}>
+      <div id={id} className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs space-y-3.5 ${className}`}>
         {/* Top: Title, Subtitle, Badges & Action Buttons */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1 min-w-0">
             {(moduleCode || badge) && (
               <div className="flex items-center gap-2 flex-wrap">
                 {moduleCode && (
-                  <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                  <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 shrink-0">
                     {moduleCode}
                   </span>
                 )}
                 {badge && (
-                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 shrink-0">
                     {badge}
                   </span>
                 )}
               </div>
             )}
-            <h2 className="text-base sm:text-lg font-bold tracking-tight text-slate-900">
+            <h2 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
               {title}
             </h2>
             {subtitle && (
-              <p className="text-xs text-slate-500 max-w-3xl leading-relaxed">
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-3xl leading-relaxed">
                 {subtitle}
               </p>
             )}
@@ -104,10 +104,10 @@ export function ModuleHeader({
         </div>
 
         {/* Bottom: Fluent Tab Navigation Row */}
-        <div className="pt-2 border-t border-slate-100">
+        <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
           <div
             id={`${id}-tabs`}
-            className="flex items-center p-1 bg-slate-100/90 rounded-xl border border-slate-200/80 shadow-2xs gap-1 overflow-x-auto scrollbar-thin scrollbar-thumb-slate-300"
+            className="flex items-center p-1 bg-slate-100/90 dark:bg-slate-800/90 rounded-xl border border-slate-200/80 dark:border-slate-700/80 shadow-2xs gap-1 overflow-x-auto scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-slate-700"
             role="tablist"
           >
             {tabsToRender.map((tab) => {
@@ -123,8 +123,8 @@ export function ModuleHeader({
                   onClick={() => onViewChange(tab.id)}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 cursor-pointer shrink-0 whitespace-nowrap ${
                     isActive
-                      ? 'bg-white text-blue-700 shadow-xs border border-slate-200/80 font-bold'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                      ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-xs border border-slate-200/80 dark:border-slate-700 font-bold'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-700/60'
                   }`}
                 >
                   {IconComp && <IconComp className="w-3.5 h-3.5 shrink-0" />}
@@ -133,8 +133,8 @@ export function ModuleHeader({
                     <span
                       className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full font-semibold shrink-0 ${
                         isActive
-                          ? 'bg-blue-50 text-blue-700 border border-blue-100'
-                          : 'bg-slate-200 text-slate-600'
+                          ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-100 dark:border-blue-800'
+                          : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
                       }`}
                     >
                       {tab.count}
@@ -150,29 +150,29 @@ export function ModuleHeader({
   }
 
   return (
-    <div id={id} className={`bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-4 shadow-xs ${className}`}>
+    <div id={id} className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 sm:p-4 shadow-xs ${className}`}>
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         {/* Left: Title & Metadata */}
         <div className={`min-w-[260px] shrink-0 ${subtitle || moduleCode || badge ? 'space-y-1' : ''}`}>
           {(moduleCode || badge) && (
             <div className="flex items-center gap-2 flex-wrap">
               {moduleCode && (
-                <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 shrink-0">
                   {moduleCode}
                 </span>
               )}
               {badge && (
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 shrink-0">
                   {badge}
                 </span>
               )}
             </div>
           )}
-          <h2 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 truncate">
+          <h2 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
             {title}
           </h2>
           {subtitle && (
-            <p className="text-xs text-slate-500 max-w-xl leading-relaxed">
+            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xl leading-relaxed">
               {subtitle}
             </p>
           )}
@@ -183,7 +183,7 @@ export function ModuleHeader({
           {/* Segmented Top View Toggle Buttons */}
           <div
             id={`${id}-tabs`}
-            className="flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200 shadow-2xs gap-1 overflow-x-auto max-w-full"
+            className="flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-2xs gap-1 overflow-x-auto max-w-full"
             role="tablist"
           >
             {tabsToRender.map((tab) => {
@@ -199,8 +199,8 @@ export function ModuleHeader({
                   onClick={() => onViewChange(tab.id)}
                   className={`inline-flex items-center gap-2 px-3 py-1.5 sm:px-3.5 rounded-lg text-xs font-semibold transition-all duration-150 cursor-pointer shrink-0 whitespace-nowrap ${
                     isActive
-                      ? 'bg-white text-blue-700 shadow-xs border border-slate-200/80 font-bold'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                      ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-xs border border-slate-200/80 dark:border-slate-700 font-bold'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-700/60'
                   }`}
                 >
                   {IconComp && <IconComp className="w-3.5 h-3.5 shrink-0" />}
@@ -209,8 +209,8 @@ export function ModuleHeader({
                     <span
                       className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full font-semibold shrink-0 ${
                         isActive
-                          ? 'bg-blue-50 text-blue-700 border border-blue-100'
-                          : 'bg-slate-200 text-slate-600'
+                          ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-100 dark:border-blue-800'
+                          : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
                       }`}
                     >
                       {tab.count}
@@ -239,10 +239,10 @@ export function SwitchToListBanner({
   recordCount?: number;
 }) {
   return (
-    <div className="p-4 rounded-xl bg-blue-50/50 border border-blue-200/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-      <div className="text-xs text-blue-900">
+    <div className="p-4 rounded-xl bg-blue-50/50 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/70 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div className="text-xs text-blue-900 dark:text-blue-200">
         <span className="font-semibold">Looking for the full register?</span>{' '}
-        <span className="text-blue-700">
+        <span className="text-blue-700 dark:text-blue-300">
           {recordCount ? `Showing summary analytics across all ${recordCount} records.` : 'Switch to full list to filter, search, and perform bulk actions.'}
         </span>
       </div>

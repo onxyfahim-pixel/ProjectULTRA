@@ -263,6 +263,11 @@ export function ProductionRecordDetailsPage({
                 <span className="text-xs bg-blue-50 text-blue-800 font-semibold px-2 py-0.5 rounded-md border border-blue-200">
                   {order.unit || 'Unit 01'}
                 </span>
+                {order.floor && (
+                  <span className="text-xs bg-sky-50 text-sky-800 font-semibold px-2 py-0.5 rounded-md border border-sky-200">
+                    {order.floor}
+                  </span>
+                )}
                 <span className="text-xs bg-slate-100 text-slate-700 font-semibold px-2 py-0.5 rounded-md border border-slate-200">
                   {order.section || order.sewingLine}
                 </span>
@@ -413,10 +418,14 @@ export function ProductionRecordDetailsPage({
             </div>
 
             {/* Section & Line Info */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-3 pt-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-10 gap-3 pt-2">
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                 <div className="text-[10px] text-slate-400 font-medium">Manufacturing Unit</div>
                 <div className="text-xs font-bold text-slate-800 mt-0.5">{order.unit || 'Unit 01'}</div>
+              </div>
+              <div className="p-3 bg-sky-50/60 rounded-xl border border-sky-100">
+                <div className="text-[10px] text-sky-700 font-semibold">Plant Floor</div>
+                <div className="text-xs font-bold text-slate-900 mt-0.5 truncate">{order.floor || 'Floor 2 (Sewing Lines)'}</div>
               </div>
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                 <div className="text-[10px] text-slate-400 font-medium">Floor Section</div>
@@ -606,14 +615,16 @@ export function ProductionRecordDetailsPage({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onEdit(order)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-xl transition-colors cursor-pointer self-start sm:self-auto"
-          >
-            <Edit className="w-3.5 h-3.5" />
-            <span>Edit Hourly Sheet</span>
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => onEdit(order)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-xl transition-colors cursor-pointer self-start sm:self-auto"
+            >
+              <Edit className="w-3.5 h-3.5" />
+              <span>Edit Hourly Sheet</span>
+            </button>
+          )}
         </div>
 
         {/* Full Interactive Statistical Defect Pareto Analysis & Efficiency Target Tracking for this Record */}
@@ -866,14 +877,16 @@ export function ProductionRecordDetailsPage({
                 Log hourly sewing inspections to monitor real-time sewing line defect rates and efficiency.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => onEdit(order)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors shadow-xs cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Hourly Report</span>
-            </button>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => onEdit(order)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors shadow-xs cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Hourly Report</span>
+              </button>
+            )}
           </div>
         )}
       </div>

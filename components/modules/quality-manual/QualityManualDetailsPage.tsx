@@ -101,16 +101,18 @@ export function QualityManualDetailsPage({
         {/* Action Buttons: Buyer & Order Style */}
         <div className="flex items-center flex-wrap gap-2 shrink-0">
           {/* Status selector */}
-          <select
-            value={section.status || 'ACTIVE'}
-            onChange={(e) => handleStatusChange(e.target.value as QualityManualStatus)}
-            className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-50 border border-slate-200 hover:border-slate-300 text-slate-700 cursor-pointer transition-colors"
-          >
-            <option value="ACTIVE">ACTIVE</option>
-            <option value="UNDER_REVIEW">UNDER REVIEW</option>
-            <option value="DRAFT">DRAFT</option>
-            <option value="OBSOLETE">OBSOLETE</option>
-          </select>
+          {canEdit && (
+            <select
+              value={section.status || 'ACTIVE'}
+              onChange={(e) => handleStatusChange(e.target.value as QualityManualStatus)}
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-50 border border-slate-200 hover:border-slate-300 text-slate-700 cursor-pointer transition-colors"
+            >
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="UNDER_REVIEW">UNDER REVIEW</option>
+              <option value="DRAFT">DRAFT</option>
+              <option value="OBSOLETE">OBSOLETE</option>
+            </select>
+          )}
 
 
           {/* Duplicate Button */}

@@ -61,10 +61,23 @@ const DEMO_PERSONAS: Array<{
     badge: 'Read-Only',
     desc: 'Executive analytics, buyer audits & reporting view',
   },
+  {
+    role: 'Buyer Representative',
+    label: 'Buyer Rep',
+    shortLabel: 'Buyer',
+    badge: 'Buyer Portal',
+    desc: 'Scoped external buyer portal for assigned POs, PPM & FRI audits',
+  },
 ];
 
 export function DemoSalesBar({ onNavigateTab, onResetData }: DemoSalesBarProps) {
   const { user, switchRole } = useErpAuth();
+  const isSuperAdmin = Boolean(
+    user?.isSuperAdmin ||
+      user?.role === 'Super Admin' ||
+      user?.role === 'ADMIN' ||
+      (user?.role as string) === 'super_admin'
+  );
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isInquiryOpen, setIsInquiryOpen] = useState(false);
   const [isTourOpen, setIsTourOpen] = useState(false);
@@ -196,17 +209,19 @@ export function DemoSalesBar({ onNavigateTab, onResetData }: DemoSalesBarProps) 
                 <span className="hidden sm:inline">Tour</span>
               </button>
 
-              {/* Reset Demo Data Button */}
-              <button
-                type="button"
-                onClick={handleReset}
-                disabled={isResetting}
-                title="Reset test modifications back to pristine demo data"
-                className="p-1.5 sm:px-2.5 sm:py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 shrink-0"
-              >
-                <RotateCcw className={`w-3.5 h-3.5 text-slate-400 ${isResetting ? 'animate-spin' : ''}`} />
-                <span className="hidden md:inline">{resetSuccess ? 'Reset Complete!' : 'Reset Data'}</span>
-              </button>
+              {/* Reset Demo Data Button (Super Admin Only) */}
+              {isSuperAdmin && (
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  disabled={isResetting}
+                  title="Reset test modifications back to pristine demo data"
+                  className="p-1.5 sm:px-2.5 sm:py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 shrink-0"
+                >
+                  <RotateCcw className={`w-3.5 h-3.5 text-slate-400 ${isResetting ? 'animate-spin' : ''}`} />
+                  <span className="hidden md:inline">{resetSuccess ? 'Reset Complete!' : 'Reset Data'}</span>
+                </button>
+              )}
 
               {/* Request License / Buy CTA Button */}
               <button

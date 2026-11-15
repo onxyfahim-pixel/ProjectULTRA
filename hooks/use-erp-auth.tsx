@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { UserSession, Role, ROLE_PERMISSIONS, RolePermissions } from '@/lib/types/erp';
 import { DEMO_USERS } from '@/lib/auth/jwt';
-import { RoleDefinition, DEFAULT_SYSTEM_ROLES } from '@/lib/auth/rbac-rules';
+import { RoleDefinition, DEFAULT_SYSTEM_ROLES, resolveCanonicalRoleId } from '@/lib/auth/rbac-rules';
 
 export interface AuthContextType {
   user: UserSession;
@@ -70,13 +70,18 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
               try {
                 const parsed = JSON.parse(savedProfile);
                 if (parsed.id === finalUser.id) {
-                  finalUser = { ...finalUser, ...parsed };
+                  // Never trust client-cached privilege fields over verified JWT claims
+                  const { role: _ignoredRole, isSuperAdmin: _ignoredSuper, ...safeProfile } = parsed;
+                  finalUser = { ...finalUser, ...safeProfile };
                 }
               } catch (e) {}
             }
             setUser(finalUser);
             setToken(storedToken);
             setIsAuthenticated(true);
+            if (typeof document !== 'undefined' && !document.cookie.includes('erp_token=')) {
+              document.cookie = `erp_token=${storedToken}; path=/; max-age=${7 * 24 * 60 * 60}; SameSite=Lax`;
+            }
           } else {
             localStorage.removeItem('erp_token');
             localStorage.removeItem('erp_user_profile');
@@ -180,14 +185,17 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
         return true;
       }
 
-      const userRoleClean = (user.role || '').trim().toLowerCase().replace(/[\s_-]+/g, '');
-      const roleDef = roles.find(
-        (r) =>
-          r.id.toLowerCase() === user.role.toLowerCase() ||
-          r.name.toLowerCase() === user.role.toLowerCase() ||
-          r.id.toLowerCase().replace(/[\s_-]+/g, '') === userRoleClean ||
-          r.name.toLowerCase().replace(/[\s_-]+/g, '') === userRoleClean
-      );
+      const rawLower = (user.role || '').trim().toLowerCase();
+      const userRoleClean = rawLower.replace(/[\s_-]+/g, '');
+      const canonicalRoleId = resolveCanonicalRoleId(user.role || '').toLowerCase();
+      const matchRole = (r: RoleDefinition) =>
+        r.id.toLowerCase() === rawLower ||
+        r.name.toLowerCase() === rawLower ||
+        r.id.toLowerCase() === canonicalRoleId ||
+        r.id.toLowerCase().replace(/[\s_-]+/g, '') === userRoleClean ||
+        r.name.toLowerCase().replace(/[\s_-]+/g, '') === userRoleClean;
+
+      const roleDef = roles.find(matchRole) || DEFAULT_SYSTEM_ROLES.find(matchRole);
 
       if (!roleDef) {
         return false;
@@ -214,16 +222,20 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
   const switchUser = useCallback(async (userId: string) => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/auth/users');
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId }),
+      });
       if (res.ok) {
         const data = await res.json();
-        const found = (data.users || []).find((u: any) => u.id === userId);
-        if (found) {
-          const isSuper = found.isSuperAdmin || found.role === 'Super Admin' || found.role === 'ADMIN';
-          const updatedUser: UserSession = { ...found, isSuperAdmin: isSuper };
-          setUser(updatedUser);
+        if (data.success && data.user && data.token) {
+          setUser(data.user);
+          setToken(data.token);
+          setIsAuthenticated(true);
           if (typeof window !== 'undefined') {
-            localStorage.setItem('erp_user_profile', JSON.stringify(updatedUser));
+            localStorage.setItem('erp_token', data.token);
+            localStorage.setItem('erp_user_profile', JSON.stringify(data.user));
           }
         }
       }
@@ -237,15 +249,22 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
   const switchRole = useCallback(async (role: Role) => {
     setIsLoading(true);
     try {
-      const isSuper = role === 'ADMIN' || role === 'Super Admin' || role === 'super_admin';
-      const updatedUser: UserSession = {
-        ...user,
-        role,
-        isSuperAdmin: isSuper,
-      };
-      setUser(updatedUser);
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('erp_user_profile', JSON.stringify(updatedUser));
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role, userId: user?.id }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && data.user && data.token) {
+          setUser(data.user);
+          setToken(data.token);
+          setIsAuthenticated(true);
+          if (typeof window !== 'undefined') {
+            localStorage.setItem('erp_token', data.token);
+            localStorage.setItem('erp_user_profile', JSON.stringify(data.user));
+          }
+        }
       }
     } catch (err) {
       console.error('Role switch failed:', err);

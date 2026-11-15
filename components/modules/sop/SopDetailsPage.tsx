@@ -61,7 +61,7 @@ export function SopDetailsPage({
 }: SopDetailsPageProps) {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
-  const { canExport } = useModulePermission('sop_management');
+  const { canEdit, canDelete, canExport } = useModulePermission('sop_management');
 
   // Quick Modal: Add SOP Acknowledgement Sign-off
   const [isAckModalOpen, setIsAckModalOpen] = useState(false);
@@ -248,14 +248,16 @@ export function SopDetailsPage({
         {/* Action Buttons - Styled identically to Document Control Module */}
         <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
           {/* Edit SOP Button */}
-          <button
-            type="button"
-            onClick={() => onEdit(sop)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors cursor-pointer"
-          >
-            <Edit className="w-3.5 h-3.5" />
-            <span>Edit SOP</span>
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => onEdit(sop)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors cursor-pointer"
+            >
+              <Edit className="w-3.5 h-3.5" />
+              <span>Edit SOP</span>
+            </button>
+          )}
 
           {/* Export SOP Button */}
           {canExport && (
@@ -271,7 +273,7 @@ export function SopDetailsPage({
           )}
 
           {/* Delete SOP Button */}
-          {onDelete && (
+          {onDelete && canDelete && (
             <button
               type="button"
               onClick={() => setIsDeleteModalOpen(true)}
@@ -556,14 +558,16 @@ export function SopDetailsPage({
               Workstation operators and supervisors who have read and confirmed adherence to this standard.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setIsAckModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors cursor-pointer self-start sm:self-auto"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Sign-off</span>
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => setIsAckModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors cursor-pointer self-start sm:self-auto"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Sign-off</span>
+            </button>
+          )}
         </div>
 
         <div className="overflow-x-auto">
@@ -622,14 +626,16 @@ export function SopDetailsPage({
               Classroom and on-the-job training records, attendance, and practical comprehension pass rates.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setIsTrainModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors cursor-pointer self-start sm:self-auto"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Log Training Session</span>
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => setIsTrainModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors cursor-pointer self-start sm:self-auto"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Log Training Session</span>
+            </button>
+          )}
         </div>
 
         <div className="overflow-x-auto">
@@ -754,18 +760,20 @@ export function SopDetailsPage({
       />
 
       {/* ─── MODALS ─────────────────────────────────────────────────────────── */}
-      <DeleteSopModal
-        isOpen={isDeleteModalOpen}
-        sops={[sop]}
-        onConfirm={() => {
-          setIsDeleteModalOpen(false);
-          onDelete?.(sop);
-        }}
-        onCancel={() => setIsDeleteModalOpen(false)}
-      />
+      {canDelete && (
+        <DeleteSopModal
+          isOpen={isDeleteModalOpen}
+          sops={[sop]}
+          onConfirm={() => {
+            setIsDeleteModalOpen(false);
+            onDelete?.(sop);
+          }}
+          onCancel={() => setIsDeleteModalOpen(false)}
+        />
+      )}
 
       {/* Modal: Add Acknowledgement */}
-      {isAckModalOpen && (
+      {canEdit && isAckModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
           <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/70">
@@ -852,7 +860,7 @@ export function SopDetailsPage({
       )}
 
       {/* Modal: Log Training Session */}
-      {isTrainModalOpen && (
+      {canEdit && isTrainModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
           <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/70">

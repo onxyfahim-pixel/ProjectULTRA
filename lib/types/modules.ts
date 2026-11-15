@@ -182,6 +182,7 @@ export interface BuyerOrder {
   merchandiserName?: string;
   merchandiserEmail?: string;
   merchandiserPhone?: string;
+  factoryUnit?: string;
   smv?: number; // Standard Minute Value (SMV / SAM in minutes, e.g. 18.5)
   productionTarget?: number; // Planned Daily or Hourly Production Target (linked to IE & Production)
   dailyTarget?: number; // Planned Daily Output Target (pcs/day)

@@ -159,29 +159,61 @@ const SETTINGS_TABS: SettingsTabDef[] = [
 
 export function SettingsView() {
   const { user, can } = useErpAuth();
-  const isSuperAdmin = Boolean(user?.isSuperAdmin || user?.role === 'Super Admin' || user?.role === 'ADMIN');
-  const canManageSettings = isSuperAdmin || can('settings', 'view');
+  const isSuperAdmin = Boolean(
+    user?.isSuperAdmin ||
+      user?.role === 'Super Admin' ||
+      user?.role === 'ADMIN' ||
+      (user?.role as string) === 'super_admin'
+  );
+  const canViewSettings = isSuperAdmin || can('settings', 'view');
+  const canEditSettings = isSuperAdmin || can('settings', 'edit');
+  const canViewAudit = isSuperAdmin || (canEditSettings && can('audit', 'view'));
 
-  // Full settings access for Super Admin and roles with settings permission; profile, appearance, notification for others
+  // Strictly filter settings sub-tabs based on verified role privileges
   const visibleTabs = React.useMemo(() => {
-    if (canManageSettings) {
-      return SETTINGS_TABS;
-    }
-    return SETTINGS_TABS.filter((t) => t.id === 'user_profile' || t.id === 'appearance' || t.id === 'notification');
-  }, [canManageSettings]);
+    return SETTINGS_TABS.filter((t) => {
+      if (
+        t.id === 'users_rbac' ||
+        t.id === 'database_backup' ||
+        t.id === 'security_privacy' ||
+        t.id === 'cloud_integration' ||
+        t.id === 'system_status'
+      ) {
+        return isSuperAdmin;
+      }
+      if (t.id === 'audit_trails') {
+        return canViewAudit;
+      }
+      if (
+        t.id === 'overview' ||
+        t.id === 'general' ||
+        t.id === 'notification' ||
+        t.id === 'export_templates'
+      ) {
+        return canEditSettings;
+      }
+      if (t.id === 'user_profile' || t.id === 'appearance') {
+        return canViewSettings;
+      }
+      return false;
+    });
+  }, [isSuperAdmin, canEditSettings, canViewAudit, canViewSettings]);
 
   const [activeTab, setActiveTab] = useState<SettingsTabId>(() => {
+    const defaultTab = canEditSettings ? 'overview' : 'user_profile';
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('settings_active_tab') as SettingsTabId;
-      if (saved && (canManageSettings ? SETTINGS_TABS : visibleTabs).some((t) => t.id === saved)) return saved;
+      if (saved && visibleTabs.some((t) => t.id === saved)) return saved;
     }
-    return canManageSettings ? 'overview' : 'user_profile';
+    return visibleTabs.some((t) => t.id === defaultTab)
+      ? defaultTab
+      : visibleTabs[0]?.id || 'user_profile';
   });
 
   // Ensure user cannot remain on an unauthorized tab
   React.useEffect(() => {
-    if (!visibleTabs.some((t) => t.id === activeTab)) {
-      setActiveTab('user_profile');
+    if (visibleTabs.length > 0 && !visibleTabs.some((t) => t.id === activeTab)) {
+      setActiveTab(visibleTabs[0].id);
     }
   }, [visibleTabs, activeTab]);
 
@@ -199,8 +231,8 @@ export function SettingsView() {
   }, [visibleTabs]);
 
   const handleTabSelect = (tabId: SettingsTabId) => {
-    if (!isSuperAdmin && tabId !== 'user_profile' && tabId !== 'appearance') {
-      setActiveTab('user_profile');
+    if (!visibleTabs.some((t) => t.id === tabId)) {
+      setActiveTab(visibleTabs[0]?.id || 'user_profile');
       return;
     }
     setActiveTab(tabId);
@@ -303,22 +335,25 @@ export function SettingsView() {
         </span>
       </div>
 
-      {/* Tab Content Display Area */}
+      {/* Tab Content Display Area — Every tab checks visibleTabs membership */}
       <div className="transition-all duration-300">
-        {activeTab === 'overview' && isSuperAdmin && (
-          <OverviewTab onNavigateTab={(tab) => handleTabSelect(tab)} />
+        {activeTab === 'overview' && visibleTabs.some((t) => t.id === 'overview') && (
+          <OverviewTab
+            onNavigateTab={(tab) => handleTabSelect(tab)}
+            allowedTabs={visibleTabs.map((t) => t.id)}
+          />
         )}
-        {activeTab === 'general' && isSuperAdmin && <GeneralTab />}
-        {activeTab === 'appearance' && <AppearanceTab />}
-        {activeTab === 'notification' && isSuperAdmin && <NotificationTab />}
-        {activeTab === 'users_rbac' && isSuperAdmin && <UsersRbacTab />}
-        {activeTab === 'system_status' && isSuperAdmin && <SystemHealthTab />}
-        {activeTab === 'database_backup' && isSuperAdmin && <DatabaseBackupTab />}
-        {activeTab === 'export_templates' && isSuperAdmin && <ExportTemplatesTab />}
-        {activeTab === 'audit_trails' && isSuperAdmin && <AuditTrailsTab />}
-        {activeTab === 'security_privacy' && isSuperAdmin && <SecurityPrivacyTab />}
-        {activeTab === 'user_profile' && <UserProfileTab />}
-        {activeTab === 'cloud_integration' && isSuperAdmin && <CloudIntegrationTab />}
+        {activeTab === 'general' && visibleTabs.some((t) => t.id === 'general') && <GeneralTab />}
+        {activeTab === 'appearance' && visibleTabs.some((t) => t.id === 'appearance') && <AppearanceTab />}
+        {activeTab === 'notification' && visibleTabs.some((t) => t.id === 'notification') && <NotificationTab />}
+        {activeTab === 'users_rbac' && visibleTabs.some((t) => t.id === 'users_rbac') && <UsersRbacTab />}
+        {activeTab === 'system_status' && visibleTabs.some((t) => t.id === 'system_status') && <SystemHealthTab />}
+        {activeTab === 'database_backup' && visibleTabs.some((t) => t.id === 'database_backup') && <DatabaseBackupTab />}
+        {activeTab === 'export_templates' && visibleTabs.some((t) => t.id === 'export_templates') && <ExportTemplatesTab />}
+        {activeTab === 'audit_trails' && visibleTabs.some((t) => t.id === 'audit_trails') && <AuditTrailsTab />}
+        {activeTab === 'security_privacy' && visibleTabs.some((t) => t.id === 'security_privacy') && <SecurityPrivacyTab />}
+        {activeTab === 'user_profile' && visibleTabs.some((t) => t.id === 'user_profile') && <UserProfileTab />}
+        {activeTab === 'cloud_integration' && visibleTabs.some((t) => t.id === 'cloud_integration') && <CloudIntegrationTab />}
       </div>
     </div>
   );

@@ -118,17 +118,19 @@ export function ProcedureDetailsPage({
         {/* Action Buttons styled like Buyer Order */}
         <div className="flex items-center flex-wrap gap-2">
           {/* Status selector */}
-          <select
-            value={procedure.status || 'ACTIVE'}
-            onChange={(e) => handleStatusChange(e.target.value as any)}
-            className="px-2.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-50 border border-slate-200 hover:border-slate-300 text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-blue-500 cursor-pointer"
-          >
-            <option value="DRAFT">Status: Draft</option>
-            <option value="UNDER_REVIEW">Status: Under Review</option>
-            <option value="APPROVED">Status: Approved</option>
-            <option value="ACTIVE">Status: Active</option>
-            <option value="ARCHIVED">Status: Archived</option>
-          </select>
+          {canEdit && (
+            <select
+              value={procedure.status || 'ACTIVE'}
+              onChange={(e) => handleStatusChange(e.target.value as any)}
+              className="px-2.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-50 border border-slate-200 hover:border-slate-300 text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-blue-500 cursor-pointer"
+            >
+              <option value="DRAFT">Status: Draft</option>
+              <option value="UNDER_REVIEW">Status: Under Review</option>
+              <option value="APPROVED">Status: Approved</option>
+              <option value="ACTIVE">Status: Active</option>
+              <option value="ARCHIVED">Status: Archived</option>
+            </select>
+          )}
 
 
           {canCreate && (

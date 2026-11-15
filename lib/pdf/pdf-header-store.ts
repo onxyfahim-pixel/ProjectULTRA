@@ -1405,3 +1405,109 @@ export function renderPdfFooterSignaturesHtml(
   `;
 }
 
+/**
+ * Yields to the browser UI thread before generating a PDF so Android/low-spec
+ * floor tablets stay responsive and applies hardware-aware canvas scaling.
+ */
+export async function generateTabletSafePdf(
+  element: HTMLElement,
+  filename: string,
+  options?: { orientation?: 'portrait' | 'landscape'; marginMm?: number }
+): Promise<void> {
+  if (typeof window === 'undefined') return;
+
+  // Yield two animation frames so loading spinners / UI state flush before canvas capture
+  await new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  );
+
+  const isCompactDevice =
+    window.innerWidth < 1024 ||
+    (typeof navigator !== 'undefined' &&
+      typeof (navigator as { deviceMemory?: number }).deviceMemory === 'number' &&
+      ((navigator as { deviceMemory?: number }).deviceMemory || 8) <= 4);
+
+  const html2pdfModule = await import('html2pdf.js');
+  const html2pdf = html2pdfModule.default;
+
+  const targetName = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
+
+  await html2pdf()
+    .set({
+      margin: options?.marginMm ?? 8,
+      filename: targetName,
+      image: { type: 'jpeg', quality: isCompactDevice ? 0.82 : 0.95 },
+      html2canvas: {
+        scale: isCompactDevice ? 1.25 : 2,
+        useCORS: true,
+        logging: false,
+        windowWidth: element.scrollWidth || 1100,
+      },
+      jsPDF: {
+        unit: 'mm',
+        format: 'a4',
+        orientation: options?.orientation || 'portrait',
+      },
+      pagebreak: { mode: ['avoid-all', 'css', 'legacy'] },
+    } as Record<string, any>)
+    .from(element)
+    .save();
+}
+
+/**
+ * Opens a clean paginated A4 print window with table-header repetition and
+ * page-break protection for thermal QR labels and commercial factory reports.
+ */
+export function openPaginatedPrintWindow(
+  title: string,
+  bodyHtml: string,
+  options?: { orientation?: 'portrait' | 'landscape' }
+): void {
+  if (typeof window === 'undefined') return;
+
+  const printWin = window.open('', '_blank', 'width=1050,height=800');
+  if (!printWin) return;
+
+  const orientation = options?.orientation || 'portrait';
+  printWin.document.open();
+  printWin.document.write(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${title.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</title>
+  <style>
+    @page { size: A4 ${orientation}; margin: 10mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #0f172a;
+      margin: 0;
+      padding: 12px;
+      background: #ffffff;
+    }
+    thead { display: table-header-group; }
+    tr, .print-card, .signature-block {
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    @media print {
+      body { padding: 0; }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  ${bodyHtml}
+  <script>
+    window.addEventListener('load', function () {
+      setTimeout(function () {
+        window.focus();
+        window.print();
+      }, 350);
+    });
+  </script>
+</body>
+</html>`);
+  printWin.document.close();
+}
+

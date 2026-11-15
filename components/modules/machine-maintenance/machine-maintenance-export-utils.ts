@@ -47,6 +47,7 @@ export function exportMachineMasterCsv(
     'Brand',
     'Model',
     'Serial Number',
+    'Quantity (Units)',
     'Unit',
     'Floor',
     'Section',
@@ -57,6 +58,7 @@ export function exportMachineMasterCsv(
     'Warranty Status',
     'Current Condition',
     'Purchase Price (USD)',
+    'Total Value (USD)',
     'Power Rating',
     'Air Pressure',
     'Oil Type',
@@ -65,30 +67,36 @@ export function exportMachineMasterCsv(
     'Notes',
   ];
 
-  const rows = machines.map((m) => [
-    escapeCsv(m.machineId),
-    escapeCsv(m.machineName),
-    escapeCsv(m.machineType),
-    escapeCsv(m.brand),
-    escapeCsv(m.model),
-    escapeCsv(m.serialNumber),
-    escapeCsv(m.unit),
-    escapeCsv(m.floor),
-    escapeCsv(m.section),
-    escapeCsv(m.line),
-    escapeCsv(m.purchaseDate),
-    escapeCsv(m.supplier),
-    escapeCsv(m.warrantyExpiryDate),
-    escapeCsv(m.warrantyStatus),
-    escapeCsv(m.currentCondition),
-    escapeCsv(m.purchasePriceUSD || 0),
-    escapeCsv(m.powerRating || '-'),
-    escapeCsv(m.airPressureRequired || '-'),
-    escapeCsv(m.oilType || '-'),
-    escapeCsv(m.assignedOperator || '-'),
-    escapeCsv(m.status),
-    escapeCsv(m.notes || ''),
-  ]);
+  const rows = machines.map((m) => {
+    const qty = m.quantity || 1;
+    const price = m.purchasePriceUSD || 0;
+    return [
+      escapeCsv(m.machineId),
+      escapeCsv(m.machineName),
+      escapeCsv(m.machineType),
+      escapeCsv(m.brand),
+      escapeCsv(m.model),
+      escapeCsv(m.serialNumber),
+      escapeCsv(qty),
+      escapeCsv(m.unit),
+      escapeCsv(m.floor),
+      escapeCsv(m.section),
+      escapeCsv(m.line),
+      escapeCsv(m.purchaseDate),
+      escapeCsv(m.supplier),
+      escapeCsv(m.warrantyExpiryDate),
+      escapeCsv(m.warrantyStatus),
+      escapeCsv(m.currentCondition),
+      escapeCsv(price),
+      escapeCsv(price * qty),
+      escapeCsv(m.powerRating || '-'),
+      escapeCsv(m.airPressureRequired || '-'),
+      escapeCsv(m.oilType || '-'),
+      escapeCsv(m.assignedOperator || '-'),
+      escapeCsv(m.status),
+      escapeCsv(m.notes || ''),
+    ];
+  });
 
   const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
   const dateStr = new Date().toISOString().split('T')[0];
@@ -99,9 +107,15 @@ export function exportMachineMasterExcel(
   machines: MachineMasterRecord[],
   filenamePrefix = 'machine-master-database'
 ): void {
+  const totalFleetUnits = machines.reduce((sum, m) => sum + (m.quantity || 1), 0);
+  const totalValuation = machines.reduce((sum, m) => sum + (m.purchasePriceUSD || 0) * (m.quantity || 1), 0);
+
   const tableRows = machines
     .map(
-      (m, idx) => `
+      (m, idx) => {
+        const qty = m.quantity || 1;
+        const price = m.purchasePriceUSD || 0;
+        return `
     <tr style="background-color: ${idx % 2 === 0 ? '#ffffff' : '#f8fafc'};">
       <td style="padding: 6px; border: 1px solid #cbd5e1; font-weight: bold; color: #1e293b;">${m.machineId}</td>
       <td style="padding: 6px; border: 1px solid #cbd5e1;">${m.machineName}</td>
@@ -109,10 +123,11 @@ export function exportMachineMasterExcel(
       <td style="padding: 6px; border: 1px solid #cbd5e1;">${m.brand}</td>
       <td style="padding: 6px; border: 1px solid #cbd5e1;">${m.model}</td>
       <td style="padding: 6px; border: 1px solid #cbd5e1;">${m.serialNumber}</td>
+      <td style="padding: 6px; border: 1px solid #cbd5e1; text-align: center; font-weight: bold; color: #0284c7;">${qty}</td>
       <td style="padding: 6px; border: 1px solid #cbd5e1;">${m.unit}</td>
       <td style="padding: 6px; border: 1px solid #cbd5e1;">${m.floor}</td>
       <td style="padding: 6px; border: 1px solid #cbd5e1;">${m.section}</td>
-      <td style="padding: 6px; border: 1px solid #cbd5e1;">${m.line}</td>
+      <td style="padding: 6px; border: 1px solid #cbd5e1; font-weight: bold;">${m.line}</td>
       <td style="padding: 6px; border: 1px solid #cbd5e1;">${m.purchaseDate}</td>
       <td style="padding: 6px; border: 1px solid #cbd5e1;">${m.supplier}</td>
       <td style="padding: 6px; border: 1px solid #cbd5e1;">${m.warrantyExpiryDate}</td>
@@ -123,9 +138,11 @@ export function exportMachineMasterExcel(
           ? '#b91c1c'
           : '#b45309'
       };">${m.currentCondition}</td>
-      <td style="padding: 6px; border: 1px solid #cbd5e1; text-align: right;">$${(m.purchasePriceUSD || 0).toLocaleString()}</td>
+      <td style="padding: 6px; border: 1px solid #cbd5e1; text-align: right;">$${price.toLocaleString()}</td>
+      <td style="padding: 6px; border: 1px solid #cbd5e1; text-align: right; font-weight: bold;">$${(price * qty).toLocaleString()}</td>
     </tr>
-  `
+  `;
+      }
     )
     .join('');
 
@@ -136,8 +153,10 @@ export function exportMachineMasterExcel(
         <meta http-equiv="content-type" content="text/plain; charset=UTF-8"/>
       </head>
       <body>
-        <h2 style="font-family: Arial, sans-serif; color: #0f172a;">VALIANT APPAREL GROUP - MACHINE MASTER DATABASE</h2>
-        <p style="font-family: Arial, sans-serif; font-size: 11px; color: #64748b;">Export Generated: ${new Date().toLocaleString()} | Total Assets: ${machines.length}</p>
+        <h2 style="font-family: Arial, sans-serif; color: #0f172a;">VALIANT APPAREL GROUP - MACHINE MASTER ASSET REGISTRY</h2>
+        <p style="font-family: Arial, sans-serif; font-size: 11px; color: #64748b;">
+          Export Generated: ${new Date().toLocaleString()} | Total Entries: ${machines.length} | Total Physical Units: ${totalFleetUnits} | Total Valuation: $${totalValuation.toLocaleString()}
+        </p>
         <table style="border-collapse: collapse; font-family: Arial, sans-serif; font-size: 11px; width: 100%;">
           <thead>
             <tr style="background-color: #0284c7; color: #ffffff; text-align: left; font-weight: bold;">
@@ -147,6 +166,7 @@ export function exportMachineMasterExcel(
               <th style="padding: 8px; border: 1px solid #0369a1;">Brand</th>
               <th style="padding: 8px; border: 1px solid #0369a1;">Model</th>
               <th style="padding: 8px; border: 1px solid #0369a1;">Serial No</th>
+              <th style="padding: 8px; border: 1px solid #0369a1; text-align: center;">Qty (Units)</th>
               <th style="padding: 8px; border: 1px solid #0369a1;">Unit</th>
               <th style="padding: 8px; border: 1px solid #0369a1;">Floor</th>
               <th style="padding: 8px; border: 1px solid #0369a1;">Section</th>
@@ -155,7 +175,8 @@ export function exportMachineMasterExcel(
               <th style="padding: 8px; border: 1px solid #0369a1;">Supplier</th>
               <th style="padding: 8px; border: 1px solid #0369a1;">Warranty Expiry</th>
               <th style="padding: 8px; border: 1px solid #0369a1; text-align: center;">Condition</th>
-              <th style="padding: 8px; border: 1px solid #0369a1; text-align: right;">Cost (USD)</th>
+              <th style="padding: 8px; border: 1px solid #0369a1; text-align: right;">Unit Price (USD)</th>
+              <th style="padding: 8px; border: 1px solid #0369a1; text-align: right;">Total Value (USD)</th>
             </tr>
           </thead>
           <tbody>
@@ -187,16 +208,29 @@ export function printMachineMasterReport(
     signatureMode: (headerSettings.signatureSettings?.mode as PdfSignatureMode) || 'triple',
   });
 
+  const totalPhysicalUnits = machines.reduce((sum, m) => sum + (m.quantity || 1), 0);
+  const operationalUnits = machines
+    .filter((m) => m.currentCondition === 'OPERATIONAL')
+    .reduce((sum, m) => sum + (m.quantity || 1), 0);
+  const nonOperationalUnits = totalPhysicalUnits - operationalUnits;
+  const totalValuation = machines.reduce(
+    (sum, m) => sum + (m.purchasePriceUSD || 0) * (m.quantity || 1),
+    0
+  );
+
   const rowsHtml = machines
     .map(
-      (m, idx) => `
+      (m, idx) => {
+        const qty = m.quantity || 1;
+        return `
     <tr style="border-bottom: 1px solid #e2e8f0; font-size: 10px; background-color: ${
       idx % 2 === 0 ? '#ffffff' : '#f8fafc'
     };">
-      <td style="padding: 5px 6px; font-weight: 700; color: #0f172a;">${m.machineId}</td>
+      <td style="padding: 5px 6px; font-weight: 700; color: #0f172a; font-family: monospace;">${m.machineId}</td>
       <td style="padding: 5px 6px; font-weight: 600;">${m.machineName}</td>
       <td style="padding: 5px 6px;">${m.brand} / ${m.model}</td>
       <td style="padding: 5px 6px; font-family: monospace;">${m.serialNumber}</td>
+      <td style="padding: 5px 6px; text-align: center; font-weight: 800; color: #0284c7; font-family: monospace;">${qty}</td>
       <td style="padding: 5px 6px;">${m.unit} • ${m.floor}</td>
       <td style="padding: 5px 6px;">${m.section} • <strong>${m.line}</strong></td>
       <td style="padding: 5px 6px;">${m.purchaseDate}</td>
@@ -213,23 +247,41 @@ export function printMachineMasterReport(
       </td>
       <td style="padding: 5px 6px; font-size: 9px; color: #475569;">${m.assignedOperator || '-'}</td>
     </tr>
-  `
+  `;
+      }
     )
     .join('');
 
   const printWindow = window.open('', '_blank');
-  if (!printWindow) return;
+  if (!printWindow) {
+    alert('Please allow pop-ups to open the PDF print document.');
+    return;
+  }
 
   printWindow.document.write(`
     <!DOCTYPE html>
     <html>
       <head>
-        <title>${title} - Print</title>
+        <title>${title} - ISO Registry PDF</title>
         <style>
-          @page { size: landscape; margin: 12mm; }
+          @page { size: landscape; margin: 10mm; }
           body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #0f172a; margin: 0; padding: 12px; }
           table { width: 100%; border-collapse: collapse; margin-top: 10px; }
           th { background-color: #f1f5f9; padding: 6px; text-align: left; font-size: 10px; font-weight: 800; border-bottom: 2px solid #cbd5e1; }
+          .summary-strip {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            margin: 12px 0;
+          }
+          .kpi-box {
+            padding: 8px 10px;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            background: #f8fafc;
+          }
+          .kpi-title { font-size: 9px; font-weight: 700; color: #64748b; text-transform: uppercase; }
+          .kpi-value { font-size: 14px; font-weight: 800; color: #0f172a; margin-top: 2px; }
           @media print {
             body { padding: 0; }
             .no-print { display: none; }
@@ -238,19 +290,36 @@ export function printMachineMasterReport(
       </head>
       <body>
         ${headerHtml}
-        <div style="margin: 8px 0; font-size: 11px; display: flex; justify-content: space-between; color: #64748b;">
-          <span><strong>Total Registered Machines:</strong> ${machines.length}</span>
-          <span><strong>Operational:</strong> ${machines.filter((m) => m.currentCondition === 'OPERATIONAL').length} | <strong>Breakdown/Maintenance:</strong> ${machines.filter((m) => m.currentCondition !== 'OPERATIONAL').length}</span>
+        
+        <div class="summary-strip">
+          <div class="kpi-box">
+            <div class="kpi-title">Total Fleet Assets &amp; Physical Units</div>
+            <div class="kpi-value">${machines.length} entries &bull; <span style="color: #0284c7;">${totalPhysicalUnits} units</span></div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-title">Operational Units</div>
+            <div class="kpi-value" style="color: #166534;">${operationalUnits} units (${totalPhysicalUnits > 0 ? Math.round((operationalUnits / totalPhysicalUnits) * 100) : 100}%)</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-title">Maintenance / Breakdown</div>
+            <div class="kpi-value" style="color: #b91c1c;">${nonOperationalUnits} units</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-title">Total Equipment Valuation</div>
+            <div class="kpi-value">$${totalValuation.toLocaleString()} USD</div>
+          </div>
         </div>
+
         <table>
           <thead>
             <tr>
               <th>Machine ID</th>
               <th>Machine Description</th>
-              <th>Brand & Model</th>
+              <th>Brand &amp; Model</th>
               <th>Serial Number</th>
-              <th>Unit & Floor</th>
-              <th>Section & Line</th>
+              <th style="text-align: center;">Qty</th>
+              <th>Unit &amp; Floor</th>
+              <th>Section &amp; Line</th>
               <th>Purchase Date</th>
               <th style="text-align: center;">Condition</th>
               <th>Operator</th>
@@ -260,9 +329,11 @@ export function printMachineMasterReport(
             ${rowsHtml}
           </tbody>
         </table>
+        
         <div style="margin-top: 30px;">
           ${footerHtml}
         </div>
+
         <script>
           window.onload = function() {
             setTimeout(function() {

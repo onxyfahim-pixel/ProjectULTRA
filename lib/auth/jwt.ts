@@ -114,6 +114,29 @@ export const DEMO_USERS: AppUser[] = [
     isSuperAdmin: false,
     createdAt: '2026-01-01T00:00:00.000Z',
   },
+  {
+    id: 'usr_buyer_hm',
+    username: 'hm.buyer',
+    name: 'Henrik Lindqvist (H&M QA)',
+    email: 'henrik.qa@hm-group.com',
+    role: 'Buyer Representative',
+    department: 'Buyer Quality & Compliance Portal',
+    designation: 'Regional Buyer QA Auditor (H&M Group)',
+    phone: '+46 8 796 5500',
+    employeeId: 'BUYER-HM-2026',
+    factoryUnit: 'All Units (Buyer Portal)',
+    assignedBuyer: 'H&M',
+    workShift: 'Global Portal Access (24/7)',
+    emergencyContact: '+880 1711-234567',
+    timezone: 'Europe/Stockholm (CET)',
+    language: 'English (International)',
+    bio: 'External Buyer Representative & Compliance Auditor with scoped visibility into assigned buyer POs, PPM sign-offs, lab test reports, and AQL final inspections.',
+    avatarUrl: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&h=100&fit=crop&crop=face',
+    password: 'buyer',
+    isActive: true,
+    isSuperAdmin: false,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  },
 ];
 
 export function signToken(user: UserSession): string {
@@ -131,6 +154,7 @@ export function signToken(user: UserSession): string {
       designation: user.designation,
       employeeId: user.employeeId,
       factoryUnit: user.factoryUnit,
+      assignedBuyer: user.assignedBuyer,
       workShift: user.workShift,
       emergencyContact: user.emergencyContact,
       timezone: user.timezone,
@@ -157,6 +181,7 @@ export function verifyToken(token: string): UserSession | null {
       designation?: string;
       employeeId?: string;
       factoryUnit?: string;
+      assignedBuyer?: string;
       workShift?: string;
       emergencyContact?: string;
       timezone?: string;
@@ -172,11 +197,17 @@ export function verifyToken(token: string): UserSession | null {
       role: decoded.role,
       department: decoded.department,
       avatarUrl: decoded.avatarUrl,
-      isSuperAdmin: decoded.isSuperAdmin || decoded.role === 'ADMIN',
+      isSuperAdmin: Boolean(
+        decoded.isSuperAdmin ||
+          decoded.role === 'ADMIN' ||
+          decoded.role === 'Super Admin' ||
+          decoded.role === 'super_admin'
+      ),
       phone: decoded.phone,
       designation: decoded.designation,
       employeeId: decoded.employeeId,
       factoryUnit: decoded.factoryUnit,
+      assignedBuyer: decoded.assignedBuyer,
       workShift: decoded.workShift,
       emergencyContact: decoded.emergencyContact,
       timezone: decoded.timezone,
@@ -188,7 +219,40 @@ export function verifyToken(token: string): UserSession | null {
   }
 }
 
+const ROLE_SYNONYMS: Record<string, string[]> = {
+  ADMIN: ['ADMIN', 'SUPER ADMIN', 'SUPER_ADMIN'],
+  'SUPER ADMIN': ['ADMIN', 'SUPER ADMIN', 'SUPER_ADMIN'],
+  SUPER_ADMIN: ['ADMIN', 'SUPER ADMIN', 'SUPER_ADMIN'],
+  QA_MANAGER: ['QA_MANAGER', 'QC MANAGER', 'QC_MANAGER', 'QUALITY MANAGER'],
+  'QC MANAGER': ['QA_MANAGER', 'QC MANAGER', 'QC_MANAGER', 'QUALITY MANAGER'],
+  QC_MANAGER: ['QA_MANAGER', 'QC MANAGER', 'QC_MANAGER', 'QUALITY MANAGER'],
+  WAREHOUSE_INSPECTOR: ['WAREHOUSE_INSPECTOR', 'INSPECTOR', 'QC INSPECTOR', 'WAREHOUSE MANAGER'],
+  INSPECTOR: ['WAREHOUSE_INSPECTOR', 'INSPECTOR', 'QC INSPECTOR'],
+  PRODUCTION_HEAD: ['PRODUCTION_HEAD', 'PLANNING & IE MANAGER', 'PRODUCTION MANAGER', 'PLANNING MANAGER'],
+  'PLANNING & IE MANAGER': ['PRODUCTION_HEAD', 'PLANNING & IE MANAGER', 'PRODUCTION MANAGER', 'PLANNING MANAGER'],
+  OPERATOR: ['OPERATOR', 'VIEWER', 'READ ONLY'],
+  VIEWER: ['OPERATOR', 'VIEWER', 'READ ONLY'],
+  BUYER_REP: ['BUYER_REP', 'BUYER REPRESENTATIVE', 'BUYER'],
+  'BUYER REPRESENTATIVE': ['BUYER_REP', 'BUYER REPRESENTATIVE', 'BUYER'],
+};
+
+export function normalizeRoleKey(role: string | undefined | null): string {
+  return String(role || '').trim().toUpperCase();
+}
+
+export function isAdminRole(role: string | undefined | null): boolean {
+  const norm = normalizeRoleKey(role);
+  return norm === 'ADMIN' || norm === 'SUPER ADMIN' || norm === 'SUPER_ADMIN';
+}
+
 export function hasPermission(role: Role, requiredRoles: Role[]): boolean {
-  if (role === 'ADMIN') return true;
-  return requiredRoles.includes(role);
+  if (isAdminRole(role)) return true;
+  if (!role || !requiredRoles || requiredRoles.length === 0) return false;
+  const userNorm = normalizeRoleKey(role);
+  const userAliases = ROLE_SYNONYMS[userNorm] || [userNorm];
+  return requiredRoles.some((req) => {
+    const reqNorm = normalizeRoleKey(req);
+    const reqAliases = ROLE_SYNONYMS[reqNorm] || [reqNorm];
+    return userAliases.some((a) => reqAliases.includes(a));
+  });
 }

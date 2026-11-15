@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Search,
   Plus,
@@ -15,6 +15,8 @@ import {
   Clock,
   RotateCcw,
   CheckSquare,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import {
   PreventiveMaintenanceRecord,
@@ -52,6 +54,14 @@ export function PreventiveMaintenanceTable({
   const [frequencyFilter, setFrequencyFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, frequencyFilter, statusFilter, pageSize]);
+
   const filteredRecords = useMemo(() => {
     return records.filter((r) => {
       const q = searchTerm.toLowerCase();
@@ -69,6 +79,12 @@ export function PreventiveMaintenanceTable({
       return matchesSearch && matchesFrequency && matchesStatus;
     });
   }, [records, searchTerm, frequencyFilter, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / pageSize));
+  const paginatedRecords = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredRecords.slice(start, start + pageSize);
+  }, [filteredRecords, currentPage, pageSize]);
 
   const overdueCount = records.filter((r) => r.status === 'OVERDUE').length;
 
@@ -230,7 +246,7 @@ export function PreventiveMaintenanceTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-            {filteredRecords.length === 0 ? (
+            {paginatedRecords.length === 0 ? (
               <tr>
                 <td colSpan={10} className="p-12 text-center text-slate-400">
                   <div className="flex flex-col items-center justify-center space-y-2">
@@ -240,7 +256,7 @@ export function PreventiveMaintenanceTable({
                 </td>
               </tr>
             ) : (
-              filteredRecords.map((r) => (
+              paginatedRecords.map((r) => (
                 <tr
                   key={r.id}
                   className="hover:bg-slate-50/90 dark:hover:bg-slate-800/50 transition-colors group"
@@ -366,13 +382,65 @@ export function PreventiveMaintenanceTable({
         </table>
       </div>
 
-      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-2">
-        <span>
-          Showing <strong>{filteredRecords.length}</strong> of <strong>{records.length}</strong> PM schedules
-        </span>
-        <span className="text-[11px] text-slate-400">
-          Standard 11 critical checking points verified on every factory inspection cycle.
-        </span>
+      {/* Pagination Footer */}
+      <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400 shadow-xs">
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+            <span>Rows per page:</span>
+            <select
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setCurrentPage(1);
+              }}
+              className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+            >
+              <option value={5}>5</option>
+              <option value={10}>10</option>
+              <option value={25}>25</option>
+              <option value={50}>50</option>
+            </select>
+          </div>
+          <span>
+            Showing <strong>{filteredRecords.length > 0 ? (currentPage - 1) * pageSize + 1 : 0}</strong> &ndash;{' '}
+            <strong>{Math.min(currentPage * pageSize, filteredRecords.length)}</strong> of <strong>{filteredRecords.length}</strong> PM schedules
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+            disabled={currentPage <= 1}
+            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          {Array.from({ length: totalPages }).map((_, i) => (
+            <button
+              key={i + 1}
+              type="button"
+              onClick={() => setCurrentPage(i + 1)}
+              className={`w-7 h-7 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                currentPage === i + 1
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              {i + 1}
+            </button>
+          ))}
+
+          <button
+            type="button"
+            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+            disabled={currentPage >= totalPages}
+            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
       </div>
     </div>
   );

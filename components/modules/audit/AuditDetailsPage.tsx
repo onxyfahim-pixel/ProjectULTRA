@@ -898,22 +898,24 @@ export function AuditDetailsPage({
                               <Camera className="w-3.5 h-3.5 text-blue-600" />
                               <span>Image Evidences ({photos.length})</span>
                             </span>
-                            <label className="text-blue-600 hover:text-blue-800 cursor-pointer flex items-center gap-1 font-bold text-[11px] bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200 hover:bg-blue-100 transition-colors">
-                              <Plus className="w-3 h-3" />
-                              <span>+ Attach More Images</span>
-                              <input
-                                type="file"
-                                accept="image/*"
-                                multiple
-                                className="hidden"
-                                onChange={(e) => {
-                                  if (e.target.files && e.target.files.length > 0) {
-                                    handleDetailsPhotosUpload(item.id, e.target.files);
-                                    e.target.value = '';
-                                  }
-                                }}
-                              />
-                            </label>
+                            {canEdit && (
+                              <label className="text-blue-600 hover:text-blue-800 cursor-pointer flex items-center gap-1 font-bold text-[11px] bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200 hover:bg-blue-100 transition-colors">
+                                <Plus className="w-3 h-3" />
+                                <span>+ Attach More Images</span>
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  multiple
+                                  className="hidden"
+                                  onChange={(e) => {
+                                    if (e.target.files && e.target.files.length > 0) {
+                                      handleDetailsPhotosUpload(item.id, e.target.files);
+                                      e.target.value = '';
+                                    }
+                                  }}
+                                />
+                              </label>
+                            )}
                           </div>
                           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                             {photos.map((photo, pIdx) => (
@@ -939,7 +941,7 @@ export function AuditDetailsPage({
                             ))}
                           </div>
                         </div>
-                      ) : (
+                      ) : canEdit ? (
                         <label className="p-3 rounded-xl bg-slate-50/50 hover:bg-blue-50/30 border border-dashed border-slate-200 hover:border-blue-400 text-slate-500 hover:text-blue-700 text-center flex items-center justify-center gap-2 h-full cursor-pointer transition-colors">
                           <Camera className="w-4 h-4 text-blue-600" />
                           <span className="text-xs font-semibold">Select & Upload Image Evidences (Multiple)</span>
@@ -956,6 +958,11 @@ export function AuditDetailsPage({
                             }}
                           />
                         </label>
+                      ) : (
+                        <div className="p-3 rounded-xl bg-slate-50/50 border border-dashed border-slate-200 text-slate-400 text-center flex items-center justify-center gap-2 h-full text-xs">
+                          <Camera className="w-4 h-4 opacity-50" />
+                          <span>No image evidence attached</span>
+                        </div>
                       )}
                     </div>
                   </div>

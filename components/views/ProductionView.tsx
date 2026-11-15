@@ -62,11 +62,12 @@ import {
   getProductionLines,
   getProductionUnits,
   getProductionSections,
+  getProductionFloors,
   INITIAL_PRODUCTION_UNITS,
   INITIAL_PRODUCTION_SECTIONS,
   INITIAL_PRODUCTION_LINES,
 } from '@/lib/db/production-management-store';
-import { ProductionUnit, ProductionSection, ProductionLine } from '@/lib/types/production-management';
+import { ProductionUnit, ProductionSection, ProductionLine, ProductionFloor } from '@/lib/types/production-management';
 import {
   getProductionRecords,
   saveProductionRecords,
@@ -181,6 +182,7 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
 
   // Filters & Dropdowns
   const [unitFilter, setUnitFilter] = useState('ALL');
+  const [floorFilter, setFloorFilter] = useState('ALL');
   const [sectionFilter, setSectionFilter] = useState('ALL');
   const [lineFilter, setLineFilter] = useState('ALL');
   const [buyerFilter, setBuyerFilter] = useState('ALL');
@@ -259,6 +261,7 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
 
   // Production Management Data (Reactive to management store updates)
   const [managedUnits, setManagedUnits] = useState<ProductionUnit[]>([]);
+  const [managedFloors, setManagedFloors] = useState<ProductionFloor[]>([]);
   const [managedSections, setManagedSections] = useState<ProductionSection[]>([]);
   const [managedLines, setManagedLines] = useState<ProductionLine[]>([]);
   const [managementLinesCount, setManagementLinesCount] = useState<number>(8);
@@ -266,16 +269,22 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
   React.useEffect(() => {
     const refreshManagementData = () => {
       const units = getProductionUnits();
+      const fls = getProductionFloors();
       const sections = getProductionSections();
       const lines = getProductionLines();
       setManagedUnits(units);
+      setManagedFloors(fls);
       setManagedSections(sections);
       setManagedLines(lines);
       setManagementLinesCount(lines.length);
     };
     refreshManagementData();
     window.addEventListener('erp_production_management_updated', refreshManagementData);
-    return () => window.removeEventListener('erp_production_management_updated', refreshManagementData);
+    window.addEventListener('erp_production_floors_updated', refreshManagementData);
+    return () => {
+      window.removeEventListener('erp_production_management_updated', refreshManagementData);
+      window.removeEventListener('erp_production_floors_updated', refreshManagementData);
+    };
   }, []);
 
   const updateOrders = (updated: ProductionOrder[]) => {
@@ -329,15 +338,31 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
     return u === f || u.includes(f) || f.includes(u);
   };
 
-  // Real dynamic KPIs linked directly from matching production records in date + unit + section + line filters
+  const matchesFloorFilter = (o: ProductionOrder, filter: string): boolean => {
+    if (filter === 'ALL') return true;
+    const f = filter.toLowerCase().trim();
+    const orderFloor = (o.floor || '').toLowerCase().trim();
+    if (orderFloor === f || orderFloor.includes(f) || f.includes(orderFloor)) return true;
+    const lineObj = managedLines.find(
+      (l) => l.lineCode === o.lineId || l.name === o.sewingLine || l.id === o.lineId
+    );
+    if (lineObj && lineObj.floor) {
+      const lf = lineObj.floor.toLowerCase().trim();
+      return lf === f || lf.includes(f) || f.includes(lf);
+    }
+    return false;
+  };
+
+  // Real dynamic KPIs linked directly from matching production records in date + unit + floor + section + line filters
   const summaryOrders = useMemo(() => {
     return dateFilteredOrders.filter((o) => {
       const matchesUnit = matchesUnitFilter(o, unitFilter);
+      const matchesFloor = matchesFloorFilter(o, floorFilter);
       const matchesSection = matchesSectionFilter(o, sectionFilter);
       const matchesLine = matchesLineFilter(o, lineFilter);
-      return matchesUnit && matchesSection && matchesLine;
+      return matchesUnit && matchesFloor && matchesSection && matchesLine;
     });
-  }, [dateFilteredOrders, unitFilter, sectionFilter, lineFilter]);
+  }, [dateFilteredOrders, unitFilter, floorFilter, sectionFilter, lineFilter, managedLines]);
 
   // Section Quantities Breakdown (Sewing, Finishing, Cutting, Packing, Other)
   const sectionBreakdown = useMemo(() => {
@@ -569,8 +594,23 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
     });
   }, [managedSections, availableUnits, unitFilter, managedLines]);
 
+  // Available Floors filtered by selected unit
+  const availableFloors = useMemo<ProductionFloor[]>(() => {
+    const list = managedFloors.length > 0 ? managedFloors : [];
+    const activeFloors = list.filter((f) => f.status !== 'INACTIVE');
+    if (unitFilter === 'ALL') return activeFloors;
+    const selUnit = availableUnits.find(
+      (u) => u.name === unitFilter || u.id === unitFilter || u.unitCode === unitFilter
+    );
+    return activeFloors.filter((f) =>
+      (selUnit && (f.unitId === selUnit.id || f.unitName === selUnit.name)) ||
+      f.unitName === unitFilter ||
+      f.unitId === unitFilter
+    );
+  }, [managedFloors, availableUnits, unitFilter]);
+
   // Connected Lines:
-  // Filtered by selected unit AND selected section
+  // Filtered by selected unit AND floor AND selected section
   const availableLines = useMemo<ProductionLine[]>(() => {
     const allLines: ProductionLine[] = managedLines.length > 0 ? managedLines : INITIAL_PRODUCTION_LINES;
     const activeLines = allLines.filter((l: ProductionLine) => l.status !== 'INACTIVE');
@@ -589,6 +629,15 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
         if (!matchesUnit) return false;
       }
 
+      // Floor match
+      if (floorFilter !== 'ALL') {
+        const matchesFloor =
+          l.floor === floorFilter ||
+          (l.floor && l.floor.toLowerCase().includes(floorFilter.toLowerCase())) ||
+          (floorFilter && floorFilter.toLowerCase().includes(l.floor?.toLowerCase() || ''));
+        if (!matchesFloor) return false;
+      }
+
       // Section match
       if (sectionFilter !== 'ALL') {
         const matchesSection =
@@ -600,7 +649,7 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
 
       return true;
     });
-  }, [managedLines, availableUnits, unitFilter, sectionFilter]);
+  }, [managedLines, availableUnits, unitFilter, floorFilter, sectionFilter]);
 
   // Cascading Filter Handlers
   const handleUnitFilterChange = (newUnit: string) => {
@@ -610,6 +659,19 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
     const selUnit = availableUnits.find(
       (u) => u.name === newUnit || u.id === newUnit || u.unitCode === newUnit
     );
+
+    // Validate Floor Filter
+    if (floorFilter !== 'ALL') {
+      const validFloors = managedFloors.filter((f) =>
+        (selUnit && (f.unitId === selUnit.id || f.unitName === selUnit.name)) ||
+        f.unitName === newUnit ||
+        f.unitId === newUnit
+      );
+      if (!validFloors.some((f) => f.name === floorFilter)) {
+        setFloorFilter('ALL');
+      }
+    }
+
     const allSecs: ProductionSection[] = managedSections.length > 0 ? managedSections : INITIAL_PRODUCTION_SECTIONS;
     const validSections = allSecs.filter((s: ProductionSection) => {
       const belongs =
@@ -629,6 +691,20 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
     if (sectionFilter !== 'ALL' && !validSections.some((s: ProductionSection) => s.name === sectionFilter)) {
       setSectionFilter('ALL');
       setLineFilter('ALL');
+    }
+  };
+
+  const handleFloorFilterChange = (newFloor: string) => {
+    setFloorFilter(newFloor);
+    if (newFloor === 'ALL') return;
+
+    if (lineFilter !== 'ALL') {
+      const matchingLine = managedLines.find(
+        (l) => (l.name === lineFilter || l.lineCode === lineFilter || l.id === lineFilter) && l.floor === newFloor
+      );
+      if (!matchingLine) {
+        setLineFilter('ALL');
+      }
     }
   };
 
@@ -669,17 +745,18 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
     return Array.from(new Set(orders.map((o) => o.buyer))).filter(Boolean);
   }, [orders]);
 
-  // Filtered Orders for the DataTable (combines date filter + unit/section/line/buyer/status)
+  // Filtered Orders for the DataTable (combines date filter + unit/floor/section/line/buyer/status)
   const filteredOrders = useMemo(() => {
     return dateFilteredOrders.filter((o) => {
       const matchesUnit = matchesUnitFilter(o, unitFilter);
+      const matchesFloor = matchesFloorFilter(o, floorFilter);
       const matchesSection = matchesSectionFilter(o, sectionFilter);
       const matchesLine = matchesLineFilter(o, lineFilter);
       const matchesBuyer = buyerFilter === 'ALL' || o.buyer === buyerFilter;
       const matchesStatus = statusFilter === 'ALL' || o.status === statusFilter;
-      return matchesUnit && matchesSection && matchesLine && matchesBuyer && matchesStatus;
+      return matchesUnit && matchesFloor && matchesSection && matchesLine && matchesBuyer && matchesStatus;
     });
-  }, [dateFilteredOrders, unitFilter, sectionFilter, lineFilter, buyerFilter, statusFilter]);
+  }, [dateFilteredOrders, unitFilter, floorFilter, sectionFilter, lineFilter, buyerFilter, statusFilter, managedLines]);
 
   // Save / Update Handler
   const handleSaveOrder = (data: NewProductionOrderData) => {
@@ -695,6 +772,7 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
             styleName: data.styleName,
             styleNumber: data.styleNumber,
             unit: data.unit,
+            floor: data.floor || o.floor,
             section: data.section,
             targetQuantity: data.targetQuantity,
             completedQuantity: data.completedQuantity,
@@ -751,6 +829,7 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
         styleName: data.styleName,
         styleNumber: data.styleNumber,
         unit: data.unit,
+        floor: data.floor || (data.lineId ? managedLines.find((l) => l.lineCode === data.lineId || l.name === data.sewingLine)?.floor : undefined),
         section: data.section,
         targetQuantity: data.targetQuantity,
         completedQuantity: data.completedQuantity,
@@ -1008,6 +1087,11 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
               <Building2 className="w-3 h-3 text-slate-500 shrink-0" />
               <span>{row.unit ? row.unit.split('(')[0].trim() : 'Unit 01'}</span>
             </span>
+            {row.floor && (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
+                <span>{row.floor.split('(')[0].trim()}</span>
+              </span>
+            )}
             {row.section && (
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
                 <Layers className="w-3 h-3 text-indigo-500 shrink-0" />
@@ -2116,6 +2200,23 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
                         {availableUnits.map((u) => (
                           <option key={u.id || u.name} value={u.name}>
                             {u.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Floor Filter (Connected to Unit) */}
+                    <div className="flex items-center gap-1">
+                      <Layers className="w-3.5 h-3.5 text-sky-500" />
+                      <select
+                        value={floorFilter}
+                        onChange={(e) => handleFloorFilterChange(e.target.value)}
+                        className="px-2.5 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-sky-500 cursor-pointer max-w-[170px]"
+                      >
+                        <option value="ALL">All Floors ({availableFloors.length})</option>
+                        {availableFloors.map((fl) => (
+                          <option key={fl.id || fl.name} value={fl.name}>
+                            {fl.name}
                           </option>
                         ))}
                       </select>

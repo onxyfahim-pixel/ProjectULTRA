@@ -34,9 +34,10 @@ import { useErpAuth } from '@/hooks/use-erp-auth';
 
 interface OverviewTabProps {
   onNavigateTab?: (tabId: SettingsTabId) => void;
+  allowedTabs?: SettingsTabId[];
 }
 
-export function OverviewTab({ onNavigateTab }: OverviewTabProps) {
+export function OverviewTab({ onNavigateTab, allowedTabs }: OverviewTabProps) {
   const { appearance } = useAppearance();
   const { user } = useErpAuth();
 
@@ -285,7 +286,9 @@ export function OverviewTab({ onNavigateTab }: OverviewTabProps) {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          {subsystems.map((sub, index) => {
+          {subsystems
+            .filter((sub) => !allowedTabs || allowedTabs.includes(sub.id))
+            .map((sub) => {
             const Icon = sub.icon;
             return (
               <div

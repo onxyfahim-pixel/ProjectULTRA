@@ -249,6 +249,40 @@ export const DEFAULT_SYSTEM_ROLES: RoleDefinition[] = [
     updatedAt: '2026-01-01T00:00:00Z',
   },
   {
+    id: 'buyer_rep',
+    name: 'Buyer Representative',
+    description: 'External Buyer Portal access scoped to assigned buyer orders, AQL inspections, PPM sign-offs, lab testing, traceability, and compliance certificates.',
+    isSystemRole: false,
+    permissions: (() => {
+      const p = createEmptyPermissions();
+      const buyerModules = [
+        'dashboard',
+        'buyer_order',
+        'ppm_meeting',
+        'inspections',
+        'testing',
+        'traceability',
+        'certificate',
+        'report_analysis',
+        'customer_complaint',
+      ];
+      buyerModules.forEach((id) => {
+        p[id] = {
+          view: true,
+          create: false,
+          edit: false,
+          delete: false,
+          export: true,
+          approve: id === 'ppm_meeting' || id === 'inspections',
+          review: id === 'ppm_meeting' || id === 'inspections',
+        };
+      });
+      return p;
+    })(),
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+  },
+  {
     id: 'viewer',
     name: 'Viewer',
     description: 'Read-only access to dashboards and reports.',
@@ -271,3 +305,30 @@ export const DEFAULT_SYSTEM_ROLES: RoleDefinition[] = [
     updatedAt: '2026-01-01T00:00:00Z',
   },
 ];
+
+const ROLE_ID_ALIASES: Record<string, string> = {
+  admin: 'super_admin',
+  superadmin: 'super_admin',
+  super_admin: 'super_admin',
+  qamanager: 'qc_manager',
+  qcmanager: 'qc_manager',
+  qualitymanager: 'qc_manager',
+  warehouseinspector: 'inspector',
+  qcinspector: 'inspector',
+  productionhead: 'planning_ie_manager',
+  productionmanager: 'planning_ie_manager',
+  planningmanager: 'planning_ie_manager',
+  operator: 'viewer',
+  readonly: 'viewer',
+  buyerrep: 'buyer_rep',
+  buyerrepresentative: 'buyer_rep',
+  buyer: 'buyer_rep',
+};
+
+/**
+ * Resolves a role ID, display name, or legacy alias to its canonical role ID.
+ */
+export function resolveCanonicalRoleId(idOrName: string): string {
+  const clean = (idOrName || '').trim().toLowerCase().replace(/[\s_-]+/g, '');
+  return ROLE_ID_ALIASES[clean] || idOrName;
+}

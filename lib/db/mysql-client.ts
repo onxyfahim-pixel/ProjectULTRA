@@ -23,10 +23,10 @@ function getMysqlConfig(): PoolOptions {
         password: decodeURIComponent(url.password || ''),
         database: url.pathname ? url.pathname.replace(/^\//, '') : 'garments_erp',
         waitForConnections: true,
-        connectionLimit: 15,
-        maxIdle: 5,
+        connectionLimit: parseInt(process.env.MYSQL_POOL_SIZE || '30', 10),
+        maxIdle: 10,
         idleTimeout: 30000,
-        queueLimit: 0,
+        queueLimit: 200,
         enableKeepAlive: true,
         keepAliveInitialDelay: 0,
         connectTimeout: 8000,
@@ -43,10 +43,10 @@ function getMysqlConfig(): PoolOptions {
     password: process.env.MYSQL_PASSWORD || '',
     database: process.env.MYSQL_DATABASE || 'garments_erp',
     waitForConnections: true,
-    connectionLimit: 15,
-    maxIdle: 5,
+    connectionLimit: parseInt(process.env.MYSQL_POOL_SIZE || '30', 10),
+    maxIdle: 10,
     idleTimeout: 30000,
-    queueLimit: 0,
+    queueLimit: 200,
     enableKeepAlive: true,
     keepAliveInitialDelay: 0,
     connectTimeout: 8000,
@@ -161,6 +161,24 @@ export class MySqlDatabaseManager {
     }
   }
 
+  public async withTransaction<T>(fn: (conn: mysql.PoolConnection) => Promise<T>): Promise<T> {
+    const pool = this.getPool();
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      const result = await fn(conn);
+      await conn.commit();
+      return result;
+    } catch (err) {
+      try {
+        await conn.rollback();
+      } catch (_) {}
+      throw err;
+    } finally {
+      conn.release();
+    }
+  }
+
   public async updateConfig(newConfig: Partial<PoolOptions>): Promise<boolean> {
     if (this.pool) {
       try {
@@ -176,10 +194,10 @@ export class MySqlDatabaseManager {
       ...base,
       ...newConfig,
       waitForConnections: true,
-      connectionLimit: 15,
-      maxIdle: 5,
+      connectionLimit: parseInt(process.env.MYSQL_POOL_SIZE || '30', 10),
+      maxIdle: 10,
       idleTimeout: 30000,
-      queueLimit: 0,
+      queueLimit: 200,
       enableKeepAlive: true,
       keepAliveInitialDelay: 0,
       connectTimeout: 8000,
@@ -312,6 +330,19 @@ export class MySqlDatabaseManager {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
       `);
 
+      // 1b. Per-Record Relational Module Storage (Concurrent row-level delta persistence)
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS module_records (
+          module_key VARCHAR(100) NOT NULL,
+          record_id VARCHAR(191) NOT NULL,
+          record_data JSON NOT NULL,
+          updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          PRIMARY KEY (module_key, record_id),
+          INDEX idx_mr_module (module_key),
+          INDEX idx_mr_updated (updated_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+
       // 2. Buyer Orders Table (Comprehensive order details + 9-Stage WIP Record)
       await pool.query(`
         CREATE TABLE IF NOT EXISTS buyer_orders (
@@ -382,6 +413,7 @@ export class MySqlDatabaseManager {
           quality_inspector VARCHAR(191),
           status VARCHAR(50) DEFAULT 'RUNNING',
           remarks TEXT,
+          raw_data JSON,
           created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
           updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
           INDEX idx_pr_order (order_number),
@@ -433,6 +465,7 @@ export class MySqlDatabaseManager {
           buyer_name VARCHAR(191),
           bom_item_id VARCHAR(191),
           updated_by VARCHAR(191) NOT NULL,
+          raw_data JSON,
           created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
           last_updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
           INDEX idx_inv_sku (sku),
@@ -464,6 +497,7 @@ export class MySqlDatabaseManager {
           size_breakdown JSON,
           inspection_type VARCHAR(100),
           po_number VARCHAR(191),
+          raw_data JSON,
           created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
           updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
           INDEX idx_ir_code (inspection_code),
@@ -576,6 +610,15 @@ export class MySqlDatabaseManager {
       try {
         await pool.query('ALTER TABLE production_records ADD COLUMN unit VARCHAR(191) AFTER section');
       } catch (_) {}
+      try {
+        await pool.query('ALTER TABLE production_records ADD COLUMN raw_data JSON');
+      } catch (_) {}
+      try {
+        await pool.query('ALTER TABLE inventory_items ADD COLUMN raw_data JSON');
+      } catch (_) {}
+      try {
+        await pool.query('ALTER TABLE inspection_records ADD COLUMN raw_data JSON');
+      } catch (_) {}
 
       this.isConnected = true;
       this.hasInitializedSchema = true;
@@ -604,6 +647,7 @@ export class MySqlDatabaseManager {
         'audit_logs',
         'users',
         'module_store',
+        'module_records',
       ];
 
       const stats: TableStat[] = [];
@@ -806,6 +850,19 @@ export class MySqlDatabaseManager {
   }
 
   // --- Production Records (Daily & Hourly Floor Records) ---
+  private parseRawData(raw: any): Record<string, any> {
+    if (!raw) return {};
+    if (typeof raw === 'object') return raw;
+    if (typeof raw === 'string') {
+      try {
+        return JSON.parse(raw) || {};
+      } catch {
+        return {};
+      }
+    }
+    return {};
+  }
+
   public async loadProductionRecords(): Promise<ProductionOrder[]> {
     if (!this.isConnected) return [];
     try {
@@ -813,29 +870,33 @@ export class MySqlDatabaseManager {
       const [rows]: [any[], any] = await pool.query(
         'SELECT * FROM production_records ORDER BY created_at DESC'
       );
-      return rows.map((r) => ({
-        id: r.id,
-        orderNumber: r.order_number,
-        styleName: r.style_name,
-        buyer: r.buyer,
-        sewingLine: r.sewing_line,
-        lineId: r.line_id || undefined,
-        section: r.section || 'Sewing Floor',
-        unit: r.unit || 'Unit 01 (Dhaka Complex)',
-        recordDate: r.record_date || '',
-        targetQuantity: Number(r.target_quantity) || 0,
-        completedQuantity: Number(r.completed_quantity) || 0,
-        totalDefects: Number(r.total_defects) || 0,
-        defectRate: Number(r.defect_rate) || 0,
-        dhuRate: Number(r.dhu_rate) || 0,
-        rftRate: Number(r.rft_rate) || 100,
-        hourlyReports: typeof r.hourly_reports === 'string' ? JSON.parse(r.hourly_reports) : r.hourly_reports,
-        qualityInspector: r.quality_inspector || undefined,
-        status: r.status || 'RUNNING',
-        remarks: r.remarks || undefined,
-        dueDate: r.due_date ? new Date(r.due_date).toISOString() : new Date().toISOString(),
-        createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
-      }));
+      return rows.map((r) => {
+        const raw = this.parseRawData(r.raw_data);
+        return {
+          ...raw,
+          id: r.id,
+          orderNumber: r.order_number,
+          styleName: r.style_name,
+          buyer: r.buyer,
+          sewingLine: r.sewing_line,
+          lineId: r.line_id || raw.lineId || undefined,
+          section: r.section || raw.section || 'Sewing Floor',
+          unit: r.unit || raw.unit || 'Unit 01 (Dhaka Complex)',
+          recordDate: r.record_date || raw.recordDate || '',
+          targetQuantity: Number(r.target_quantity) || 0,
+          completedQuantity: Number(r.completed_quantity) || 0,
+          totalDefects: Number(r.total_defects) || 0,
+          defectRate: Number(r.defect_rate) || 0,
+          dhuRate: Number(r.dhu_rate) || 0,
+          rftRate: Number(r.rft_rate) || 100,
+          hourlyReports: typeof r.hourly_reports === 'string' ? JSON.parse(r.hourly_reports) : r.hourly_reports,
+          qualityInspector: r.quality_inspector || raw.qualityInspector || undefined,
+          status: r.status || 'RUNNING',
+          remarks: r.remarks || raw.remarks || undefined,
+          dueDate: raw.dueDate || (r.due_date ? new Date(r.due_date).toISOString() : new Date().toISOString()),
+          createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
+        };
+      });
     } catch (err) {
       console.error('[MySQL Host] Error loading production records:', err);
       return [];
@@ -850,8 +911,8 @@ export class MySqlDatabaseManager {
         INSERT INTO production_records (
           id, order_number, style_name, buyer, sewing_line, line_id, section, unit, record_date,
           target_quantity, completed_quantity, total_defects, defect_rate, dhu_rate, rft_rate,
-          hourly_reports, quality_inspector, status, remarks, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+          hourly_reports, quality_inspector, status, remarks, raw_data, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
         ON DUPLICATE KEY UPDATE
           order_number = VALUES(order_number),
           style_name = VALUES(style_name),
@@ -871,6 +932,7 @@ export class MySqlDatabaseManager {
           quality_inspector = VALUES(quality_inspector),
           status = VALUES(status),
           remarks = VALUES(remarks),
+          raw_data = VALUES(raw_data),
           updated_at = NOW();
       `;
 
@@ -894,6 +956,7 @@ export class MySqlDatabaseManager {
         record.qualityInspector || null,
         record.status || 'RUNNING',
         record.remarks || null,
+        JSON.stringify(record),
       ]);
     } catch (err) {
       console.error('[MySQL Host] Error upserting production record:', err);
@@ -921,30 +984,34 @@ export class MySqlDatabaseManager {
       const [rows]: [any[], any] = await pool.query(
         'SELECT * FROM inventory_items ORDER BY last_updated_at DESC'
       );
-      return rows.map((r) => ({
-        id: r.id,
-        sku: r.sku,
-        styleNumber: r.style_number,
-        fabricType: r.fabric_type,
-        color: r.color,
-        batchLot: r.batch_lot,
-        rollCount: r.roll_count,
-        quantityMeters: r.quantity_meters,
-        qualityGrade: r.quality_grade as QualityGrade,
-        warehouseLocation: r.warehouse_location,
-        status: r.status,
-        unitCost: r.unit_cost,
-        unit: r.unit,
-        category: r.category,
-        supplierName: r.supplier_name,
-        poNumber: r.po_number,
-        buyerOrderId: r.buyer_order_id,
-        buyerName: r.buyer_name,
-        bomItemId: r.bom_item_id,
-        updatedBy: r.updated_by,
-        createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
-        lastUpdatedAt: r.last_updated_at ? new Date(r.last_updated_at).toISOString() : new Date().toISOString(),
-      }));
+      return rows.map((r) => {
+        const raw = this.parseRawData(r.raw_data);
+        return {
+          ...raw,
+          id: r.id,
+          sku: r.sku,
+          styleNumber: r.style_number,
+          fabricType: r.fabric_type,
+          color: r.color,
+          batchLot: r.batch_lot,
+          rollCount: r.roll_count,
+          quantityMeters: r.quantity_meters,
+          qualityGrade: r.quality_grade as QualityGrade,
+          warehouseLocation: r.warehouse_location,
+          status: r.status,
+          unitCost: r.unit_cost,
+          unit: r.unit,
+          category: r.category,
+          supplierName: r.supplier_name,
+          poNumber: r.po_number,
+          buyerOrderId: r.buyer_order_id,
+          buyerName: r.buyer_name,
+          bomItemId: r.bom_item_id,
+          updatedBy: r.updated_by,
+          createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
+          lastUpdatedAt: r.last_updated_at ? new Date(r.last_updated_at).toISOString() : new Date().toISOString(),
+        };
+      });
     } catch (err) {
       console.error('[MySQL Host] Error loading inventory from MySQL:', err);
       return [];
@@ -959,8 +1026,8 @@ export class MySqlDatabaseManager {
         INSERT INTO inventory_items (
           id, sku, style_number, fabric_type, color, batch_lot, roll_count, quantity_meters,
           quality_grade, warehouse_location, status, unit_cost, unit, category, supplier_name,
-          po_number, buyer_order_id, buyer_name, bom_item_id, updated_by, created_at, last_updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          po_number, buyer_order_id, buyer_name, bom_item_id, updated_by, raw_data, created_at, last_updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE
           style_number = VALUES(style_number),
           fabric_type = VALUES(fabric_type),
@@ -980,6 +1047,7 @@ export class MySqlDatabaseManager {
           buyer_name = VALUES(buyer_name),
           bom_item_id = VALUES(bom_item_id),
           updated_by = VALUES(updated_by),
+          raw_data = VALUES(raw_data),
           last_updated_at = NOW();
       `;
 
@@ -1004,6 +1072,7 @@ export class MySqlDatabaseManager {
         item.buyerName || null,
         item.bomItemId || null,
         item.updatedBy,
+        JSON.stringify(item),
         new Date(item.createdAt || Date.now()),
         new Date(item.lastUpdatedAt || Date.now()),
       ]);
@@ -1033,28 +1102,32 @@ export class MySqlDatabaseManager {
       const [rows]: [any[], any] = await pool.query(
         'SELECT * FROM inspection_records ORDER BY created_at DESC'
       );
-      return rows.map((r) => ({
-        id: r.id,
-        inspectionCode: r.inspection_code,
-        styleNumber: r.style_number,
-        lotNumber: r.lot_number,
-        stage: r.stage,
-        sampleSize: r.sample_size,
-        passCount: r.pass_count,
-        defectCount: r.defect_count,
-        majorDefects: r.major_defects,
-        minorDefects: r.minor_defects,
-        criticalDefects: r.critical_defects,
-        status: r.status,
-        inspectorId: r.inspector_id,
-        inspectorName: r.inspector_name,
-        buyer: r.buyer,
-        defects: typeof r.defects === 'string' ? JSON.parse(r.defects) : r.defects || [],
-        sizeBreakdown: typeof r.size_breakdown === 'string' ? JSON.parse(r.size_breakdown) : (r.size_breakdown || undefined),
-        inspectionType: r.inspection_type || undefined,
-        poNumber: r.po_number || undefined,
-        createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
-      }));
+      return rows.map((r) => {
+        const raw = this.parseRawData(r.raw_data);
+        return {
+          ...raw,
+          id: r.id,
+          inspectionCode: r.inspection_code,
+          styleNumber: r.style_number,
+          lotNumber: r.lot_number,
+          stage: r.stage,
+          sampleSize: r.sample_size,
+          passCount: r.pass_count,
+          defectCount: r.defect_count,
+          majorDefects: r.major_defects,
+          minorDefects: r.minor_defects,
+          criticalDefects: r.critical_defects,
+          status: r.status,
+          inspectorId: r.inspector_id,
+          inspectorName: r.inspector_name,
+          buyer: r.buyer,
+          defects: typeof r.defects === 'string' ? JSON.parse(r.defects) : r.defects || [],
+          sizeBreakdown: typeof r.size_breakdown === 'string' ? JSON.parse(r.size_breakdown) : (r.size_breakdown || raw.sizeBreakdown || undefined),
+          inspectionType: r.inspection_type || raw.inspectionType || undefined,
+          poNumber: r.po_number || raw.poNumber || undefined,
+          createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
+        };
+      });
     } catch (err) {
       console.error('[MySQL Host] Error loading inspections from MySQL:', err);
       return [];
@@ -1069,17 +1142,25 @@ export class MySqlDatabaseManager {
         INSERT INTO inspection_records (
           id, inspection_code, style_number, lot_number, stage, sample_size,
           pass_count, defect_count, major_defects, minor_defects, critical_defects,
-          status, inspector_id, inspector_name, buyer, defects, size_breakdown, inspection_type, po_number, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          status, inspector_id, inspector_name, buyer, defects, size_breakdown, inspection_type, po_number, raw_data, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE
+          style_number = VALUES(style_number),
+          lot_number = VALUES(lot_number),
+          stage = VALUES(stage),
+          sample_size = VALUES(sample_size),
           status = VALUES(status),
           pass_count = VALUES(pass_count),
           defect_count = VALUES(defect_count),
           major_defects = VALUES(major_defects),
           minor_defects = VALUES(minor_defects),
           critical_defects = VALUES(critical_defects),
+          buyer = VALUES(buyer),
           defects = VALUES(defects),
           size_breakdown = VALUES(size_breakdown),
+          inspection_type = VALUES(inspection_type),
+          po_number = VALUES(po_number),
+          raw_data = VALUES(raw_data),
           updated_at = NOW();
       `;
 
@@ -1103,10 +1184,23 @@ export class MySqlDatabaseManager {
         record.sizeBreakdown ? JSON.stringify(record.sizeBreakdown) : null,
         record.inspectionType || null,
         (record as any).poNumber || (record.poNumbers && record.poNumbers[0]) || null,
+        JSON.stringify(record),
         new Date(record.createdAt || Date.now()),
       ]);
     } catch (err) {
       console.error('[MySQL Host] Failed inserting inspection to MySQL:', err);
+    }
+  }
+
+  public async deleteInspection(id: string): Promise<boolean> {
+    if (!this.isConnected) return false;
+    try {
+      const pool = this.getPool();
+      await pool.query('DELETE FROM inspection_records WHERE id = ?', [id]);
+      return true;
+    } catch (err) {
+      console.error('[MySQL Host] Error deleting inspection record:', err);
+      return false;
     }
   }
 
@@ -1236,6 +1330,44 @@ export class MySqlDatabaseManager {
       );
     } catch (err) {
       console.error(`[MySQL Host] Failed saving module "${moduleKey}" to MySQL:`, err);
+    }
+  }
+
+  public async upsertModuleRecords(moduleKey: string, records: any[]): Promise<void> {
+    if (!this.isConnected || !Array.isArray(records) || records.length === 0) return;
+    const valid = records.filter((r) => r && typeof r === 'object' && r.id !== undefined && r.id !== null && String(r.id).trim() !== '');
+    if (valid.length === 0) return;
+    try {
+      const pool = this.getPool();
+      const placeholders = valid.map(() => '(?, ?, ?, NOW())').join(', ');
+      const params: any[] = [];
+      for (const rec of valid) {
+        params.push(moduleKey, String(rec.id), JSON.stringify(rec));
+      }
+      await pool.query(
+        `INSERT INTO module_records (module_key, record_id, record_data, updated_at)
+         VALUES ${placeholders}
+         ON DUPLICATE KEY UPDATE record_data = VALUES(record_data), updated_at = NOW()`,
+        params
+      );
+    } catch (err) {
+      console.error(`[MySQL Host] Failed upserting module_records for "${moduleKey}":`, err);
+    }
+  }
+
+  public async deleteModuleRecords(moduleKey: string, recordIds: string[]): Promise<void> {
+    if (!this.isConnected || !Array.isArray(recordIds) || recordIds.length === 0) return;
+    const cleanIds = recordIds.map((id) => String(id).trim()).filter(Boolean);
+    if (cleanIds.length === 0) return;
+    try {
+      const pool = this.getPool();
+      const placeholders = cleanIds.map(() => '?').join(', ');
+      await pool.query(
+        `DELETE FROM module_records WHERE module_key = ? AND record_id IN (${placeholders})`,
+        [moduleKey, ...cleanIds]
+      );
+    } catch (err) {
+      console.error(`[MySQL Host] Failed deleting module_records for "${moduleKey}":`, err);
     }
   }
 
@@ -1490,6 +1622,9 @@ export class MySqlDatabaseManager {
       await pool.query('TRUNCATE TABLE inventory_items');
       await pool.query('TRUNCATE TABLE inspection_records');
       await pool.query('TRUNCATE TABLE module_store');
+      try {
+        await pool.query('TRUNCATE TABLE module_records');
+      } catch (_) {}
       await pool.query('TRUNCATE TABLE planning_records');
       await pool.query('TRUNCATE TABLE production_orders');
       try {
@@ -1506,7 +1641,7 @@ export class MySqlDatabaseManager {
 
 // Global persistent manager instance
 const globalForMysql = globalThis as unknown as { mysqlManager?: MySqlDatabaseManager };
-if (!globalForMysql.mysqlManager || !(globalForMysql.mysqlManager as any).getTelemetry) {
+if (!globalForMysql.mysqlManager || !(globalForMysql.mysqlManager as any).upsertModuleRecords) {
   globalForMysql.mysqlManager = new MySqlDatabaseManager();
 }
 export const mysqlManager = globalForMysql.mysqlManager;

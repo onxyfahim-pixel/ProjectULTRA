@@ -48,7 +48,7 @@ export function JobDescriptionDetailsPage({
   onUpdateStatus,
   showToast,
 }: JobDescriptionDetailsPageProps) {
-  const { canExport } = useModulePermission('job_description');
+  const { canCreate, canEdit, canDelete, canExport } = useModulePermission('job_description');
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const handleStatusChange = (newStatus: JobDescriptionStatus) => {
     const updated: JobDescriptionItem = {
@@ -101,27 +101,31 @@ export function JobDescriptionDetailsPage({
         {/* Action Buttons: Buyer & Order Style */}
         <div className="flex items-center flex-wrap gap-2 shrink-0">
           {/* Status selector */}
-          <select
-            value={job.status || 'ACTIVE'}
-            onChange={(e) => handleStatusChange(e.target.value as JobDescriptionStatus)}
-            className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-50 border border-slate-200 hover:border-slate-300 text-slate-700 cursor-pointer transition-colors"
-          >
-            <option value="ACTIVE">ACTIVE</option>
-            <option value="VACANT">VACANT</option>
-            <option value="UNDER_REVISION">UNDER REVISION</option>
-            <option value="ARCHIVED">ARCHIVED</option>
-          </select>
+          {canEdit && (
+            <select
+              value={job.status || 'ACTIVE'}
+              onChange={(e) => handleStatusChange(e.target.value as JobDescriptionStatus)}
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-50 border border-slate-200 hover:border-slate-300 text-slate-700 cursor-pointer transition-colors"
+            >
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="VACANT">VACANT</option>
+              <option value="UNDER_REVISION">UNDER REVISION</option>
+              <option value="ARCHIVED">ARCHIVED</option>
+            </select>
+          )}
 
 
           {/* Duplicate Button */}
-          <button
-            type="button"
-            onClick={() => onDuplicate(job)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 rounded-lg border border-slate-200 transition-colors cursor-pointer"
-          >
-            <Copy className="w-3.5 h-3.5 text-slate-600" />
-            <span className="hidden sm:inline">Duplicate</span>
-          </button>
+          {canCreate && (
+            <button
+              type="button"
+              onClick={() => onDuplicate(job)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 rounded-lg border border-slate-200 transition-colors cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5 text-slate-600" />
+              <span className="hidden sm:inline">Duplicate</span>
+            </button>
+          )}
 
           {/* Export Button */}
           {canExport && (
@@ -137,24 +141,28 @@ export function JobDescriptionDetailsPage({
           )}
 
           {/* Edit Button */}
-          <button
-            type="button"
-            onClick={() => onEdit(job)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 rounded-lg border border-amber-200 transition-colors cursor-pointer"
-          >
-            <Edit className="w-3.5 h-3.5" />
-            <span>Edit Profile</span>
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => onEdit(job)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 rounded-lg border border-amber-200 transition-colors cursor-pointer"
+            >
+              <Edit className="w-3.5 h-3.5" />
+              <span>Edit Profile</span>
+            </button>
+          )}
 
           {/* Delete Button */}
-          <button
-            type="button"
-            onClick={() => onDelete(job)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg border border-rose-200 transition-colors cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Delete</span>
-          </button>
+          {canDelete && (
+            <button
+              type="button"
+              onClick={() => onDelete(job)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg border border-rose-200 transition-colors cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Delete</span>
+            </button>
+          )}
         </div>
       </div>
 

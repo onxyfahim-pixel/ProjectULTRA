@@ -233,23 +233,27 @@ export function RiskAssessmentDetailsPage({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => onEdit(record)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer shadow-2xs"
-          >
-            <Edit className="w-3.5 h-3.5" />
-            <span>Edit Assessment</span>
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => onEdit(record)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer shadow-2xs"
+            >
+              <Edit className="w-3.5 h-3.5" />
+              <span>Edit Assessment</span>
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={() => onDelete(record)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer shadow-2xs"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span>Delete</span>
-          </button>
+          {canDelete && (
+            <button
+              type="button"
+              onClick={() => onDelete(record)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer shadow-2xs"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -504,11 +508,12 @@ export function RiskAssessmentDetailsPage({
 
                       {/* Status Dropdown */}
                       <select
+                        disabled={!canEdit}
                         value={item.status || 'IN_PROGRESS'}
                         onChange={(e) =>
                           handleUpdateItemStatus(item.id, e.target.value as RiskStatus)
                         }
-                        className="px-2.5 py-1 text-xs font-bold rounded-lg border border-slate-200 bg-slate-50 text-slate-800 cursor-pointer"
+                        className="px-2.5 py-1 text-xs font-bold rounded-lg border border-slate-200 bg-slate-50 text-slate-800 cursor-pointer disabled:cursor-default disabled:opacity-80"
                       >
                         <option value="DRAFT">Draft</option>
                         <option value="IN_PROGRESS">In Progress</option>

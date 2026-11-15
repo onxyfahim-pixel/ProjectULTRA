@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   ArrowLeft,
   Save,
@@ -15,6 +15,9 @@ import {
   Wrench,
   Gauge,
   User,
+  Layers,
+  Plus,
+  X,
 } from 'lucide-react';
 import {
   MachineMasterRecord,
@@ -23,6 +26,13 @@ import {
 } from '@/lib/types/machine-maintenance';
 import { trackEntityCreate } from '@/lib/services/audit-trail-service';
 import { useErpAuth } from '@/hooks/use-erp-auth';
+import {
+  useLiveLocationSync,
+  addQuickUnit,
+  addQuickFloor,
+  addQuickSection,
+  addQuickLine,
+} from './location-sync-service';
 
 interface MachineEntryPageProps {
   existingMachines: MachineMasterRecord[];
@@ -80,10 +90,11 @@ export function MachineEntryPage({
   const [brand, setBrand] = useState('Juki');
   const [model, setModel] = useState('');
   const [serialNumber, setSerialNumber] = useState('');
-  const [unit, setUnit] = useState('Unit 1');
-  const [floor, setFloor] = useState('Floor 2');
+  const [quantity, setQuantity] = useState<number>(1);
+  const [unit, setUnit] = useState('Unit 01 (Dhaka Complex)');
+  const [floor, setFloor] = useState('Floor 2 (Sewing Lines)');
   const [section, setSection] = useState('Sewing Floor');
-  const [line, setLine] = useState('Line 01');
+  const [line, setLine] = useState('Sewing Line 01 (Knit Tops)');
   const [purchaseDate, setPurchaseDate] = useState(new Date().toISOString().split('T')[0]);
   const [supplier, setSupplier] = useState('');
   const [warrantyExpiryDate, setWarrantyExpiryDate] = useState(
@@ -140,8 +151,49 @@ export function MachineEntryPage({
       errs.supplier = 'Supplier name is required.';
     }
 
+    if (!quantity || quantity < 1) {
+      errs.quantity = 'Quantity must be at least 1 unit.';
+    }
+
     setErrors(errs);
     return Object.keys(errs).length === 0;
+  };
+
+  // Dynamically synced options with real-time reactive hook
+  const {
+    unitOptions,
+    floorOptions,
+    sectionOptions,
+    lineOptions,
+    syncVersion,
+  } = useLiveLocationSync(unit, section);
+
+  // Quick addition modal state for on-the-fly line/section/unit/floor addition
+  const [quickAddModal, setQuickAddModal] = useState<'unit' | 'floor' | 'section' | 'line' | null>(null);
+  const [quickName, setQuickName] = useState('');
+  const [quickCode, setQuickCode] = useState('');
+
+  const handleQuickAddSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickName.trim()) return;
+
+    if (quickAddModal === 'unit') {
+      const added = addQuickUnit(quickName, quickCode);
+      setUnit(added.name);
+    } else if (quickAddModal === 'floor') {
+      const added = addQuickFloor(quickName, quickCode, unit);
+      setFloor(added);
+    } else if (quickAddModal === 'section') {
+      const added = addQuickSection(quickName, quickCode, unit);
+      setSection(added.name);
+    } else if (quickAddModal === 'line') {
+      const added = addQuickLine(quickName, quickCode, unit, section, floor);
+      setLine(added.name);
+    }
+
+    setQuickAddModal(null);
+    setQuickName('');
+    setQuickCode('');
   };
 
   const buildMachineRecord = (): MachineMasterRecord => {
@@ -154,6 +206,7 @@ export function MachineEntryPage({
       brand: brand.trim(),
       model: model.trim(),
       serialNumber: serialNumber.trim(),
+      quantity: Math.max(1, Number(quantity) || 1),
       unit,
       floor,
       section,
@@ -449,6 +502,37 @@ export function MachineEntryPage({
               />
             </div>
 
+            {/* Quantity of Machines */}
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  Machine Quantity (Units) *
+                </label>
+                <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded-full border border-blue-200 dark:border-blue-800">
+                  {quantity || 1} {quantity === 1 ? 'Unit' : 'Units'}
+                </span>
+              </div>
+              <input
+                type="number"
+                min="1"
+                max="999"
+                value={quantity}
+                onChange={(e) => {
+                  const val = parseInt(e.target.value);
+                  setQuantity(isNaN(val) ? 1 : Math.max(1, val));
+                  if (errors.quantity) setErrors((prev) => ({ ...prev, quantity: '' }));
+                }}
+                className={`w-full px-3.5 py-2.5 rounded-xl border bg-slate-50 dark:bg-slate-800/80 font-mono font-bold text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 ${
+                  errors.quantity
+                    ? 'border-rose-500 focus:ring-rose-500'
+                    : 'border-slate-200 dark:border-slate-700 focus:ring-blue-500'
+                }`}
+              />
+              {errors.quantity && (
+                <p className="text-[11px] text-rose-500 font-medium mt-0.5">{errors.quantity}</p>
+              )}
+            </div>
+
             {/* Initial Condition */}
             <div className="space-y-1 md:col-span-2">
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
@@ -480,89 +564,176 @@ export function MachineEntryPage({
 
         {/* Section 2: Factory Location Assignment */}
         <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
-          <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold">
-              2
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold">
+                2
+              </div>
+              <div>
+                <h2 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider">
+                  Factory Location &amp; Floor Line Assignment
+                </h2>
+                <p className="text-xs text-slate-400">Unit, floor, manufacturing section, and line allocation</p>
+              </div>
             </div>
-            <div>
-              <h2 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider">
-                Factory Location &amp; Floor Line Assignment
-              </h2>
-              <p className="text-xs text-slate-400">Unit, floor, manufacturing section, and line allocation</p>
+
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 self-start sm:self-auto">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span>🟢 Live Synced with Production Management (Units, Floors, Sections, Lines)</span>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* Unit */}
             <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Factory Unit</label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  Factory Unit *
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickName('');
+                    setQuickCode('');
+                    setQuickAddModal('unit');
+                  }}
+                  className="text-[10px] font-bold text-blue-600 hover:text-blue-700 hover:underline flex items-center gap-0.5 cursor-pointer"
+                  title="Add new manufacturing unit"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Add</span>
+                </button>
+              </div>
               <select
                 value={unit}
                 onChange={(e) => setUnit(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
               >
-                <option value="Unit 1">Unit 1 (Main Complex)</option>
-                <option value="Unit 2">Unit 2 (Knitwear Wing)</option>
-                <option value="Unit 3">Unit 3 (Woven & Outerwear)</option>
-                <option value="Washing Plant">Industrial Washing Plant</option>
-                <option value="Central Cutting">Central Cutting Division</option>
+                {unit && !unitOptions.some((u) => u.name === unit) && (
+                  <option value={unit}>{unit} (Current)</option>
+                )}
+                {unitOptions.map((u) => (
+                  <option key={u.id} value={u.name}>
+                    {u.label}
+                  </option>
+                ))}
               </select>
             </div>
 
             {/* Floor */}
             <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Floor Level</label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  Floor Level *
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickName('');
+                    setQuickCode('');
+                    setQuickAddModal('floor');
+                  }}
+                  className="text-[10px] font-bold text-blue-600 hover:text-blue-700 hover:underline flex items-center gap-0.5 cursor-pointer"
+                  title="Add new plant floor"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Add</span>
+                </button>
+              </div>
               <select
                 value={floor}
                 onChange={(e) => setFloor(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
               >
-                <option value="Ground Floor">Ground Floor</option>
-                <option value="Floor 1">1st Floor</option>
-                <option value="Floor 2">2nd Floor</option>
-                <option value="Floor 3">3rd Floor</option>
-                <option value="Floor 4">4th Floor</option>
+                {floor && !floorOptions.includes(floor) && (
+                  <option value={floor}>{floor} (Current)</option>
+                )}
+                {floorOptions.map((f) => (
+                  <option key={f} value={f}>
+                    {f}
+                  </option>
+                ))}
               </select>
             </div>
 
             {/* Section */}
             <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Operational Section</label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  Operational Section *
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickName('');
+                    setQuickCode('');
+                    setQuickAddModal('section');
+                  }}
+                  className="text-[10px] font-bold text-blue-600 hover:text-blue-700 hover:underline flex items-center gap-0.5 cursor-pointer"
+                  title="Add new plant section"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Add</span>
+                </button>
+              </div>
               <select
                 value={section}
                 onChange={(e) => setSection(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
               >
-                <option value="Sewing Floor">Sewing Floor</option>
-                <option value="Cutting Section">Cutting Section</option>
-                <option value="Finishing Section">Finishing Section</option>
-                <option value="Sample Room">Sample Room</option>
-                <option value="Maintenance Workshop">Maintenance Workshop</option>
-                <option value="Embroidery & Print">Embroidery &amp; Print</option>
+                {section && !sectionOptions.some((s) => s.name === section) && (
+                  <option value={section}>{section} (Current)</option>
+                )}
+                {sectionOptions.map((s) => (
+                  <option key={s.id} value={s.name}>
+                    {s.label}
+                  </option>
+                ))}
               </select>
             </div>
 
             {/* Line */}
             <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Production Line</label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  Production Line / Station *
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickName('');
+                    setQuickCode('');
+                    setQuickAddModal('line');
+                  }}
+                  className="text-[10px] font-bold text-blue-600 hover:text-blue-700 hover:underline flex items-center gap-0.5 cursor-pointer"
+                  title="Add new production line"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Add</span>
+                </button>
+              </div>
               <select
                 value={line}
-                onChange={(e) => setLine(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setLine(val);
+                  const matched = lineOptions.find((l) => l.name === val);
+                  if (matched) {
+                    if (matched.unitName) setUnit(matched.unitName);
+                    if (matched.floor) setFloor(matched.floor);
+                    if (matched.sectionName) setSection(matched.sectionName);
+                  }
+                }}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs font-bold text-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
               >
-                {Array.from({ length: 16 }).map((_, i) => {
-                  const lineStr = `Line ${String(i + 1).padStart(2, '0')}`;
-                  return (
-                    <option key={lineStr} value={lineStr}>
-                      {lineStr}
-                    </option>
-                  );
-                })}
-                <option value="Cutting Table 01">Cutting Table 01</option>
-                <option value="Cutting Table 02">Cutting Table 02</option>
-                <option value="Finishing Line 01">Finishing Line 01</option>
-                <option value="Finishing Line 02">Finishing Line 02</option>
-                <option value="Standby Pool">Standby Floor Pool</option>
+                {line && !lineOptions.some((l) => l.name === line) && (
+                  <option value={line}>{line} (Current)</option>
+                )}
+                {lineOptions.map((l) => (
+                  <option key={l.id} value={l.name}>
+                    {l.label}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -761,6 +932,82 @@ export function MachineEntryPage({
           </button>
         </div>
       </form>
+
+      {/* Quick Add Modal for On-the-Fly Unit, Floor, Section, or Line Creation */}
+      {quickAddModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                  <Plus className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white capitalize">
+                    Add New Factory {quickAddModal}
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Auto-syncs immediately to Production Management and Machine Maintenance
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuickAddModal(null)}
+                className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleQuickAddSubmit} className="space-y-3.5">
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-800 dark:text-slate-200 capitalize">
+                  {quickAddModal} Name *
+                </label>
+                <input
+                  type="text"
+                  value={quickName}
+                  onChange={(e) => setQuickName(e.target.value)}
+                  placeholder={`e.g. New ${quickAddModal}...`}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500"
+                  required
+                  autoFocus
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-800 dark:text-slate-200 capitalize">
+                  {quickAddModal} Code (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={quickCode}
+                  onChange={(e) => setQuickCode(e.target.value)}
+                  placeholder={`e.g. ${quickAddModal.toUpperCase().substring(0, 3)}-01`}
+                  className="w-full px-3 py-2 text-xs font-mono font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setQuickAddModal(null)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs cursor-pointer"
+                >
+                  Save &amp; Select
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

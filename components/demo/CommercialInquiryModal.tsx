@@ -47,7 +47,7 @@ export function CommercialInquiryModal({ isOpen, onClose }: CommercialInquiryMod
       badge: 'Most Popular for Factories',
       highlights: [
         'Up to 30 Sewing Lines & 100 Tablet stations',
-        'All 34 Quality & Production Modules',
+        'All 36 Quality & Production Modules',
         'Local Wi-Fi Host + Cloud Sync',
         'Lifetime Perpetual Plant License',
       ],
@@ -165,7 +165,7 @@ export function CommercialInquiryModal({ isOpen, onClose }: CommercialInquiryMod
               <div className="w-7 h-7 rounded-lg bg-purple-500/20 text-purple-400 flex items-center justify-center mb-1.5">
                 <Layers className="w-4 h-4" />
               </div>
-              <div className="text-xs font-bold text-white">34 Full Modules</div>
+              <div className="text-xs font-bold text-white">36 Full Modules</div>
               <div className="text-[11px] text-slate-400 mt-0.5">AQL 2.5, 4-Point, Cutting, Lines, Lab & ISO 9001</div>
             </div>
 

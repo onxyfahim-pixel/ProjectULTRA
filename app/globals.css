@@ -76,13 +76,13 @@ html.dark body {
   color: #f9fafb !important;
 }
 
-html.dark #erp-main-sidebar {
+html.dark:not([data-sidebar-style="brand"]):not([data-sidebar-style="glass"]) #erp-main-sidebar {
   background-color: #0b0f19 !important;
   border-color: #1f2937 !important;
   color: #e5e7eb !important;
 }
 
-html.dark header {
+html.dark:not([data-topbar-style="colored"]):not([data-topbar-style="minimal"]) header {
   background-color: #0b0f19 !important;
   border-color: #1f2937 !important;
   color: #f9fafb !important;
@@ -102,7 +102,9 @@ html.dark .bg-slate-50\/40 {
   background-color: #080d1a !important;
 }
 
-html.dark .bg-slate-100 {
+html.dark .bg-slate-100,
+html.dark .bg-slate-100\/90,
+html.dark .bg-slate-100\/80 {
   background-color: #1e293b !important;
   color: #f1f5f9 !important;
 }

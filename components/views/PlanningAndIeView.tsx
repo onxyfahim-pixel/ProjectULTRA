@@ -140,6 +140,7 @@ import {
   ProductionUnit,
   ProductionSection,
   ProductionLine,
+  ProductionFloor,
 } from '@/lib/types/production-management';
 import {
   getProductionUnits,
@@ -148,6 +149,8 @@ import {
   saveProductionSections,
   getProductionLines,
   saveProductionLines,
+  getProductionFloors,
+  saveProductionFloors,
 } from '@/lib/db/production-management-store';
 import {
   getProductionRecords,
@@ -196,6 +199,7 @@ export function PlanningAndIeView({
 
   // Live Production Management States (Synchronized with Production & Quality Modules)
   const [managedUnits, setManagedUnits] = useState<ProductionUnit[]>(getProductionUnits);
+  const [managedFloors, setManagedFloors] = useState<ProductionFloor[]>(getProductionFloors);
   const [managedSections, setManagedSections] = useState<ProductionSection[]>(getProductionSections);
   const [managedLines, setManagedLines] = useState<ProductionLine[]>(getProductionLines);
   const [liveProdRecords, setLiveProdRecords] = useState<ProductionOrder[]>(() => {
@@ -343,6 +347,7 @@ export function PlanningAndIeView({
 
     const handleManagementUpdate = () => {
       setManagedUnits(getProductionUnits());
+      setManagedFloors(getProductionFloors());
       setManagedSections(getProductionSections());
       setManagedLines(getProductionLines());
     };
@@ -369,6 +374,7 @@ export function PlanningAndIeView({
     window.addEventListener('erp_kaizen_updated', handleUpdate);
     window.addEventListener('erp_audit_updated', handleUpdate);
     window.addEventListener('erp_production_management_updated', handleManagementUpdate);
+    window.addEventListener('erp_production_floors_updated', handleManagementUpdate);
     window.addEventListener('erp_production_records_updated', handleProdRecordsUpdate);
     window.addEventListener('erp_sewing_track_updated', handleProdRecordsUpdate);
 
@@ -384,6 +390,7 @@ export function PlanningAndIeView({
       window.removeEventListener('erp_kaizen_updated', handleUpdate);
       window.removeEventListener('erp_audit_updated', handleUpdate);
       window.removeEventListener('erp_production_management_updated', handleManagementUpdate);
+      window.removeEventListener('erp_production_floors_updated', handleManagementUpdate);
       window.removeEventListener('erp_production_records_updated', handleProdRecordsUpdate);
       window.removeEventListener('erp_sewing_track_updated', handleProdRecordsUpdate);
     };
@@ -728,6 +735,30 @@ export function PlanningAndIeView({
     showToast(`Production Line removed.`);
   };
 
+  const handleAddFloor = (f: ProductionFloor) => {
+    const next = [f, ...managedFloors];
+    setManagedFloors(next);
+    saveProductionFloors(next);
+    addAuditLog('CREATE', 'ProductionFloor', f.floorCode, `Added plant floor ${f.name}`);
+    showToast(`Plant Floor "${f.name}" created and synced across modules.`);
+  };
+
+  const handleUpdateFloorStatus = (id: string, status: 'ACTIVE' | 'INACTIVE') => {
+    const next = managedFloors.map((f) => (f.id === id ? { ...f, status } : f));
+    setManagedFloors(next);
+    saveProductionFloors(next);
+    addAuditLog('UPDATE', 'ProductionFloor', id, `Updated floor status to ${status}`);
+    showToast(`Floor status updated to ${status}.`);
+  };
+
+  const handleDeleteFloor = (id: string) => {
+    const next = managedFloors.filter((f) => f.id !== id);
+    setManagedFloors(next);
+    saveProductionFloors(next);
+    addAuditLog('DELETE', 'ProductionFloor', id, `Removed plant floor`);
+    showToast(`Plant Floor removed.`);
+  };
+
   // Domain Categories for clean navigation
   type NavCategory = 'all' | 'planning' | 'ie' | 'floor' | 'reports';
   const [selectedCategory, setSelectedCategory] = useState<NavCategory>('all');
@@ -942,6 +973,7 @@ export function PlanningAndIeView({
       {activeTab === 'masters' && (
         <MasterDataTab
           units={managedUnits}
+          floors={managedFloors}
           sections={managedSections}
           lines={managedLines}
           operations={operations}
@@ -970,6 +1002,9 @@ export function PlanningAndIeView({
           onAddUnit={handleAddUnit}
           onUpdateUnitStatus={handleUpdateUnitStatus}
           onDeleteUnit={handleDeleteUnit}
+          onAddFloor={handleAddFloor}
+          onUpdateFloorStatus={handleUpdateFloorStatus}
+          onDeleteFloor={handleDeleteFloor}
           onAddSection={handleAddSection}
           onUpdateSectionStatus={handleUpdateSectionStatus}
           onDeleteSection={handleDeleteSection}

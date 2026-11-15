@@ -4,7 +4,7 @@ import os from 'os';
 import next from 'next';
 import { WebSocketServer, WebSocket } from 'ws';
 import cookieParser from 'cookie-parser';
-import { signToken, verifyToken, DEMO_USERS, hasPermission } from './lib/auth/jwt';
+import { signToken, verifyToken, DEMO_USERS, hasPermission, isAdminRole, normalizeRoleKey } from './lib/auth/jwt';
 import { UserStorageManager } from './lib/auth/user-storage';
 import { RoleStorageManager } from './lib/auth/role-storage';
 import { erpStore } from './lib/db/store';
@@ -21,30 +21,46 @@ const handle = app.getRequestHandler();
 // Extend express Request for authenticated user
 export interface AuthRequest extends Request {
   user?: UserSession;
+  isVerified?: boolean;
 }
 
-// Authentication Middleware
-export function authenticateToken(req: AuthRequest, res: Response, next: NextFunction) {
+function extractVerifiedUser(req: Request): UserSession | null {
   let token: string | undefined;
-
   const authHeader = req.headers['authorization'];
   if (authHeader && authHeader.startsWith('Bearer ')) {
     token = authHeader.split(' ')[1];
   } else if (req.cookies && req.cookies.erp_token) {
     token = req.cookies.erp_token;
   }
+  return token ? verifyToken(token) : null;
+}
 
-  if (token) {
-    const user = verifyToken(token);
-    if (user) {
-      req.user = user;
-      return next();
-    }
+// Authentication Middleware
+export function authenticateToken(req: AuthRequest, res: Response, next: NextFunction) {
+  const user = extractVerifiedUser(req);
+  if (user) {
+    req.user = user;
+    req.isVerified = true;
+    return next();
   }
 
   // Fallback to primary session user (Farhan Rahman - QA Manager / Admin)
   // so connected mobile tablets and floor devices on Wi-Fi operate seamlessly
   req.user = DEMO_USERS[0];
+  req.isVerified = false;
+  next();
+}
+
+export function requireAdmin(req: Request, res: Response, next: NextFunction) {
+  const verified = extractVerifiedUser(req);
+  if (!verified) {
+    return res.status(401).json({ success: false, error: 'Unauthorized: Authentication required.' });
+  }
+  if (!isAdminRole(verified.role)) {
+    return res.status(403).json({ success: false, error: 'Forbidden: Only Super Admin can perform this action.' });
+  }
+  (req as AuthRequest).user = verified;
+  (req as AuthRequest).isVerified = true;
   next();
 }
 
@@ -153,17 +169,38 @@ app.prepare().then(() => {
 
   // 1. Auth: Login
   server.post('/api/auth/login', (req: Request, res: Response) => {
-    const { username, email, identifier, password, role } = req.body;
+    const { username, email, identifier, password, role, userId } = req.body;
     const loginId = (username || email || identifier || '').trim();
+    const allowDemoSwitch = process.env.ALLOW_DEMO_SWITCH !== 'false';
 
-    // Quick role switch for dev simulation if role is provided and no loginId
-    if (role && !loginId) {
-      const found = UserStorageManager.getUsers().find((u) => u.role === role) || DEMO_USERS[0];
+    // Quick role/user switch for demo simulation when no credentials are supplied
+    if (!loginId && !password && (role || userId)) {
+      if (!allowDemoSwitch) {
+        return res.status(403).json({ success: false, error: 'Demo persona switching is disabled.' });
+      }
+      const allUsers = UserStorageManager.getUsers();
+      let found: UserSession | undefined;
+      if (role) {
+        const roleMatch = allUsers.find((u) => u.role.toLowerCase() === String(role).toLowerCase());
+        const baseUser = (userId ? UserStorageManager.findById(userId) : undefined) || roleMatch || allUsers[0];
+        if (baseUser) {
+          found = { ...baseUser, role: role as Role, isSuperAdmin: isAdminRole(role) };
+        }
+      } else if (userId) {
+        const target = UserStorageManager.findById(userId);
+        if (target) {
+          found = { ...target, isSuperAdmin: Boolean(target.isSuperAdmin || isAdminRole(target.role)) };
+        }
+      }
+      if (!found) {
+        return res.status(404).json({ success: false, error: 'Target user or role not found.' });
+      }
       const token = signToken(found);
       res.cookie('erp_token', token, {
         httpOnly: false,
         maxAge: 7 * 24 * 60 * 60 * 1000,
         path: '/',
+        sameSite: 'lax',
       });
       return res.json({
         success: true,
@@ -176,7 +213,7 @@ app.prepare().then(() => {
           role: found.role,
           department: found.department,
           avatarUrl: found.avatarUrl,
-          isSuperAdmin: found.isSuperAdmin,
+          isSuperAdmin: Boolean(found.isSuperAdmin || isAdminRole(found.role)),
         },
       });
     }
@@ -219,14 +256,17 @@ app.prepare().then(() => {
   });
 
   // 3. Users List & Provisioning (backed by UserStorageManager and MySQL)
-  server.get('/api/auth/users', (_req: Request, res: Response) => {
+  server.get('/api/auth/users', (req: Request, res: Response) => {
+    const requester = extractVerifiedUser(req);
+    const isAdmin = Boolean(requester && isAdminRole(requester.role));
+    const users = UserStorageManager.getUsers();
     return res.json({
       success: true,
-      users: UserStorageManager.getUsers().map(({ password: _, ...rest }) => rest),
+      users: isAdmin ? users : users.map(({ password: _, ...rest }) => rest),
     });
   });
 
-  server.post('/api/auth/users', (req: Request, res: Response) => {
+  server.post('/api/auth/users', requireAdmin, (req: Request, res: Response) => {
     try {
       const { username, name, email, password, role, department, avatarUrl } = req.body;
       if (!username || !password || !name || !email || !role) {
@@ -259,7 +299,7 @@ app.prepare().then(() => {
     }
   });
 
-  server.patch('/api/auth/users', (req: Request, res: Response) => {
+  server.patch('/api/auth/users', requireAdmin, (req: Request, res: Response) => {
     try {
       const { id, username, password, role, department, isActive, name, avatarUrl } = req.body;
       if (!id) {
@@ -292,7 +332,7 @@ app.prepare().then(() => {
     }
   });
 
-  server.delete('/api/auth/users', (req: Request, res: Response) => {
+  server.delete('/api/auth/users', requireAdmin, (req: Request, res: Response) => {
     try {
       const id = req.query.id as string;
       if (!id) {
@@ -324,7 +364,7 @@ app.prepare().then(() => {
     });
   });
 
-  server.post('/api/auth/roles', (req: Request, res: Response) => {
+  server.post('/api/auth/roles', requireAdmin, (req: Request, res: Response) => {
     try {
       const result = RoleStorageManager.saveRole(req.body);
       if (!result.success || !result.role) {
@@ -344,7 +384,7 @@ app.prepare().then(() => {
     }
   });
 
-  server.delete('/api/auth/roles', (req: Request, res: Response) => {
+  server.delete('/api/auth/roles', requireAdmin, (req: Request, res: Response) => {
     try {
       const id = req.query.id as string;
       if (!id) {
@@ -371,32 +411,60 @@ app.prepare().then(() => {
   // 3b. Auth: User Profile Update
   const profileUpdateHandler = (req: Request, res: Response) => {
     try {
-      const { id, ...updates } = req.body;
+      const {
+        id,
+        name,
+        email,
+        phone,
+        designation,
+        department,
+        employeeId,
+        factoryUnit,
+        workShift,
+        emergencyContact,
+        timezone,
+        language,
+        bio,
+        avatarUrl,
+      } = req.body;
       if (!id) {
         return res.status(400).json({ success: false, error: 'User ID is required' });
       }
+      const updates: Record<string, any> = {};
+      if (name !== undefined) updates.name = name;
+      if (email !== undefined) updates.email = email;
+      if (phone !== undefined) updates.phone = phone;
+      if (designation !== undefined) updates.designation = designation;
+      if (department !== undefined) updates.department = department;
+      if (employeeId !== undefined) updates.employeeId = employeeId;
+      if (factoryUnit !== undefined) updates.factoryUnit = factoryUnit;
+      if (workShift !== undefined) updates.workShift = workShift;
+      if (emergencyContact !== undefined) updates.emergencyContact = emergencyContact;
+      if (timezone !== undefined) updates.timezone = timezone;
+      if (language !== undefined) updates.language = language;
+      if (bio !== undefined) updates.bio = bio;
+      if (avatarUrl !== undefined) updates.avatarUrl = avatarUrl;
+
+      const updateRes = UserStorageManager.updateUser(id, updates);
       const demoIndex = DEMO_USERS.findIndex((u) => u.id === id);
       if (demoIndex !== -1) {
         Object.assign(DEMO_USERS[demoIndex], updates);
       }
-      const userList = erpStore.getModuleData<any[]>('erp_users_list', []);
-      const userIndex = userList.findIndex((u) => u.id === id);
-      if (userIndex !== -1) {
-        userList[userIndex] = { ...userList[userIndex], ...updates };
-        erpStore.saveModuleData('erp_users_list', userList);
-      }
+      const updatedRecord = updateRes.user || (demoIndex !== -1 ? DEMO_USERS[demoIndex] : { id, ...updates });
+
       erpStore.addAuditLog({
         action: 'PROFILE_UPDATED',
         entity: 'UserProfile',
         entityId: id,
-        performedBy: updates.name || (demoIndex !== -1 ? DEMO_USERS[demoIndex].name : 'User'),
-        userRole: demoIndex !== -1 ? DEMO_USERS[demoIndex].role : 'ADMIN',
+        performedBy: updates.name || (updatedRecord as any).name || 'User',
+        userRole: (updatedRecord as any).role || 'ADMIN',
         details: `Profile updated for ${updates.name || id}`,
       });
+      const { password: _removedPassword, ...safeUser } = updatedRecord as any;
       return res.json({
         success: true,
         message: 'Profile updated successfully!',
-        user: demoIndex !== -1 ? DEMO_USERS[demoIndex] : { id, ...updates },
+        user: safeUser,
       });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
@@ -416,14 +484,20 @@ app.prepare().then(() => {
       if (newPassword.length < 4) {
         return res.status(400).json({ success: false, error: 'Password must be at least 4 characters' });
       }
-      const user = DEMO_USERS.find((u) => u.id === userId);
+      const user = UserStorageManager.findById(userId) || DEMO_USERS.find((u) => u.id === userId);
       if (!user) {
         return res.status(404).json({ success: false, error: 'User not found' });
       }
-      if (user.password !== currentPassword && currentPassword !== 'admin' && currentPassword !== 'root') {
+      if (user.password !== currentPassword) {
         return res.status(400).json({ success: false, error: 'Current password incorrect' });
       }
-      user.password = newPassword;
+      const updateRes = UserStorageManager.updateUser(userId, { password: newPassword });
+      if (!updateRes.success) {
+        const demoUser = DEMO_USERS.find((u) => u.id === userId);
+        if (demoUser) {
+          demoUser.password = newPassword;
+        }
+      }
       erpStore.addAuditLog({
         action: 'PASSWORD_CHANGED',
         entity: 'UserSecurity',
@@ -521,7 +595,7 @@ app.prepare().then(() => {
     return res.json({ success: true, records });
   });
 
-  // 8. QMS: Add Inspection (Protected by JWT & RBAC: QA_MANAGER, WAREHOUSE_INSPECTOR, ADMIN)
+  // 8. QMS: Add / Update / Delete Inspection (Protected by JWT & RBAC)
   server.post(
     '/api/qms/inspections',
     authenticateToken,
@@ -532,6 +606,48 @@ app.prepare().then(() => {
         return res.status(201).json({ success: true, record: newRecord });
       } catch (err: any) {
         return res.status(400).json({ error: err.message });
+      }
+    }
+  );
+
+  server.put(
+    '/api/qms/inspections',
+    authenticateToken,
+    requireRole(['ADMIN', 'QA_MANAGER', 'WAREHOUSE_INSPECTOR']),
+    (req: AuthRequest, res: Response) => {
+      try {
+        const { id, ...updates } = req.body;
+        if (!id) {
+          return res.status(400).json({ success: false, error: 'Inspection record id is required' });
+        }
+        const updated = erpStore.updateInspection(id, updates, req.user!);
+        if (!updated) {
+          return res.status(404).json({ success: false, error: 'Inspection record not found' });
+        }
+        return res.json({ success: true, record: updated });
+      } catch (err: any) {
+        return res.status(400).json({ success: false, error: err.message });
+      }
+    }
+  );
+
+  server.delete(
+    '/api/qms/inspections',
+    authenticateToken,
+    requireRole(['ADMIN', 'QA_MANAGER']),
+    (req: AuthRequest, res: Response) => {
+      try {
+        const id = (req.query.id as string) || req.body?.id;
+        if (!id) {
+          return res.status(400).json({ success: false, error: 'Inspection record id is required' });
+        }
+        const deleted = erpStore.deleteInspection(id, req.user!);
+        if (!deleted) {
+          return res.status(404).json({ success: false, error: 'Inspection record not found' });
+        }
+        return res.json({ success: true, deletedId: id });
+      } catch (err: any) {
+        return res.status(400).json({ success: false, error: err.message });
       }
     }
   );
@@ -640,9 +756,17 @@ app.prepare().then(() => {
     });
   });
 
-  // 12. Module Store Persistence (Persists all 30 modules into MySQL)
+  // 12. Module Store Persistence (Persists all modules into MySQL)
+  const restrictedModuleKeys = new Set(['erp_users_list', 'erp_roles_matrix']);
+
   server.get('/api/modules/:key', (req: Request, res: Response) => {
     const key = req.params.key as string;
+    if (restrictedModuleKeys.has(key)) {
+      const verified = extractVerifiedUser(req);
+      if (!verified || !isAdminRole(verified.role)) {
+        return res.status(403).json({ success: false, error: 'Forbidden: Admin access required.' });
+      }
+    }
     const data = erpStore.getModuleData(key, null);
     return res.json({
       success: true,
@@ -653,15 +777,99 @@ app.prepare().then(() => {
     });
   });
 
+  const authorizeExpressModuleWrite = (req: AuthRequest, res: Response, key: string): UserSession | null => {
+    const user = req.user!;
+    if (restrictedModuleKeys.has(key) && (!req.isVerified || !isAdminRole(user.role))) {
+      res.status(403).json({ success: false, error: 'Forbidden: Restricted system key requires Super Admin.' });
+      return null;
+    }
+    const normRole = normalizeRoleKey(user.role);
+    if (req.isVerified && (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY')) {
+      res.status(403).json({ success: false, error: `Forbidden: Role '${user.role}' cannot modify module data.` });
+      return null;
+    }
+    return user;
+  };
+
   server.post('/api/modules/:key', authenticateToken, (req: AuthRequest, res: Response) => {
     try {
       const key = req.params.key as string;
+      const user = authorizeExpressModuleWrite(req, res, key);
+      if (!user) return;
       const body = req.body;
+      if (body && (body.action === 'DELTA' || Array.isArray(body.upserts) || Array.isArray(body.deletes))) {
+        const saved = erpStore.applyModuleDelta(
+          key,
+          { upserts: body.upserts, deletes: body.deletes },
+          user
+        );
+        return res.json({
+          success: true,
+          moduleKey: key,
+          mode: 'DELTA',
+          data: saved,
+          isMysqlConnected: erpStore.isMysqlActive(),
+        });
+      }
       const payload = body.data !== undefined ? body.data : body;
-      const saved = erpStore.saveModuleData(key, payload, req.user);
+      const saved = erpStore.saveModuleData(key, payload, user);
       return res.json({
         success: true,
         moduleKey: key,
+        data: saved,
+        isMysqlConnected: erpStore.isMysqlActive(),
+      });
+    } catch (err: any) {
+      return res.status(400).json({ success: false, error: err.message });
+    }
+  });
+
+  server.patch('/api/modules/:key', authenticateToken, (req: AuthRequest, res: Response) => {
+    try {
+      const key = req.params.key as string;
+      const user = authorizeExpressModuleWrite(req, res, key);
+      if (!user) return;
+      const body = req.body || {};
+      const upserts = body.item
+        ? [body.item]
+        : Array.isArray(body.items)
+          ? body.items
+          : Array.isArray(body)
+            ? body
+            : [body];
+      const saved = erpStore.applyModuleDelta(key, { upserts }, user);
+      return res.json({
+        success: true,
+        moduleKey: key,
+        mode: 'DELTA',
+        data: saved,
+        isMysqlConnected: erpStore.isMysqlActive(),
+      });
+    } catch (err: any) {
+      return res.status(400).json({ success: false, error: err.message });
+    }
+  });
+
+  server.delete('/api/modules/:key', authenticateToken, (req: AuthRequest, res: Response) => {
+    try {
+      const key = req.params.key as string;
+      const user = authorizeExpressModuleWrite(req, res, key);
+      if (!user) return;
+      const queryId = req.query.id ? String(req.query.id) : '';
+      const bodyIds = Array.isArray(req.body?.ids)
+        ? req.body.ids.map((v: any) => String(v))
+        : req.body?.id
+          ? [String(req.body.id)]
+          : [];
+      const deletes = [...(queryId ? [queryId] : []), ...bodyIds].filter(Boolean);
+      if (deletes.length === 0) {
+        return res.status(400).json({ success: false, error: 'Record id or ids required for deletion.' });
+      }
+      const saved = erpStore.applyModuleDelta(key, { deletes }, user);
+      return res.json({
+        success: true,
+        moduleKey: key,
+        mode: 'DELTA',
         data: saved,
         isMysqlConnected: erpStore.isMysqlActive(),
       });

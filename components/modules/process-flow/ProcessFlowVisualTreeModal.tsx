@@ -4,6 +4,7 @@ import React from 'react';
 import { X, Network, Eye, FileDown, Maximize2, ShieldCheck } from 'lucide-react';
 import { ProcessFlowChart, ProcessFlowStep } from '@/lib/types/modules';
 import { ProcessFlowVisualTree } from './ProcessFlowVisualTree';
+import { useModulePermission } from '@/hooks/use-module-permission';
 
 interface ProcessFlowVisualTreeModalProps {
   isOpen: boolean;
@@ -20,14 +21,25 @@ export function ProcessFlowVisualTreeModal({
   onOpenDetails,
   onExport,
 }: ProcessFlowVisualTreeModalProps) {
+  const { canExport } = useModulePermission('process_flow');
+
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen || !flow) return null;
 
   const isSewing = flow.flowCode.includes('SEW') || flow.title.toLowerCase().includes('sewing');
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 lg:p-6 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
       <div
-        className="relative w-full max-w-6xl max-h-[92vh] bg-slate-900 text-slate-100 rounded-3xl border border-slate-700 shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"
+        className="relative w-full max-w-[1920px] h-[94vh] bg-slate-900 text-slate-100 rounded-3xl border border-slate-700 shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
@@ -57,7 +69,7 @@ export function ProcessFlowVisualTreeModal({
           </div>
 
           <div className="flex items-center gap-2">
-            {onExport && (
+            {canExport && onExport && (
               <button
                 type="button"
                 onClick={() => onExport(flow)}
@@ -97,7 +109,7 @@ export function ProcessFlowVisualTreeModal({
 
         {/* Modal Body - Visual Tree Component */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-950/50">
-          <ProcessFlowVisualTree flow={flow} />
+          <ProcessFlowVisualTree flow={flow} showEditorToggle={false} />
         </div>
 
         {/* Modal Footer */}

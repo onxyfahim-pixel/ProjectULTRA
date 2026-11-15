@@ -726,14 +726,16 @@ export function CapaDetailsPage({
                 Before & after images, micro-caliper readings, and verified floor installations
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setIsAddPhotoOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-colors shadow-xs cursor-pointer"
-            >
-              <Camera className="w-3.5 h-3.5" />
-              <span>Attach New Photo</span>
-            </button>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => setIsAddPhotoOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-colors shadow-xs cursor-pointer"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>Attach New Photo</span>
+              </button>
+            )}
           </div>
 
           {allPhotos.length === 0 ? (
@@ -745,14 +747,16 @@ export function CapaDetailsPage({
               <p className="text-xs text-slate-500 max-w-sm mx-auto">
                 Upload photos of the defect, root cause investigation, or the completed corrective action installation.
               </p>
-              <button
-                type="button"
-                onClick={() => setIsAddPhotoOpen(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-blue-600 text-white hover:bg-blue-700 transition-colors cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Attach First Photo</span>
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => setIsAddPhotoOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-blue-600 text-white hover:bg-blue-700 transition-colors cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Attach First Photo</span>
+                </button>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
@@ -894,7 +898,7 @@ export function CapaDetailsPage({
       />
 
       {/* ─── ADD PHOTO MODAL ──────────────────────────────────────────────── */}
-      {isAddPhotoOpen && (
+      {canEdit && isAddPhotoOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
           <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">

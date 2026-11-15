@@ -1,5 +1,7 @@
-import { RoleDefinition, DEFAULT_SYSTEM_ROLES, ALL_MODULE_IDS } from './rbac-rules';
+import { RoleDefinition, DEFAULT_SYSTEM_ROLES, ALL_MODULE_IDS, resolveCanonicalRoleId } from './rbac-rules';
 import { erpStore } from '../db/store';
+
+export { resolveCanonicalRoleId };
 
 const ROLES_MODULE_KEY = 'erp_roles_matrix';
 
@@ -41,7 +43,7 @@ export class RoleStorageManager {
       });
     }
 
-    // Ensure default system roles have newly added modules from DEFAULT_SYSTEM_ROLES
+    // Ensure default system roles exist and have newly added modules from DEFAULT_SYSTEM_ROLES
     DEFAULT_SYSTEM_ROLES.forEach((defRole) => {
       const existing = stored.find((r) => r.id === defRole.id);
       if (existing) {
@@ -52,6 +54,12 @@ export class RoleStorageManager {
             needsSave = true;
           }
         });
+      } else {
+        stored.push({
+          ...defRole,
+          permissions: { ...defRole.permissions },
+        });
+        needsSave = true;
       }
     });
 
@@ -62,14 +70,17 @@ export class RoleStorageManager {
     return stored;
   }
 
-  // Find a role by ID or normalized name
+  // Find a role by ID, normalized name, or legacy alias
   public static findRole(idOrName: string): RoleDefinition | undefined {
     const roles = this.getRoles();
-    const clean = idOrName.trim().toLowerCase().replace(/[\s_-]+/g, '');
+    const rawLower = (idOrName || '').trim().toLowerCase();
+    const clean = rawLower.replace(/[\s_-]+/g, '');
+    const canonical = resolveCanonicalRoleId(idOrName).toLowerCase();
     return roles.find(
       (r) =>
-        r.id.toLowerCase() === idOrName.trim().toLowerCase() ||
-        r.name.toLowerCase() === idOrName.trim().toLowerCase() ||
+        r.id.toLowerCase() === rawLower ||
+        r.name.toLowerCase() === rawLower ||
+        r.id.toLowerCase() === canonical ||
         r.id.toLowerCase().replace(/[\s_-]+/g, '') === clean ||
         r.name.toLowerCase().replace(/[\s_-]+/g, '') === clean
     );
@@ -142,11 +153,38 @@ export class RoleStorageManager {
     return { success: true };
   }
 
+  private static readonly MODULE_KEY_ALIASES: Record<string, string> = {
+    buyer_order: 'buyer_orders',
+    buyer_orders: 'buyer_orders',
+    inventory: 'inventory',
+    inspections: 'inspections',
+    qms: 'inspections',
+    production: 'production',
+    cutting: 'cutting',
+    sewing: 'sewing',
+    finishing: 'finishing',
+    packing: 'packing',
+    shipment: 'shipment',
+    maintenance: 'machine_maintenance',
+    machine_maintenance: 'machine_maintenance',
+    sub_supplier: 'sub_suppliers',
+    sub_suppliers: 'sub_suppliers',
+    capa: 'capa',
+    audits: 'audits',
+    settings: 'settings',
+  };
+
+  public static resolveModuleKey(rawKey: string): string {
+    if (!rawKey) return '';
+    const normalized = rawKey.trim().toLowerCase().replace(/[\s-]+/g, '_');
+    return this.MODULE_KEY_ALIASES[normalized] || normalized;
+  }
+
   // Check if a role has permission for a specific module action
   public static hasPermission(
     roleIdOrName: string,
     moduleKey: string,
-    action: 'view' | 'create' | 'edit' | 'delete' | 'export'
+    action: 'view' | 'create' | 'edit' | 'delete' | 'export' | 'approve' | 'review'
   ): boolean {
     if (
       roleIdOrName === 'ADMIN' ||
@@ -165,9 +203,14 @@ export class RoleStorageManager {
       return true;
     }
 
-    const modPerm = role.permissions?.[moduleKey];
+    const resolvedKey = this.resolveModuleKey(moduleKey);
+    const modPerm = role.permissions?.[resolvedKey] || role.permissions?.[moduleKey];
     if (!modPerm) {
       return false;
+    }
+
+    if (action === 'approve' || action === 'review') {
+      return Boolean((modPerm as any)[action] ?? modPerm.edit);
     }
 
     return Boolean(modPerm[action]);

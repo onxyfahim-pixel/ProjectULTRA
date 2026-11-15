@@ -23,6 +23,7 @@ import {
   TrainingEvaluationRecord,
   TrainingAttendee,
 } from '@/lib/types/modules';
+import { useModulePermission } from '@/hooks/use-module-permission';
 
 interface TrainingEvaluationPageProps {
   course: TrainingMatrixItem;
@@ -37,6 +38,16 @@ export function TrainingEvaluationPage({
   onCancel,
   showToast,
 }: TrainingEvaluationPageProps) {
+  const { canEdit, canApprove, canReview } = useModulePermission('training');
+  const canModify = canEdit || canApprove || canReview;
+
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCancel();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onCancel]);
   const [evaluationCode] = useState(
     `EVAL-${course.courseCode.replace('TRN-', '')}-${new Date().getFullYear()}-${String(
       new Date().getMonth() + 1
@@ -193,7 +204,8 @@ export function TrainingEvaluationPage({
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[45] overflow-y-auto bg-slate-50 dark:bg-slate-950 p-3 sm:p-5 lg:p-7 xl:p-8 animate-in fade-in duration-150">
+      <div className="w-full max-w-[1920px] mx-auto space-y-6 pb-20">
       {/* TOP ACTION BAR: Buyer & Order Styling */}
       <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
@@ -226,18 +238,20 @@ export function TrainingEvaluationPage({
             onClick={onCancel}
             className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 rounded-lg border border-slate-200 transition-colors cursor-pointer"
           >
-            Cancel
+            {canModify ? 'Cancel' : 'Back'}
           </button>
 
 
-          <button
-            type="button"
-            onClick={handleSave}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors shadow-xs cursor-pointer"
-          >
-            <Save className="w-3.5 h-3.5" />
-            <span>Save Evaluation &amp; Certify</span>
-          </button>
+          {canModify && (
+            <button
+              type="button"
+              onClick={handleSave}
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors shadow-xs cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>Save Evaluation &amp; Certify</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -286,9 +300,10 @@ export function TrainingEvaluationPage({
             <label className="block font-semibold text-slate-700 mb-1">Session Date</label>
             <input
               type="date"
+              disabled={!canModify}
               value={sessionDate}
               onChange={(e) => setSessionDate(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 font-mono"
+              className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 font-mono disabled:opacity-75"
             />
           </div>
 
@@ -296,10 +311,11 @@ export function TrainingEvaluationPage({
             <label className="block font-semibold text-slate-700 mb-1">Evaluator / Lead Assessor</label>
             <input
               type="text"
+              disabled={!canModify}
               value={evaluatorName}
               onChange={(e) => setEvaluatorName(e.target.value)}
               placeholder="e.g. Tanzim Ahmed"
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 font-medium"
+              className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 font-medium disabled:opacity-75"
             />
           </div>
 
@@ -307,10 +323,11 @@ export function TrainingEvaluationPage({
             <label className="block font-semibold text-slate-700 mb-1">Evaluator Designation</label>
             <input
               type="text"
+              disabled={!canModify}
               value={evaluatorTitle}
               onChange={(e) => setEvaluatorTitle(e.target.value)}
               placeholder="e.g. Head of Quality Assurance"
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50"
+              className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 disabled:opacity-75"
             />
           </div>
         </div>
@@ -333,41 +350,43 @@ export function TrainingEvaluationPage({
         </div>
 
         {/* Add new trainee row */}
-        <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-          <span className="text-xs font-bold text-slate-800 block">
-            Enroll Additional Trainee to Assessment:
-          </span>
-          <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 text-xs">
-            <input
-              type="text"
-              value={newEmpId}
-              onChange={(e) => setNewEmpId(e.target.value)}
-              placeholder="Company ID (e.g. EMP-2024-001)"
-              className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-mono"
-            />
-            <input
-              type="text"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="Full Employee Name"
-              className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-medium sm:col-span-2"
-            />
-            <input
-              type="text"
-              value={newDesig}
-              onChange={(e) => setNewDesig(e.target.value)}
-              placeholder="Designation"
-              className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white"
-            />
-            <button
-              type="button"
-              onClick={handleAddTrainee}
-              className="px-3 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors cursor-pointer"
-            >
-              Add to Sheet
-            </button>
+        {canModify && (
+          <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+            <span className="text-xs font-bold text-slate-800 block">
+              Enroll Additional Trainee to Assessment:
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 text-xs">
+              <input
+                type="text"
+                value={newEmpId}
+                onChange={(e) => setNewEmpId(e.target.value)}
+                placeholder="Company ID (e.g. EMP-2024-001)"
+                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-mono"
+              />
+              <input
+                type="text"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="Full Employee Name"
+                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-medium sm:col-span-2"
+              />
+              <input
+                type="text"
+                value={newDesig}
+                onChange={(e) => setNewDesig(e.target.value)}
+                placeholder="Designation"
+                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white"
+              />
+              <button
+                type="button"
+                onClick={handleAddTrainee}
+                className="px-3 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors cursor-pointer"
+              >
+                Add to Sheet
+              </button>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Scoring Table */}
         <div className="overflow-x-auto">
@@ -396,6 +415,7 @@ export function TrainingEvaluationPage({
                   </td>
                   <td className="py-2.5 px-3">
                     <select
+                      disabled={!canModify}
                       value={t.attendanceStatus}
                       onChange={(e) => {
                         const val = e.target.value as any;
@@ -403,7 +423,7 @@ export function TrainingEvaluationPage({
                           trainees.map((tr) => (tr.id === t.id ? { ...tr, attendanceStatus: val } : tr))
                         );
                       }}
-                      className="px-2 py-1 rounded border border-slate-200 bg-white font-mono text-[11px]"
+                      className="px-2 py-1 rounded border border-slate-200 bg-white font-mono text-[11px] disabled:opacity-75"
                     >
                       <option value="PRESENT">PRESENT</option>
                       <option value="ABSENT">ABSENT</option>
@@ -415,11 +435,12 @@ export function TrainingEvaluationPage({
                       type="number"
                       min="0"
                       max="100"
+                      disabled={!canModify}
                       value={t.preTestScore ?? 0}
                       onChange={(e) =>
                         handleScoreChange(t.id, 'preTestScore', Number(e.target.value) || 0)
                       }
-                      className="w-16 px-1.5 py-1 rounded border border-slate-200 bg-slate-50 text-center font-mono font-medium text-slate-700"
+                      className="w-16 px-1.5 py-1 rounded border border-slate-200 bg-slate-50 text-center font-mono font-medium text-slate-700 disabled:opacity-75"
                     />
                   </td>
                   <td className="py-2.5 px-3 text-center">
@@ -427,11 +448,12 @@ export function TrainingEvaluationPage({
                       type="number"
                       min="0"
                       max="100"
+                      disabled={!canModify}
                       value={t.postTestScore ?? 0}
                       onChange={(e) =>
                         handleScoreChange(t.id, 'postTestScore', Number(e.target.value) || 0)
                       }
-                      className="w-16 px-1.5 py-1 rounded border border-blue-200 bg-white text-center font-mono font-bold text-blue-800"
+                      className="w-16 px-1.5 py-1 rounded border border-blue-200 bg-white text-center font-mono font-bold text-blue-800 disabled:opacity-75"
                     />
                   </td>
                   <td className="py-2.5 px-3 text-center">
@@ -439,11 +461,12 @@ export function TrainingEvaluationPage({
                       type="number"
                       min="0"
                       max="100"
+                      disabled={!canModify}
                       value={t.practicalScore ?? 0}
                       onChange={(e) =>
                         handleScoreChange(t.id, 'practicalScore', Number(e.target.value) || 0)
                       }
-                      className="w-16 px-1.5 py-1 rounded border border-blue-200 bg-white text-center font-mono font-bold text-blue-800"
+                      className="w-16 px-1.5 py-1 rounded border border-blue-200 bg-white text-center font-mono font-bold text-blue-800 disabled:opacity-75"
                     />
                   </td>
                   <td className="py-2.5 px-3 text-center font-mono font-bold text-sm">
@@ -470,14 +493,18 @@ export function TrainingEvaluationPage({
                     </span>
                   </td>
                   <td className="py-2.5 px-3 text-right">
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveTrainee(t.id)}
-                      className="p-1 rounded text-rose-500 hover:bg-rose-50 cursor-pointer"
-                      title="Remove Trainee"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {canModify ? (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveTrainee(t.id)}
+                        className="p-1 rounded text-rose-500 hover:bg-rose-50 cursor-pointer"
+                        title="Remove Trainee"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    ) : (
+                      <span className="text-[10px] text-slate-400">—</span>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -503,15 +530,17 @@ export function TrainingEvaluationPage({
           </label>
           <textarea
             rows={3}
+            disabled={!canModify}
             value={trainerRemarks}
             onChange={(e) => setTrainerRemarks(e.target.value)}
-            className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 bg-slate-50"
+            className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 bg-slate-50 disabled:opacity-75"
           />
         </div>
 
         <label className="flex items-start gap-3 p-3.5 bg-blue-50/60 rounded-xl border border-blue-200 cursor-pointer">
           <input
             type="checkbox"
+            disabled={!canModify}
             checked={competencyCertified}
             onChange={(e) => setCompetencyCertified(e.target.checked)}
             className="mt-0.5 rounded text-blue-600 focus:ring-0"
@@ -530,17 +559,20 @@ export function TrainingEvaluationPage({
             onClick={onCancel}
             className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
           >
-            Cancel
+            {canModify ? 'Cancel' : 'Back'}
           </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors shadow-xs cursor-pointer"
-          >
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>Finalize Evaluation &amp; Issue Certificates</span>
-          </button>
+          {canModify && (
+            <button
+              type="button"
+              onClick={handleSave}
+              className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors shadow-xs cursor-pointer"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>Finalize Evaluation &amp; Issue Certificates</span>
+            </button>
+          )}
         </div>
+      </div>
       </div>
     </div>
   );

@@ -9,12 +9,14 @@ import {
   CheckCircle2,
   FileText,
   Calendar,
+  Building2,
 } from 'lucide-react';
 import { PreventiveMaintenanceRecord } from '@/lib/types/machine-maintenance';
 import {
   exportPreventiveMaintenanceCsv,
   printPreventiveMaintenanceChecklist,
 } from './machine-maintenance-export-utils';
+import { loadPdfHeaderSettings } from '@/lib/pdf/pdf-header-store';
 
 interface PreventiveMaintenanceExportModalProps {
   isOpen: boolean;
@@ -30,6 +32,8 @@ export function PreventiveMaintenanceExportModal({
   const [selectedRecordId, setSelectedRecordId] = useState<string>(
     records[0]?.id || ''
   );
+
+  const pdfSettings = loadPdfHeaderSettings();
 
   if (!isOpen) return null;
 
@@ -70,6 +74,21 @@ export function PreventiveMaintenanceExportModal({
           >
             <X className="w-5 h-5" />
           </button>
+        </div>
+
+        {/* PDF Header Sync Banner */}
+        <div className="flex items-center gap-2.5 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 text-xs">
+          <div className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+            <Building2 className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="font-bold text-slate-800 dark:text-slate-200 truncate">
+              {pdfSettings.companyName || 'Apex Textile & Apparel Mills Ltd.'}
+            </div>
+            <div className="text-[11px] text-slate-400">
+              Synced with Organization PDF Letterhead settings
+            </div>
+          </div>
         </div>
 
         {/* Target Record for Checklist Print */}

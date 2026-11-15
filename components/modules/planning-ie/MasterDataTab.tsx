@@ -31,6 +31,7 @@ import {
   ProductionUnit,
   ProductionSection,
   ProductionLine,
+  ProductionFloor,
 } from '@/lib/types/production-management';
 import {
   OperationMasterItem,
@@ -44,6 +45,7 @@ interface MasterDataTabProps {
   units: ProductionUnit[];
   sections: ProductionSection[];
   lines: ProductionLine[];
+  floors?: ProductionFloor[];
   operations: OperationMasterItem[];
   machines: MachineMasterItem[];
   operators: OperatorMasterItem[];
@@ -55,6 +57,9 @@ interface MasterDataTabProps {
   onAddUnit?: (u: ProductionUnit) => void;
   onUpdateUnitStatus?: (id: string, status: 'ACTIVE' | 'INACTIVE') => void;
   onDeleteUnit?: (id: string) => void;
+  onAddFloor?: (f: ProductionFloor) => void;
+  onUpdateFloorStatus?: (id: string, status: 'ACTIVE' | 'INACTIVE') => void;
+  onDeleteFloor?: (id: string) => void;
   onAddSection?: (s: ProductionSection) => void;
   onUpdateSectionStatus?: (id: string, status: 'ACTIVE' | 'INACTIVE') => void;
   onDeleteSection?: (id: string) => void;
@@ -65,12 +70,13 @@ interface MasterDataTabProps {
 }
 
 type SubTab = 'hierarchy' | 'operations' | 'machines' | 'operators' | 'skill_matrix';
-type HierarchyView = 'units' | 'sections' | 'lines';
+type HierarchyView = 'units' | 'floors' | 'sections' | 'lines';
 
 export function MasterDataTab({
   units,
   sections,
   lines,
+  floors = [],
   operations,
   machines,
   operators,
@@ -82,6 +88,9 @@ export function MasterDataTab({
   onAddUnit,
   onUpdateUnitStatus,
   onDeleteUnit,
+  onAddFloor,
+  onUpdateFloorStatus,
+  onDeleteFloor,
   onAddSection,
   onUpdateSectionStatus,
   onDeleteSection,
@@ -100,11 +109,20 @@ export function MasterDataTab({
   const [isLineModalOpen, setIsLineModalOpen] = useState(false);
   const [isSectionModalOpen, setIsSectionModalOpen] = useState(false);
   const [isUnitModalOpen, setIsUnitModalOpen] = useState(false);
+  const [isFloorModalOpen, setIsFloorModalOpen] = useState(false);
+
+  // New Floor Form State
+  const [newFloorName, setNewFloorName] = useState('');
+  const [newFloorCode, setNewFloorCode] = useState('');
+  const [newFloorUnitId, setNewFloorUnitId] = useState(units[0]?.id || 'unit-01');
+  const [newFloorBuilding, setNewFloorBuilding] = useState('Main Complex A');
+  const [newFloorDesc, setNewFloorDesc] = useState('');
 
   // New Line Form State
   const [newLineName, setNewLineName] = useState('');
   const [newLineCode, setNewLineCode] = useState('');
   const [newLineUnitId, setNewLineUnitId] = useState(units[0]?.id || 'unit-01');
+  const [newLineFloor, setNewLineFloor] = useState(floors[0]?.name || 'Floor 2 (Sewing Lines)');
   const [newLineSectionId, setNewLineSectionId] = useState(sections[0]?.id || 'sec-01');
   const [newLineChief, setNewLineChief] = useState('');
   const [newLineQC, setNewLineQC] = useState('');
@@ -229,6 +247,7 @@ export function MasterDataTab({
       lineCode: newLineCode.trim() || `L-${lines.length + 1}`,
       unitId: parentUnit?.id || 'unit-01',
       unitName: parentUnit?.name || 'Unit 01 (Dhaka Complex)',
+      floor: newLineFloor.trim() || 'Floor 2 (Sewing Lines)',
       sectionId: parentSec?.id || 'sec-01',
       sectionName: parentSec?.name || 'Sewing Floor',
       lineChief: newLineChief.trim() || 'Floor Supervisor',
@@ -249,6 +268,33 @@ export function MasterDataTab({
     setNewLineCode('');
     setNewLineChief('');
     setNewLineQC('');
+  };
+
+  const handleCreateFloorSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newFloorName.trim()) return;
+    const parentUnit = units.find((u) => u.id === newFloorUnitId) || units[0];
+
+    const newFloor: ProductionFloor = {
+      id: `floor-${Date.now()}`,
+      name: newFloorName.trim(),
+      floorCode: newFloorCode.trim() || `FL-0${(floors?.length || 0) + 1}`,
+      unitId: parentUnit?.id || 'unit-01',
+      unitName: parentUnit?.name || 'Unit 01 (Dhaka Complex)',
+      buildingName: newFloorBuilding.trim() || 'Main Complex A',
+      status: 'ACTIVE',
+      description: newFloorDesc.trim() || 'Plant Floor',
+      createdAt: new Date().toISOString().split('T')[0],
+    };
+
+    if (onAddFloor) {
+      onAddFloor(newFloor);
+    }
+    setIsFloorModalOpen(false);
+    setNewFloorName('');
+    setNewFloorCode('');
+    setNewFloorBuilding('');
+    setNewFloorDesc('');
   };
 
   const handleCreateSectionSubmit = (e: React.FormEvent) => {
@@ -421,6 +467,16 @@ export function MasterDataTab({
                 Units &amp; Plants ({units.length})
               </button>
               <button
+                onClick={() => setHierarchyView('floors')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-all ${
+                  hierarchyView === 'floors'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                Plant Floors ({floors.length})
+              </button>
+              <button
                 onClick={() => setHierarchyView('sections')}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-all ${
                   hierarchyView === 'sections'
@@ -428,7 +484,7 @@ export function MasterDataTab({
                     : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
                 }`}
               >
-                Sections &amp; Floors ({sections.length})
+                Sections ({sections.length})
               </button>
               <button
                 onClick={() => setHierarchyView('lines')}
@@ -517,6 +573,86 @@ export function MasterDataTab({
                     </div>
                   );
                 })}
+              </div>
+            </div>
+          )}
+
+          {/* VIEW: PLANT FLOORS */}
+          {hierarchyView === 'floors' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h4 className="text-sm font-bold text-slate-900">Plant Floors &amp; Layout Levels</h4>
+                  <p className="text-xs text-slate-500">Multi-level plant floor distribution synced live across Production &amp; Machine Maintenance</p>
+                </div>
+                <button
+                  onClick={() => setIsFloorModalOpen(true)}
+                  className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Plant Floor</span>
+                </button>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50/80 text-slate-500 font-bold uppercase text-[10px] tracking-wider border-b border-slate-200/80">
+                      <tr>
+                        <th className="p-3">Floor Name</th>
+                        <th className="p-3">Floor Code</th>
+                        <th className="p-3">Assigned Unit</th>
+                        <th className="p-3">Building / Complex</th>
+                        <th className="p-3">Description</th>
+                        <th className="p-3 text-center">Status</th>
+                        <th className="p-3 text-center">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {floors.map((fl) => (
+                        <tr key={fl.id} className="hover:bg-slate-50/70 transition-colors">
+                          <td className="p-3 font-bold text-slate-900 flex items-center gap-2">
+                            <Layers className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                            <span>{fl.name}</span>
+                          </td>
+                          <td className="p-3 font-mono text-slate-600">{fl.floorCode}</td>
+                          <td className="p-3 font-medium text-slate-800">{fl.unitName || 'All Units'}</td>
+                          <td className="p-3 font-semibold text-slate-700">{fl.buildingName || 'Main Complex A'}</td>
+                          <td className="p-3 text-slate-500 max-w-[220px] truncate">{fl.description}</td>
+                          <td className="p-3 text-center">
+                            <button
+                              onClick={() => {
+                                if (onUpdateFloorStatus) {
+                                  const nextStatus = fl.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+                                  onUpdateFloorStatus(fl.id, nextStatus);
+                                }
+                              }}
+                              className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border cursor-pointer transition-all ${
+                                fl.status === 'ACTIVE'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                  : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                              }`}
+                              title="Toggle status"
+                            >
+                              {fl.status}
+                            </button>
+                          </td>
+                          <td className="p-3 text-center">
+                            {onDeleteFloor && (
+                              <button
+                                onClick={() => onDeleteFloor(fl.id)}
+                                className="p-1 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
+                                title="Delete floor"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           )}
@@ -1024,6 +1160,20 @@ export function MasterDataTab({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
+                  <label className="block text-slate-700 font-semibold mb-1">Plant Floor Level</label>
+                  <select
+                    value={newLineFloor}
+                    onChange={(e) => setNewLineFloor(e.target.value)}
+                    className="w-full p-2 rounded-xl border border-slate-200 focus:outline-none bg-white font-medium"
+                  >
+                    {floors.map((f) => (
+                      <option key={f.id} value={f.name}>
+                        {f.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
                   <label className="block text-slate-700 font-semibold mb-1">Floor Section</label>
                   <select
                     value={newLineSectionId}
@@ -1037,16 +1187,17 @@ export function MasterDataTab({
                     ))}
                   </select>
                 </div>
-                <div>
-                  <label className="block text-slate-700 font-semibold mb-1">Line Chief / Supervisor</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Jahangir Alam"
-                    value={newLineChief}
-                    onChange={(e) => setNewLineChief(e.target.value)}
-                    className="w-full p-2 rounded-xl border border-slate-200 focus:outline-none"
-                  />
-                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1">Line Chief / Supervisor</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Jahangir Alam"
+                  value={newLineChief}
+                  onChange={(e) => setNewLineChief(e.target.value)}
+                  className="w-full p-2 rounded-xl border border-slate-200 focus:outline-none"
+                />
               </div>
 
               <div className="grid grid-cols-3 gap-3">
@@ -1272,6 +1423,102 @@ export function MasterDataTab({
                   className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold cursor-pointer shadow-xs"
                 >
                   Save Plant Unit
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* CREATE FLOOR MODAL */}
+      {isFloorModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className="text-sm font-bold text-slate-900">Add Plant Floor (Live Synced)</h3>
+              <button
+                onClick={() => setIsFloorModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer"
+              >
+                &times;
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateFloorSubmit} className="mt-4 space-y-3 text-xs">
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1">Floor Name *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Floor 5 (Automated Sewing & Assembly)"
+                  value={newFloorName}
+                  onChange={(e) => setNewFloorName(e.target.value)}
+                  className="w-full p-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-700 font-semibold mb-1">Floor Code</label>
+                  <input
+                    type="text"
+                    placeholder="FL-05"
+                    value={newFloorCode}
+                    onChange={(e) => setNewFloorCode(e.target.value)}
+                    className="w-full p-2 rounded-xl border border-slate-200 focus:outline-none font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-700 font-semibold mb-1">Factory Unit</label>
+                  <select
+                    value={newFloorUnitId}
+                    onChange={(e) => setNewFloorUnitId(e.target.value)}
+                    className="w-full p-2 rounded-xl border border-slate-200 focus:outline-none bg-white font-medium"
+                  >
+                    {units.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1">Building / Complex</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Main Production Building A"
+                  value={newFloorBuilding}
+                  onChange={(e) => setNewFloorBuilding(e.target.value)}
+                  className="w-full p-2 rounded-xl border border-slate-200 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1">Description / Operations</label>
+                <textarea
+                  rows={2}
+                  placeholder="Floor machinery capacity, assembly lines, or finishing bays..."
+                  value={newFloorDesc}
+                  onChange={(e) => setNewFloorDesc(e.target.value)}
+                  className="w-full p-2 rounded-xl border border-slate-200 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setIsFloorModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold cursor-pointer shadow-xs"
+                >
+                  Save Plant Floor
                 </button>
               </div>
             </form>

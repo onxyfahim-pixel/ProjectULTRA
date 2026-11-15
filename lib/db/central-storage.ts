@@ -32,6 +32,10 @@ const DATA_FILE = path.join(DATA_DIR, 'erp-central-store.json');
 
 export class CentralStorageManager {
   private static isInitialized = false;
+  private static pendingData: CentralErpData | null = null;
+  private static saveTimer: NodeJS.Timeout | null = null;
+  private static isWritingAsync: boolean = false;
+  private static exitHookRegistered: boolean = false;
 
   private static ensureDirectory() {
     try {
@@ -47,7 +51,82 @@ export class CentralStorageManager {
     return DATA_FILE;
   }
 
+  public static scheduleSaveCentralData(data: CentralErpData, debounceMs = 250): void {
+    this.pendingData = {
+      ...data,
+      lastSavedAt: new Date().toISOString(),
+    };
+
+    if (!this.exitHookRegistered && typeof process !== 'undefined') {
+      this.exitHookRegistered = true;
+      process.once('exit', () => {
+        this.flushSync();
+      });
+    }
+
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+    }
+
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      void this.flushAsync();
+    }, debounceMs);
+
+    if (this.saveTimer.unref) {
+      this.saveTimer.unref();
+    }
+  }
+
+  public static async flushAsync(): Promise<void> {
+    if (this.isWritingAsync || !this.pendingData) return;
+    this.isWritingAsync = true;
+
+    try {
+      this.ensureDirectory();
+      while (this.pendingData !== null) {
+        const snapshot = this.pendingData;
+        this.pendingData = null;
+
+        const content = JSON.stringify(snapshot, null, 2);
+        const tempFile = `${DATA_FILE}.tmp.${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+        try {
+          await fs.promises.writeFile(tempFile, content, 'utf-8');
+          try {
+            await fs.promises.rename(tempFile, DATA_FILE);
+          } catch {
+            // Fallback for Windows transient file lock during rename
+            await fs.promises.copyFile(tempFile, DATA_FILE);
+            await fs.promises.unlink(tempFile).catch(() => {});
+          }
+        } catch (err) {
+          console.warn('Warning: Async central storage flush failed:', err);
+          await fs.promises.unlink(tempFile).catch(() => {});
+        }
+      }
+    } finally {
+      this.isWritingAsync = false;
+      if (this.pendingData !== null) {
+        void this.flushAsync();
+      }
+    }
+  }
+
+  public static flushSync(): void {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    if (this.pendingData !== null) {
+      const snapshot = this.pendingData;
+      this.pendingData = null;
+      this.saveCentralData(snapshot);
+    }
+  }
+
   public static loadCentralData(): CentralErpData {
+    this.flushSync();
     this.ensureDirectory();
 
     if (fs.existsSync(DATA_FILE)) {

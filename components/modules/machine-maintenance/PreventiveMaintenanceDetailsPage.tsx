@@ -19,6 +19,7 @@ import { PreventiveMaintenanceRecord } from '@/lib/types/machine-maintenance';
 import { printPreventiveMaintenanceChecklist } from './machine-maintenance-export-utils';
 import { trackEntityView } from '@/lib/services/audit-trail-service';
 import { useErpAuth } from '@/hooks/use-erp-auth';
+import { useModulePermission } from '@/hooks/use-module-permission';
 
 interface PreventiveMaintenanceDetailsPageProps {
   record: PreventiveMaintenanceRecord;
@@ -34,6 +35,16 @@ export function PreventiveMaintenanceDetailsPage({
   onEdit,
 }: PreventiveMaintenanceDetailsPageProps) {
   const { user } = useErpAuth();
+  const { canEdit: permCanEdit, canExport } = useModulePermission('machine_maintenance');
+  const effectiveCanEdit = canEdit && permCanEdit;
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onBack();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onBack]);
 
   useEffect(() => {
     trackEntityView({
@@ -50,7 +61,8 @@ export function PreventiveMaintenanceDetailsPage({
   }, [record.id, record.pmCode, user]);
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 pb-20 animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[45] overflow-y-auto bg-slate-50 dark:bg-slate-950 p-3 sm:p-5 lg:p-7 xl:p-8 animate-in fade-in duration-150">
+      <div className="w-full max-w-[1920px] mx-auto space-y-6 pb-20">
       {/* Top Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-center gap-3">
@@ -77,16 +89,18 @@ export function PreventiveMaintenanceDetailsPage({
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => printPreventiveMaintenanceChecklist(record)}
-            className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
-          >
-            <Printer className="w-4 h-4 text-emerald-600" />
-            <span>Print Official Checklist</span>
-          </button>
+          {canExport && (
+            <button
+              type="button"
+              onClick={() => printPreventiveMaintenanceChecklist(record)}
+              className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+            >
+              <Printer className="w-4 h-4 text-emerald-600" />
+              <span>Print Official Checklist</span>
+            </button>
+          )}
 
-          {canEdit && (
+          {effectiveCanEdit && (
             <button
               type="button"
               onClick={() => onEdit(record)}
@@ -216,6 +230,7 @@ export function PreventiveMaintenanceDetailsPage({
             "{record.notes}"
           </div>
         )}
+      </div>
       </div>
     </div>
   );

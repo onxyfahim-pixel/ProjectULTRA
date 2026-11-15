@@ -33,6 +33,7 @@ import {
   Network,
 } from 'lucide-react';
 import { ProcessFlowChart, ProcessFlowStep } from '@/lib/types/modules';
+import { useModulePermission } from '@/hooks/use-module-permission';
 
 export interface ProcessFlowVisualTreeProps {
   flow: ProcessFlowChart;
@@ -53,13 +54,21 @@ export function ProcessFlowVisualTree({
   initialMode = 'view',
   showEditorToggle = true,
 }: ProcessFlowVisualTreeProps) {
+  const { canEdit } = useModulePermission('process_flow');
+
   // Working copy for live canvas editing
   const [activeFlow, setActiveFlow] = useState<ProcessFlowChart>(flow);
   const [isDirty, setIsDirty] = useState<boolean>(false);
   const [saveToast, setSaveToast] = useState<string | null>(null);
 
   // Editor vs View Mode
-  const [canvasMode, setCanvasMode] = useState<'view' | 'edit'>(initialMode);
+  const [canvasMode, setCanvasMode] = useState<'view' | 'edit'>(canEdit ? initialMode : 'view');
+
+  useEffect(() => {
+    if (!canEdit && canvasMode === 'edit') {
+      setCanvasMode('view');
+    }
+  }, [canEdit, canvasMode]);
 
   // Canvas Theme: 'white' (Default requested by user), 'grid' (Drafting paper), 'dark' (Night mode)
   const [canvasTheme, setCanvasTheme] = useState<'white' | 'grid' | 'dark'>('white');
@@ -407,7 +416,7 @@ export function ProcessFlowVisualTree({
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 bg-slate-50 border-b border-slate-200">
         <div className="flex items-center gap-3">
           {/* Canvas Mode Indicator & Switcher */}
-          {showEditorToggle ? (
+          {showEditorToggle && canEdit ? (
             <div className="flex items-center bg-slate-200/80 p-0.5 rounded-xl text-xs font-bold border border-slate-300">
               <button
                 type="button"
@@ -452,7 +461,7 @@ export function ProcessFlowVisualTree({
         {/* Right Toolbar Controls */}
         <div className="flex items-center gap-2 flex-wrap">
           {/* Live Editor Mode Controls */}
-          {canvasMode === 'edit' ? (
+          {canEdit && canvasMode === 'edit' ? (
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -589,7 +598,7 @@ export function ProcessFlowVisualTree({
       </div>
 
       {/* Canvas Sub-Header for Live Editor Mode Notice */}
-      {canvasMode === 'edit' && (
+      {canEdit && canvasMode === 'edit' && (
         <div className="px-5 py-2 bg-blue-50 border-b border-blue-200 text-xs text-blue-900 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Edit3 className="w-3.5 h-3.5 text-blue-600" />
@@ -644,7 +653,7 @@ export function ProcessFlowVisualTree({
               simulationActive={simulationActive}
               simulatedPath={simulatedPath}
               isDark={isDark}
-              isEditorMode={canvasMode === 'edit'}
+              isEditorMode={canEdit && canvasMode === 'edit'}
             />
           ) : (
             <GenericSequentialTreeDiagram
@@ -653,7 +662,7 @@ export function ProcessFlowVisualTree({
               onNodeClick={handleNodeClick}
               simulationActive={simulationActive}
               isDark={isDark}
-              isEditorMode={canvasMode === 'edit'}
+              isEditorMode={canEdit && canvasMode === 'edit'}
             />
           )}
         </div>
@@ -668,7 +677,7 @@ export function ProcessFlowVisualTree({
               : 'bg-slate-50 border-slate-200 text-slate-900'
           }`}
         >
-          {canvasMode === 'edit' ? (
+          {canEdit && canvasMode === 'edit' ? (
             /* LIVE CANVAS NODE EDITOR CONTROLS */
             <div className="space-y-3">
               <div className="flex items-center justify-between border-b border-slate-200/80 pb-2">
@@ -920,16 +929,18 @@ export function ProcessFlowVisualTree({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setCanvasMode('edit')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors cursor-pointer"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  <span>Edit on Canvas</span>
-                </button>
-              </div>
+              {canEdit && (
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setCanvasMode('edit')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Edit on Canvas</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

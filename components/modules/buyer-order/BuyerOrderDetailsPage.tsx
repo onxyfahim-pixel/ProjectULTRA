@@ -448,7 +448,7 @@ export function BuyerOrderDetailsPage({
         <OrderAttachmentsSection
           order={order}
           showToast={showToast}
-          onEdit={onEdit}
+          onEdit={canEdit ? onEdit : undefined}
         />
 
         {/* DEDICATED COLOR & SIZE BREAKDOWN MATRIX SECTION */}
@@ -490,7 +490,7 @@ export function BuyerOrderDetailsPage({
               </div>
             </div>
 
-            {onOpenReceiveModalForOrder && (
+            {(canCreate || canEdit) && onOpenReceiveModalForOrder && (
               <button
                 type="button"
                 onClick={() => onOpenReceiveModalForOrder(order)}
@@ -656,7 +656,7 @@ export function BuyerOrderDetailsPage({
                   Inward fabric rolls, sewing thread cones, buttons, or packaging from the warehouse and link them to this purchase order to track BOM fulfillment in real time.
                 </p>
               </div>
-              {onOpenReceiveModalForOrder && (
+              {(canCreate || canEdit) && onOpenReceiveModalForOrder && (
                 <button
                   type="button"
                   onClick={() => onOpenReceiveModalForOrder(order)}

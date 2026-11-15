@@ -56,7 +56,7 @@ export function ProductionPlanningTab({
   onExportSingleSchedule,
   onOpenGlobalExport,
 }: ProductionPlanningTabProps) {
-  const { canExport } = useModulePermission('planning_ie');
+  const { canCreate, canEdit, canExport } = useModulePermission('planning_ie');
   const [viewMode, setViewMode] = useState<ViewMode>('mps');
   const [selectedPeriod, setSelectedPeriod] = useState<'MONTHLY' | 'WEEKLY' | 'DAILY'>('MONTHLY');
   const [pushedMessage, setPushedMessage] = useState<string | null>(null);
@@ -312,23 +312,27 @@ export function ProductionPlanningTab({
           )}
 
           {/* PUSH TO FLOOR LINES */}
-          <button
-            onClick={handlePushToProductionFloor}
-            className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-2xs"
-            title="Push schedule assignments and hourly targets to Shop Floor Sewing Lines"
-          >
-            <Send className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Push to Floor</span>
-          </button>
+          {canEdit && (
+            <button
+              onClick={handlePushToProductionFloor}
+              className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-2xs"
+              title="Push schedule assignments and hourly targets to Shop Floor Sewing Lines"
+            >
+              <Send className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Push to Floor</span>
+            </button>
+          )}
 
           {/* ADD SCHEDULE BUTTON */}
-          <button
-            onClick={handleOpenAddSchedule}
-            className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Schedule Line</span>
-          </button>
+          {canCreate && (
+            <button
+              onClick={handleOpenAddSchedule}
+              className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Schedule Line</span>
+            </button>
+          )}
 
           {/* GLOBAL EXPORT BUTTON */}
           {canExport && onOpenGlobalExport && (
@@ -342,13 +346,15 @@ export function ProductionPlanningTab({
             </button>
           )}
 
-          <button
-            onClick={() => onExportCsv('Master_Production_Schedules.csv', schedules)}
-            className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-2xs"
-          >
-            <Download className="w-3.5 h-3.5 text-slate-500" />
-            <span>Export CSV</span>
-          </button>
+          {canExport && (
+            <button
+              onClick={() => onExportCsv('Master_Production_Schedules.csv', schedules)}
+              className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-2xs"
+            >
+              <Download className="w-3.5 h-3.5 text-slate-500" />
+              <span>Export CSV</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -466,8 +472,11 @@ export function ProductionPlanningTab({
                         <td className="p-3 text-center">
                           <select
                             value={sch.status}
-                            onChange={(e) => onUpdateScheduleStatus(sch.id, e.target.value)}
-                            className="text-[10px] font-semibold px-2 py-1 rounded-lg border border-slate-200 bg-white"
+                            disabled={!canEdit}
+                            onChange={(e) => canEdit && onUpdateScheduleStatus(sch.id, e.target.value)}
+                            className={`text-[10px] font-semibold px-2 py-1 rounded-lg border border-slate-200 bg-white ${
+                              !canEdit ? 'opacity-60 cursor-not-allowed' : ''
+                            }`}
                           >
                             <option value="SCHEDULED">SCHEDULED</option>
                             <option value="RUNNING">RUNNING</option>

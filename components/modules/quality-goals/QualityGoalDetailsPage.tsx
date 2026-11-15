@@ -79,6 +79,7 @@ export function QualityGoalDetailsPage({
 
   // Status Change Handler
   const handleStatusChange = (newStatus: GoalStatus) => {
+    if (!canEdit) return;
     const updated: QualityGoal = {
       ...currentGoal,
       status: newStatus,
@@ -91,6 +92,7 @@ export function QualityGoalDetailsPage({
 
   // Priority Change Handler
   const handlePriorityChange = (newPriority: GoalPriority) => {
+    if (!canEdit) return;
     const updated: QualityGoal = {
       ...currentGoal,
       priority: newPriority,
@@ -103,6 +105,7 @@ export function QualityGoalDetailsPage({
 
   // Toggle Milestone Completion & Auto-Update Progress
   const handleToggleMilestone = (index: number) => {
+    if (!canEdit) return;
     const updatedMilestones = [...milestones];
     const ms = updatedMilestones[index];
     const isNowDone = !ms.completed;
@@ -140,6 +143,7 @@ export function QualityGoalDetailsPage({
   // Add Milestone
   const handleAddMilestone = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canEdit) return;
     if (!newMilestoneTitle.trim()) {
       showToast('Please enter milestone title');
       return;
@@ -175,6 +179,7 @@ export function QualityGoalDetailsPage({
 
   // Toggle Action Plan Task
   const handleToggleActionPlan = (index: number) => {
+    if (!canEdit) return;
     const updatedPlans = [...actionPlans];
     const plan = updatedPlans[index];
     const isNowDone = !plan.completed;
@@ -279,33 +284,37 @@ export function QualityGoalDetailsPage({
         {/* Action Buttons */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Status Dropdown */}
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase">Status:</span>
-            <select
-              value={currentGoal.status}
-              onChange={(e) => handleStatusChange(e.target.value as GoalStatus)}
-              className="text-xs font-bold bg-transparent border-none text-slate-800 focus:outline-hidden cursor-pointer"
-            >
-              <option value="IN_PROGRESS">In Progress</option>
-              <option value="ACHIEVED">Achieved</option>
-              <option value="BEHIND">Behind Schedule</option>
-              <option value="PLANNED">Planned</option>
-            </select>
-          </div>
+          {canEdit && (
+            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1">
+              <span className="text-[11px] font-semibold text-slate-500 uppercase">Status:</span>
+              <select
+                value={currentGoal.status}
+                onChange={(e) => handleStatusChange(e.target.value as GoalStatus)}
+                className="text-xs font-bold bg-transparent border-none text-slate-800 focus:outline-hidden cursor-pointer"
+              >
+                <option value="IN_PROGRESS">In Progress</option>
+                <option value="ACHIEVED">Achieved</option>
+                <option value="BEHIND">Behind Schedule</option>
+                <option value="PLANNED">Planned</option>
+              </select>
+            </div>
+          )}
 
           {/* Priority Dropdown */}
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase">Priority:</span>
-            <select
-              value={currentGoal.priority || 'HIGH'}
-              onChange={(e) => handlePriorityChange(e.target.value as GoalPriority)}
-              className="text-xs font-bold bg-transparent border-none text-slate-800 focus:outline-hidden cursor-pointer"
-            >
-              <option value="CRITICAL">Critical</option>
-              <option value="HIGH">High</option>
-              <option value="MEDIUM">Medium</option>
-            </select>
-          </div>
+          {canEdit && (
+            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1">
+              <span className="text-[11px] font-semibold text-slate-500 uppercase">Priority:</span>
+              <select
+                value={currentGoal.priority || 'HIGH'}
+                onChange={(e) => handlePriorityChange(e.target.value as GoalPriority)}
+                className="text-xs font-bold bg-transparent border-none text-slate-800 focus:outline-hidden cursor-pointer"
+              >
+                <option value="CRITICAL">Critical</option>
+                <option value="HIGH">High</option>
+                <option value="MEDIUM">Medium</option>
+              </select>
+            </div>
+          )}
 
 
           {/* Export Button */}
@@ -442,18 +451,20 @@ export function QualityGoalDetailsPage({
                   Strategic Milestone Roadmap ({milestones.length})
                 </h2>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowAddMilestone(!showAddMilestone)}
-                className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition-colors cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Milestone</span>
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddMilestone(!showAddMilestone)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Milestone</span>
+                </button>
+              )}
             </div>
 
             {/* Quick Add Milestone Form */}
-            {showAddMilestone && (
+            {canEdit && showAddMilestone && (
               <form onSubmit={handleAddMilestone} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
                 <h4 className="text-xs font-bold text-slate-900">Add Milestone Checkpoint</h4>
                 <div>
@@ -519,13 +530,16 @@ export function QualityGoalDetailsPage({
                   <div className="flex items-start gap-3">
                     <button
                       type="button"
-                      onClick={() => handleToggleMilestone(idx)}
-                      className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                      disabled={!canEdit}
+                      onClick={() => canEdit && handleToggleMilestone(idx)}
+                      className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center transition-colors shrink-0 ${
+                        canEdit ? 'cursor-pointer' : 'cursor-default opacity-80'
+                      } ${
                         ms.completed
                           ? 'bg-emerald-600 border-emerald-600 text-white'
-                          : 'border-slate-300 hover:border-blue-500 bg-white'
+                          : `border-slate-300 ${canEdit ? 'hover:border-blue-500' : ''} bg-white`
                       }`}
-                      title={ms.completed ? 'Click to reopen milestone' : 'Click to complete milestone'}
+                      title={canEdit ? (ms.completed ? 'Click to reopen milestone' : 'Click to complete milestone') : 'View only'}
                     >
                       {ms.completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                     </button>
@@ -583,18 +597,20 @@ export function QualityGoalDetailsPage({
                   Operational Action Initiatives ({actionPlans.length})
                 </h2>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowAddAction(!showAddAction)}
-                className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition-colors cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Assign Action</span>
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddAction(!showAddAction)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Assign Action</span>
+                </button>
+              )}
             </div>
 
             {/* Quick Add Action Form */}
-            {showAddAction && (
+            {canEdit && showAddAction && (
               <form onSubmit={handleAddActionPlan} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
                 <h4 className="text-xs font-bold text-slate-900">New Operational Initiative</h4>
                 <div>
@@ -676,13 +692,16 @@ export function QualityGoalDetailsPage({
                     <div className="flex items-start gap-3">
                       <button
                         type="button"
-                        onClick={() => handleToggleActionPlan(idx)}
-                        className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                        disabled={!canEdit}
+                        onClick={() => canEdit && handleToggleActionPlan(idx)}
+                        className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center transition-colors shrink-0 ${
+                          canEdit ? 'cursor-pointer' : 'cursor-default opacity-80'
+                        } ${
                           plan.completed
                             ? 'bg-emerald-600 border-emerald-600 text-white'
-                            : 'border-slate-300 hover:border-blue-500 bg-white'
+                            : `border-slate-300 ${canEdit ? 'hover:border-blue-500' : ''} bg-white`
                         }`}
-                        title={plan.completed ? 'Click to reopen initiative' : 'Click to complete initiative'}
+                        title={canEdit ? (plan.completed ? 'Click to reopen initiative' : 'Click to complete initiative') : 'View only'}
                       >
                         {plan.completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                       </button>

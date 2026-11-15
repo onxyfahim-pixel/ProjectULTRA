@@ -18,6 +18,7 @@ export interface MachineMasterRecord {
   brand: string; // e.g. "Juki", "Brother", "Jack"
   model: string; // e.g. "DDL-9000C"
   serialNumber: string; // e.g. "SN-2024-88910"
+  quantity?: number; // Total physical count/quantity of machine units (default 1)
   unit: string; // e.g. "Unit 1"
   floor: string; // e.g. "Floor 2"
   section: string; // e.g. "Sewing Floor", "Cutting Section", "Finishing"

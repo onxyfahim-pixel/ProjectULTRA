@@ -37,12 +37,14 @@ import {
   getDailyProductionReports,
 } from './daily-production-sync-service';
 import { DailyProductionExportModal } from './DailyProductionExportModal';
+import { useModulePermission } from '@/hooks/use-module-permission';
 
 interface DailyProductionReportPageProps {
   onBack: () => void;
 }
 
 export function DailyProductionReportPage({ onBack }: DailyProductionReportPageProps) {
+  const { canExport } = useModulePermission('report_analysis');
   const [records, setRecords] = useState<DailyProductionReportRecord[]>([]);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [lastSyncTime, setLastSyncTime] = useState<string>('');
@@ -80,12 +82,18 @@ export function DailyProductionReportPage({ onBack }: DailyProductionReportPageP
     window.addEventListener('erp_sewing_track_updated', handleManagementUpdate);
     window.addEventListener('erp_inspection_records_updated', handleManagementUpdate);
 
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onBack();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
     return () => {
       window.removeEventListener('erp_production_management_updated', handleManagementUpdate);
       window.removeEventListener('erp_sewing_track_updated', handleManagementUpdate);
       window.removeEventListener('erp_inspection_records_updated', handleManagementUpdate);
+      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, []);
+  }, [onBack]);
 
   const handleRefreshSync = () => {
     setIsSyncing(true);
@@ -341,7 +349,8 @@ export function DailyProductionReportPage({ onBack }: DailyProductionReportPageP
   }, [processedRecords]);
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-[1650px] mx-auto min-h-screen">
+    <div className="fixed inset-0 z-[45] overflow-y-auto bg-slate-50 dark:bg-slate-950 p-3 sm:p-5 lg:p-7 xl:p-8 animate-in fade-in duration-150">
+      <div className="w-full max-w-[1920px] mx-auto space-y-6 pb-20">
       {/* Top Navigation & Module Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-center gap-3">
@@ -383,14 +392,16 @@ export function DailyProductionReportPage({ onBack }: DailyProductionReportPageP
             <span>{isSyncing ? 'Syncing...' : 'Sync Live Records'}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setIsExportModalOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md hover:shadow-blue-500/20 hover:from-blue-700 hover:to-indigo-700 transition-all cursor-pointer"
-          >
-            <FileDown className="w-4 h-4" />
-            <span>Detailed Export</span>
-          </button>
+          {canExport && (
+            <button
+              type="button"
+              onClick={() => setIsExportModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md hover:shadow-blue-500/20 hover:from-blue-700 hover:to-indigo-700 transition-all cursor-pointer"
+            >
+              <FileDown className="w-4 h-4" />
+              <span>Detailed Export</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -965,12 +976,15 @@ export function DailyProductionReportPage({ onBack }: DailyProductionReportPageP
       </div>
 
       {/* Export Modal */}
-      <DailyProductionExportModal
-        isOpen={isExportModalOpen}
-        onClose={() => setIsExportModalOpen(false)}
-        allRecords={processedRecords}
-        selectedRecords={selectedRecordsList}
-      />
+      {canExport && (
+        <DailyProductionExportModal
+          isOpen={isExportModalOpen}
+          onClose={() => setIsExportModalOpen(false)}
+          allRecords={processedRecords}
+          selectedRecords={selectedRecordsList}
+        />
+      )}
+      </div>
     </div>
   );
 }

@@ -573,17 +573,19 @@ export function CalibrationDetailsPage({
         showToast={showToast}
       />
 
-      <RecordCalibrationModal
-        device={device}
-        isOpen={isRecordModalOpen}
-        onClose={() => setIsRecordModalOpen(false)}
-        onSave={(updated) => {
-          onUpdateDevice(updated);
-          showToast(`Recorded new calibration for ${updated.deviceTag} (${updated.certificateNumber})`);
-        }}
-      />
+      {canCreate && (
+        <RecordCalibrationModal
+          device={device}
+          isOpen={isRecordModalOpen}
+          onClose={() => setIsRecordModalOpen(false)}
+          onSave={(updated) => {
+            onUpdateDevice(updated);
+            showToast(`Recorded new calibration for ${updated.deviceTag} (${updated.certificateNumber})`);
+          }}
+        />
+      )}
 
-      {onDelete && (
+      {canDelete && onDelete && (
         <DeleteCalibrationModal
           isOpen={isDeleteModalOpen}
           devices={[device]}

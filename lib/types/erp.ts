@@ -4,9 +4,11 @@ export type Role =
   | 'WAREHOUSE_INSPECTOR'
   | 'PRODUCTION_HEAD'
   | 'OPERATOR'
+  | 'BUYER_REP'
   | 'Super Admin'
   | 'QC Manager'
   | 'Inspector'
+  | 'Buyer Representative'
   | 'Viewer'
   | (string & {});
 
@@ -38,6 +40,7 @@ export interface UserSession {
   designation?: string;
   employeeId?: string;
   factoryUnit?: string;
+  assignedBuyer?: string;
   workShift?: string;
   emergencyContact?: string;
   timezone?: string;
@@ -406,6 +409,7 @@ export interface ProductionOrder {
   hourlyTarget?: number; // Section-wise Hourly Target (pcs/hour) linked from Order WIP & Planning
   shiftTarget?: number; // Scheduled Shift Target (hourlyTarget * shiftHours)
   unit?: string; // Manufacturing Unit / Plant (e.g., 'Unit 01', 'Unit 02')
+  floor?: string; // Plant Floor Level (e.g., 'Floor 2 (Sewing Lines)')
   section?: string; // Manufacturing Section (e.g., 'Sewing Line 04', 'Cutting Floor')
   targetQuantity: number;
   completedQuantity: number; // Total Production output
@@ -577,6 +581,26 @@ export const ROLE_PERMISSIONS: Record<Role, RolePermissions> = {
     canManageUsers: false,
     canExportData: true,
     canAccessApi: false,
+  },
+  BUYER_REP: {
+    canViewDashboard: true,
+    canEditInventory: false,
+    canApproveQualityGrade: false,
+    canPerformInspection: false,
+    canDeleteRecords: false,
+    canManageUsers: false,
+    canExportData: true,
+    canAccessApi: true,
+  },
+  'Buyer Representative': {
+    canViewDashboard: true,
+    canEditInventory: false,
+    canApproveQualityGrade: false,
+    canPerformInspection: false,
+    canDeleteRecords: false,
+    canManageUsers: false,
+    canExportData: true,
+    canAccessApi: true,
   },
 };
 

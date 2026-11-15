@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   ThumbsUp,
@@ -26,6 +26,7 @@ import {
 } from '@/lib/types/modules';
 import { TEXPEDIA_CATEGORY_CONFIG } from './texpedia-data';
 import { RecordAuditHistory } from '@/components/ui/RecordAuditHistory';
+import { useModulePermission } from '@/hooks/use-module-permission';
 
 interface PostDetailsModalProps {
   post: TexpediaPost | null;
@@ -46,12 +47,28 @@ export function PostDetailsModal({
   onAddComment,
   showToast,
 }: PostDetailsModalProps) {
+  const { canCreate, canEdit } = useModulePermission('texpedia');
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [commentText, setCommentText] = useState('');
   const [commenterName, setCommenterName] = useState('Floor Lead');
   const [commenterRole, setCommenterRole] = useState('Supervisor');
   const [commenterDept, setCommenterDept] = useState('Sewing Section');
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isLightboxOpen) {
+          setIsLightboxOpen(false);
+        } else {
+          onClose();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isLightboxOpen, onClose]);
 
   if (!isOpen || !post) return null;
 
@@ -69,6 +86,7 @@ export function PostDetailsModal({
 
   const handleCommentSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canCreate && !canEdit) return;
     if (!commentText.trim()) return;
 
     const newComment: TexpediaComment = {
@@ -92,8 +110,8 @@ export function PostDetailsModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-150">
-      <div className="relative w-full max-w-4xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-auto animate-in zoom-in-95 duration-150 max-h-[92vh] flex flex-col">
+    <div className="fixed inset-0 z-[45] overflow-y-auto bg-slate-50 dark:bg-slate-950 p-3 sm:p-5 lg:p-7 xl:p-8 animate-in fade-in duration-150">
+      <div className="relative w-full max-w-[1920px] mx-auto bg-white rounded-2xl shadow-xs border border-slate-200 overflow-hidden flex flex-col min-h-[calc(100vh-4rem)]">
         {/* Top Bar */}
         <div className="flex items-center justify-between px-6 py-3.5 border-b border-slate-100 bg-white shrink-0">
           <div className="flex items-center gap-2 flex-wrap">
@@ -319,18 +337,25 @@ export function PostDetailsModal({
                 Upvote to promote this case study to the factory verified knowledge bank.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => onToggleUpvote(post.id)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-2 cursor-pointer ${
-                post.hasUpvoted
-                  ? 'bg-blue-600 text-white hover:bg-blue-700'
-                  : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <ThumbsUp className="w-4 h-4" />
-              <span>Helpful ({post.upvotesCount})</span>
-            </button>
+            {(canCreate || canEdit) ? (
+              <button
+                type="button"
+                onClick={() => onToggleUpvote(post.id)}
+                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-2 cursor-pointer ${
+                  post.hasUpvoted
+                    ? 'bg-blue-600 text-white hover:bg-blue-700'
+                    : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                <ThumbsUp className="w-4 h-4" />
+                <span>Helpful ({post.upvotesCount})</span>
+              </button>
+            ) : (
+              <div className="px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 flex items-center gap-2">
+                <ThumbsUp className="w-4 h-4" />
+                <span>Helpful ({post.upvotesCount})</span>
+              </div>
+            )}
           </div>
 
           {/* Discussion & Answers Section */}
@@ -372,51 +397,53 @@ export function PostDetailsModal({
             </div>
 
             {/* Add Comment Form */}
-            <form onSubmit={handleCommentSubmit} className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
-              <div className="text-xs font-bold text-slate-800">
-                Add an observation, variation, or question
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <input
-                  type="text"
-                  value={commenterName}
-                  onChange={(e) => setCommenterName(e.target.value)}
-                  placeholder="Your Name"
-                  className="px-3 py-1.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white"
-                />
-                <input
-                  type="text"
-                  value={commenterRole}
-                  onChange={(e) => setCommenterRole(e.target.value)}
-                  placeholder="Your Role"
-                  className="px-3 py-1.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white"
-                />
-                <input
-                  type="text"
-                  value={commenterDept}
-                  onChange={(e) => setCommenterDept(e.target.value)}
-                  placeholder="Section / Line"
-                  className="px-3 py-1.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white"
-                />
-              </div>
+            {(canCreate || canEdit) && (
+              <form onSubmit={handleCommentSubmit} className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
+                <div className="text-xs font-bold text-slate-800">
+                  Add an observation, variation, or question
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    value={commenterName}
+                    onChange={(e) => setCommenterName(e.target.value)}
+                    placeholder="Your Name"
+                    className="px-3 py-1.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white"
+                  />
+                  <input
+                    type="text"
+                    value={commenterRole}
+                    onChange={(e) => setCommenterRole(e.target.value)}
+                    placeholder="Your Role"
+                    className="px-3 py-1.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white"
+                  />
+                  <input
+                    type="text"
+                    value={commenterDept}
+                    onChange={(e) => setCommenterDept(e.target.value)}
+                    placeholder="Section / Line"
+                    className="px-3 py-1.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white"
+                  />
+                </div>
 
-              <div className="flex gap-2">
-                <textarea
-                  rows={2}
-                  value={commentText}
-                  onChange={(e) => setCommentText(e.target.value)}
-                  placeholder="Share how this solution worked on your sewing floor or lab..."
-                  className="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white resize-none"
-                />
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 self-end"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Post Answer</span>
-                </button>
-              </div>
-            </form>
+                <div className="flex gap-2">
+                  <textarea
+                    rows={2}
+                    value={commentText}
+                    onChange={(e) => setCommentText(e.target.value)}
+                    placeholder="Share how this solution worked on your sewing floor or lab..."
+                    className="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white resize-none"
+                  />
+                  <button
+                    type="submit"
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 self-end"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Post Answer</span>
+                  </button>
+                </div>
+              </form>
+            )}
 
             {/* Universal Audit Trail & Live View Dossier */}
             <div className="pt-4 border-t border-slate-100">

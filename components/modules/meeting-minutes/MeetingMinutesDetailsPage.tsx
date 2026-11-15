@@ -64,7 +64,7 @@ export function MeetingMinutesDetailsPage({
   const [discussionNotes, setDiscussionNotes] = useState<string[]>(meeting.discussionNotes || []);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
-  const { canExport } = useModulePermission('meeting_minutes');
+  const { canCreate, canEdit, canDelete, canExport } = useModulePermission('meeting_minutes');
 
   // Inline Quick Add Action Item
   const [showAddAction, setShowAddAction] = useState(false);
@@ -99,6 +99,7 @@ export function MeetingMinutesDetailsPage({
 
   // Toggle Action Item completion
   const handleToggleAction = (index: number) => {
+    if (!canEdit) return;
     const updatedActions = [...actionItems];
     const item = updatedActions[index];
     const isNowDone = !item.completed;
@@ -193,6 +194,7 @@ export function MeetingMinutesDetailsPage({
 
   // Toggle Attendee status
   const handleToggleAttendee = (id: string, newStatus: MeetingAttendee['attendanceStatus']) => {
+    if (!canEdit) return;
     const updatedAttendees = attendees.map((a) =>
       a.id === id ? { ...a, attendanceStatus: newStatus } : a
     );
@@ -279,31 +281,35 @@ export function MeetingMinutesDetailsPage({
         {/* Action Buttons */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Status Dropdown */}
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase">Status:</span>
-            <select
-              value={currentMeeting.status}
-              onChange={(e) => handleStatusChange(e.target.value as MeetingStatus)}
-              className="text-xs font-bold bg-transparent border-none text-slate-800 focus:outline-hidden cursor-pointer"
-            >
-              <option value="ACTIONS_PENDING">Actions Pending</option>
-              <option value="CLOSED">Closed (100% Resolved)</option>
-              <option value="IN_REVIEW">In Review</option>
-              <option value="DRAFT">Draft</option>
-            </select>
-          </div>
+          {canEdit && (
+            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1">
+              <span className="text-[11px] font-semibold text-slate-500 uppercase">Status:</span>
+              <select
+                value={currentMeeting.status}
+                onChange={(e) => handleStatusChange(e.target.value as MeetingStatus)}
+                className="text-xs font-bold bg-transparent border-none text-slate-800 focus:outline-hidden cursor-pointer"
+              >
+                <option value="ACTIONS_PENDING">Actions Pending</option>
+                <option value="CLOSED">Closed (100% Resolved)</option>
+                <option value="IN_REVIEW">In Review</option>
+                <option value="DRAFT">Draft</option>
+              </select>
+            </div>
+          )}
 
 
           {/* Duplicate Button */}
-          <button
-            type="button"
-            onClick={() => onDuplicate(currentMeeting)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer shadow-2xs"
-            title="Duplicate as new meeting template"
-          >
-            <Copy className="w-3.5 h-3.5 text-slate-500" />
-            <span className="hidden md:inline">Duplicate</span>
-          </button>
+          {canCreate && (
+            <button
+              type="button"
+              onClick={() => onDuplicate(currentMeeting)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer shadow-2xs"
+              title="Duplicate as new meeting template"
+            >
+              <Copy className="w-3.5 h-3.5 text-slate-500" />
+              <span className="hidden md:inline">Duplicate</span>
+            </button>
+          )}
 
           {/* Export Button */}
           {canExport && (
@@ -319,24 +325,28 @@ export function MeetingMinutesDetailsPage({
           )}
 
           {/* Edit Button */}
-          <button
-            type="button"
-            onClick={() => onEdit(currentMeeting)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors cursor-pointer shadow-xs"
-          >
-            <Edit className="w-3.5 h-3.5" />
-            <span>Edit Minutes</span>
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => onEdit(currentMeeting)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors cursor-pointer shadow-xs"
+            >
+              <Edit className="w-3.5 h-3.5" />
+              <span>Edit Minutes</span>
+            </button>
+          )}
 
           {/* Delete Button */}
-          <button
-            type="button"
-            onClick={() => onDelete(currentMeeting)}
-            className="p-1.5 rounded-xl text-rose-600 hover:bg-rose-50 border border-rose-200 transition-colors cursor-pointer"
-            title="Delete Meeting Minutes"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
+          {canDelete && (
+            <button
+              type="button"
+              onClick={() => onDelete(currentMeeting)}
+              className="p-1.5 rounded-xl text-rose-600 hover:bg-rose-50 border border-rose-200 transition-colors cursor-pointer"
+              title="Delete Meeting Minutes"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -476,17 +486,19 @@ export function MeetingMinutesDetailsPage({
                   Technical Discussion &amp; Decisions ({discussionNotes.length})
                 </h2>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowAddNote(!showAddNote)}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:text-blue-700 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Note</span>
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddNote(!showAddNote)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:text-blue-700 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Note</span>
+                </button>
+              )}
             </div>
 
-            {showAddNote && (
+            {canEdit && showAddNote && (
               <form onSubmit={handleAddDiscussionPoint} className="p-3 bg-blue-50/40 rounded-xl border border-blue-200 space-y-2">
                 <textarea
                   value={newNoteText}
@@ -537,18 +549,20 @@ export function MeetingMinutesDetailsPage({
                   Action Items &amp; Accountability Tracker ({actionItems.length})
                 </h2>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowAddAction(!showAddAction)}
-                className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition-colors cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Assign Action</span>
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddAction(!showAddAction)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Assign Action</span>
+                </button>
+              )}
             </div>
 
             {/* Quick Add Action Form */}
-            {showAddAction && (
+            {canEdit && showAddAction && (
               <form onSubmit={handleAddAction} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
                 <h4 className="text-xs font-bold text-slate-900">New Corrective / Preventative Action Task</h4>
                 <div>
@@ -645,13 +659,16 @@ export function MeetingMinutesDetailsPage({
                     <div className="flex items-start gap-3">
                       <button
                         type="button"
+                        disabled={!canEdit}
                         onClick={() => handleToggleAction(idx)}
-                        className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                        className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center transition-colors shrink-0 ${
+                          canEdit ? 'cursor-pointer' : 'cursor-default opacity-80'
+                        } ${
                           act.completed
                             ? 'bg-emerald-600 border-emerald-600 text-white'
                             : 'border-slate-300 hover:border-blue-500 bg-white'
                         }`}
-                        title={act.completed ? 'Click to mark as pending' : 'Click to mark as completed'}
+                        title={canEdit ? (act.completed ? 'Click to mark as pending' : 'Click to mark as completed') : undefined}
                       >
                         {act.completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                       </button>
@@ -771,17 +788,19 @@ export function MeetingMinutesDetailsPage({
                   Attendees Roster ({attendees.length})
                 </h3>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowAddAttendee(!showAddAttendee)}
-                className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 cursor-pointer"
-              >
-                + Add
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddAttendee(!showAddAttendee)}
+                  className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 cursor-pointer"
+                >
+                  + Add
+                </button>
+              )}
             </div>
 
             {/* Quick Add Attendee Form */}
-            {showAddAttendee && (
+            {canEdit && showAddAttendee && (
               <form onSubmit={handleAddAttendee} className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2 text-xs">
                 <input
                   type="text"
@@ -857,18 +876,21 @@ export function MeetingMinutesDetailsPage({
 
                     <button
                       type="button"
+                      disabled={!canEdit}
                       onClick={() =>
                         handleToggleAttendee(
                           att.id,
                           att.attendanceStatus === 'PRESENT' ? 'ABSENT' : 'PRESENT'
                         )
                       }
-                      className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded cursor-pointer transition-colors shrink-0 ${
+                      className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded transition-colors shrink-0 ${
+                        canEdit ? 'cursor-pointer' : 'cursor-default opacity-85'
+                      } ${
                         att.attendanceStatus === 'PRESENT'
                           ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
                           : 'bg-rose-100 text-rose-800 hover:bg-rose-200'
                       }`}
-                      title="Click to toggle attendance"
+                      title={canEdit ? 'Click to toggle attendance' : undefined}
                     >
                       {att.attendanceStatus}
                     </button>

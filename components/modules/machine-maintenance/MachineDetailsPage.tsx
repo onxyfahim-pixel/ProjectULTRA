@@ -29,6 +29,7 @@ import {
 import { printSingleMachineIdentitySheet } from './machine-maintenance-export-utils';
 import { trackEntityView } from '@/lib/services/audit-trail-service';
 import { useErpAuth } from '@/hooks/use-erp-auth';
+import { useModulePermission } from '@/hooks/use-module-permission';
 
 interface MachineDetailsPageProps {
   machine: MachineMasterRecord;
@@ -56,6 +57,16 @@ export function MachineDetailsPage({
   onViewBreakdownDetails,
 }: MachineDetailsPageProps) {
   const { user } = useErpAuth();
+  const { canCreate, canEdit: permCanEdit, canExport } = useModulePermission('machine_maintenance');
+  const effectiveCanEdit = canEdit && permCanEdit;
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onBack();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onBack]);
 
   // Audit record view on mount
   useEffect(() => {
@@ -80,7 +91,8 @@ export function MachineDetailsPage({
   const totalRepairCost = machineBreakdowns.reduce((sum, b) => sum + (b.totalCostUSD || 0), 0);
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 pb-20 animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[45] overflow-y-auto bg-slate-50 dark:bg-slate-950 p-3 sm:p-5 lg:p-7 xl:p-8 animate-in fade-in duration-150">
+      <div className="w-full max-w-[1920px] mx-auto space-y-6 pb-20">
       {/* Top Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-center gap-3">
@@ -95,6 +107,9 @@ export function MachineDetailsPage({
             <div className="flex items-center gap-2">
               <span className="text-xs font-black font-mono text-blue-600 dark:text-blue-400">
                 {machine.machineId}
+              </span>
+              <span className="text-[10px] font-black font-mono px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                {machine.quantity || 1} {(machine.quantity || 1) === 1 ? 'Unit' : 'Units'}
               </span>
               <span
                 className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
@@ -116,34 +131,40 @@ export function MachineDetailsPage({
 
         {/* Action Controls */}
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onSchedulePm(machine.machineId)}
-            className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
-          >
-            <Calendar className="w-4 h-4 text-blue-600" />
-            <span>Schedule PM</span>
-          </button>
+          {(canCreate || effectiveCanEdit) && (
+            <button
+              type="button"
+              onClick={() => onSchedulePm(machine.machineId)}
+              className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+            >
+              <Calendar className="w-4 h-4 text-blue-600" />
+              <span>Schedule PM</span>
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={() => onReportBreakdown(machine.machineId)}
-            className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center gap-1.5 border border-rose-200 dark:border-rose-800 transition-all cursor-pointer"
-          >
-            <AlertTriangle className="w-4 h-4 text-rose-600" />
-            <span>Report Breakdown</span>
-          </button>
+          {(canCreate || effectiveCanEdit) && (
+            <button
+              type="button"
+              onClick={() => onReportBreakdown(machine.machineId)}
+              className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center gap-1.5 border border-rose-200 dark:border-rose-800 transition-all cursor-pointer"
+            >
+              <AlertTriangle className="w-4 h-4 text-rose-600" />
+              <span>Report Breakdown</span>
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={() => printSingleMachineIdentitySheet(machine)}
-            className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
-          >
-            <Printer className="w-4 h-4 text-slate-600 dark:text-slate-400" />
-            <span>Print Tag / Sheet</span>
-          </button>
+          {canExport && (
+            <button
+              type="button"
+              onClick={() => printSingleMachineIdentitySheet(machine)}
+              className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+            >
+              <Printer className="w-4 h-4 text-slate-600 dark:text-slate-400" />
+              <span>Print Tag / Sheet</span>
+            </button>
+          )}
 
-          {canEdit && (
+          {effectiveCanEdit && (
             <button
               type="button"
               onClick={() => onEdit(machine)}
@@ -339,14 +360,16 @@ export function MachineDetailsPage({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onSchedulePm(machine.machineId)}
-            className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300 text-xs font-bold flex items-center gap-1 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add PM Schedule</span>
-          </button>
+          {(canCreate || effectiveCanEdit) && (
+            <button
+              type="button"
+              onClick={() => onSchedulePm(machine.machineId)}
+              className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300 text-xs font-bold flex items-center gap-1 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add PM Schedule</span>
+            </button>
+          )}
         </div>
 
         {machinePms.length === 0 ? (
@@ -414,14 +437,16 @@ export function MachineDetailsPage({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onReportBreakdown(machine.machineId)}
-            className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 text-xs font-bold flex items-center gap-1 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Report Breakdown</span>
-          </button>
+          {(canCreate || effectiveCanEdit) && (
+            <button
+              type="button"
+              onClick={() => onReportBreakdown(machine.machineId)}
+              className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 text-xs font-bold flex items-center gap-1 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Report Breakdown</span>
+            </button>
+          )}
         </div>
 
         {machineBreakdowns.length === 0 ? (
@@ -476,6 +501,7 @@ export function MachineDetailsPage({
             </table>
           </div>
         )}
+      </div>
       </div>
     </div>
   );

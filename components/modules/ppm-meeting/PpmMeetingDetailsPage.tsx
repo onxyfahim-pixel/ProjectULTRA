@@ -67,7 +67,15 @@ export function PpmMeetingDetailsPage({
   onUpdateMeeting,
   showToast,
 }: PpmMeetingDetailsPageProps) {
-  const { canEdit, canDelete, canExport } = useModulePermission('ppm_meeting');
+  const { canCreate, canEdit, canDelete, canExport } = useModulePermission('ppm_meeting');
+
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onBack();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onBack]);
   const [checklistFilter, setChecklistFilter] = useState<string>('ALL');
   const [previewPhoto, setPreviewPhoto] = useState<PpmPhotoAttachment | null>(null);
 
@@ -124,6 +132,7 @@ export function PpmMeetingDetailsPage({
 
   // Toggle Action Status directly from detail page
   const handleToggleActionStatus = (actionId: string) => {
+    if (!canEdit) return;
     const updated = {
       ...meeting,
       actionItems: (meeting.actionItems || []).map((a) => {
@@ -148,7 +157,8 @@ export function PpmMeetingDetailsPage({
   });
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200 pb-16">
+    <div className="fixed inset-0 z-[45] overflow-y-auto bg-slate-50 dark:bg-slate-950 p-3 sm:p-5 lg:p-7 xl:p-8 animate-in fade-in duration-150">
+      <div className="w-full max-w-[1920px] mx-auto space-y-6 pb-20">
       {/* ─── TOP ACTION BAR (Clean & Non-Sticky like Buyer & Order module) ─── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
         <div className="flex items-center gap-3">
@@ -196,15 +206,17 @@ export function PpmMeetingDetailsPage({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => onDuplicate(meeting)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 shadow-2xs transition-colors cursor-pointer"
-            title="Duplicate meeting for re-PPM or related style"
-          >
-            <Copy className="w-3.5 h-3.5" />
-            <span>Duplicate</span>
-          </button>
+          {canCreate && (
+            <button
+              type="button"
+              onClick={() => onDuplicate(meeting)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 shadow-2xs transition-colors cursor-pointer"
+              title="Duplicate meeting for re-PPM or related style"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>Duplicate</span>
+            </button>
+          )}
 
           {canEdit && (
             <button
@@ -634,8 +646,11 @@ export function PpmMeetingDetailsPage({
                     <div className="flex items-center gap-2 flex-wrap">
                       <button
                         type="button"
+                        disabled={!canEdit}
                         onClick={() => handleToggleActionStatus(act.id)}
-                        className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold cursor-pointer transition-colors ${
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold transition-colors ${
+                          canEdit ? 'cursor-pointer' : 'cursor-default opacity-85'
+                        } ${
                           act.status === 'COMPLETED'
                             ? 'bg-emerald-600 text-white'
                             : isOverdue
@@ -791,6 +806,7 @@ export function PpmMeetingDetailsPage({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

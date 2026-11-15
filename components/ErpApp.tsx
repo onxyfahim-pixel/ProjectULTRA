@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { ErpAuthProvider, useErpAuth } from '@/hooks/use-erp-auth';
 import { AppearanceProvider } from '@/hooks/use-appearance';
@@ -9,17 +9,17 @@ import { ErpHeader } from '@/components/layout/ErpHeader';
 import { ErpSidebar, NavTab } from '@/components/layout/ErpSidebar';
 import { LoginPage } from '@/components/auth/LoginPage';
 
-// Views
+// Core Primary Views
 import { DashboardView } from '@/components/views/DashboardView';
 import { InventoryView } from '@/components/views/InventoryView';
 import { InspectionsView } from '@/components/views/InspectionsView';
 import { ProductionView } from '@/components/views/ProductionView';
+import { BuyerOrderView } from '@/components/views/BuyerOrderView';
+
+// Specialized QMS Views (Statically imported for instant zero-chunk-error navigation)
 import { PlanningAndIeView } from '@/components/views/PlanningAndIeView';
 import { ReportAndAnalysisView } from '@/components/views/ReportAndAnalysisView';
 import { MachineMaintenanceView } from '@/components/views/MachineMaintenanceView';
-
-// 30 Garments QMS Modules
-import { BuyerOrderView } from '@/components/views/BuyerOrderView';
 import { SubSupplierView } from '@/components/views/SubSupplierView';
 import { CustomerComplaintView } from '@/components/views/CustomerComplaintView';
 import { IncomingQcView } from '@/components/views/IncomingQcView';
@@ -50,10 +50,10 @@ import { TexpediaView } from '@/components/views/TexpediaView';
 import { SettingsView } from '@/components/views/SettingsView';
 
 // Modals
-import { DemoSalesBar } from '@/components/demo/DemoSalesBar';
 import { StockAdjustModal } from '@/components/modals/StockAdjustModal';
 import { NewInspectionModal } from '@/components/modals/NewInspectionModal';
 import { InwardBatchModal } from '@/components/modals/InwardBatchModal';
+import { BarcodeScannerModal } from '@/components/modals/BarcodeScannerModal';
 import {
   InventoryItem,
   InspectionRecord,
@@ -127,17 +127,36 @@ function ErpAppContent() {
     }
   }, [user, can, activeTab]);
 
-  // Keyboard shortcut (Ctrl+B / Cmd+B) for instant sidebar collapse toggle
+  const canUseScanner =
+    can('inventory', 'view') ||
+    can('buyer_order', 'view') ||
+    can('production', 'view') ||
+    can('inspections', 'view');
+
+  const handleSafeNavigateTab = useCallback(
+    (tab: NavTab) => {
+      if (can(tab, 'view')) {
+        setActiveTab(tab);
+      }
+    },
+    [can]
+  );
+
+  // Keyboard shortcut (Ctrl+B / Cmd+B) for sidebar collapse & (Alt+S) for QR Scanner
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
         e.preventDefault();
         setIsSidebarCollapsed((prev) => !prev);
+      } else if (e.altKey && e.key.toLowerCase() === 's') {
+        if (!canUseScanner) return;
+        e.preventDefault();
+        setIsScannerOpen((prev) => !prev);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [canUseScanner]);
 
   // Core Data State
   const [inventory, setInventory] = useState<InventoryItem[]>(() => {
@@ -203,6 +222,8 @@ function ErpAppContent() {
     }
     return [];
   });
+  const ordersRef = useRef<BuyerOrder[]>(orders);
+  ordersRef.current = orders;
   const [receiveRecords, setReceiveRecords] = useState<ReceiveRecord[]>(() => {
     if (typeof window !== 'undefined') {
       if (localStorage.getItem('erp_zero_state') === 'true') {
@@ -230,11 +251,14 @@ function ErpAppContent() {
     }
   }, [receiveRecords]);
 
-  // Modal States
+  // Modal & Multi-Plant / Buyer Portal Scope States
   const [stockAdjustItem, setStockAdjustItem] = useState<InventoryItem | null>(null);
   const [isStockAdjustOpen, setIsStockAdjustOpen] = useState(false);
   const [isNewInspectionOpen, setIsNewInspectionOpen] = useState(false);
   const [isInwardModalOpen, setIsInwardModalOpen] = useState(false);
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
+  const [activePlantScope, setActivePlantScope] = useState<string>('ALL');
+  const [activeBuyerScope, setActiveBuyerScope] = useState<string>('ALL');
 
   // Bidirectional Synchronization: When materials are received in Inventory (or Buyer Order module)
   const handleReceiveMaterialLinkedToOrder = useCallback(
@@ -242,53 +266,92 @@ function ErpAppContent() {
       setReceiveRecords((prev) => [record, ...prev]);
 
       if (itemUpdate) {
-        setInventory((prev) => {
-          const idx = prev.findIndex((i) => i.id === record.itemId || i.sku === record.sku);
-          if (idx >= 0) {
-            const next = [...prev];
-            next[idx] = {
-              ...next[idx],
-              quantityMeters: next[idx].quantityMeters + record.receivedQty,
-              qualityGrade: record.qualityGrade,
-              poNumber: record.poNumber || next[idx].poNumber,
-              styleNumber: record.styleNumber || next[idx].styleNumber,
-              buyerOrderId: record.buyerOrderId || next[idx].buyerOrderId,
-              buyerName: record.buyerName || next[idx].buyerName,
-              bomItemId: record.bomItemId || next[idx].bomItemId,
-              lastUpdatedAt: new Date().toISOString(),
-            };
+        const existingMatch = inventory.find((i) => i.id === record.itemId || i.sku === record.sku);
+        const nowIso = new Date().toISOString();
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        };
+
+        if (existingMatch) {
+          const updatedItem: InventoryItem = {
+            ...existingMatch,
+            quantityMeters: existingMatch.quantityMeters + record.receivedQty,
+            qualityGrade: record.qualityGrade,
+            poNumber: record.poNumber || existingMatch.poNumber,
+            styleNumber: record.styleNumber || existingMatch.styleNumber,
+            buyerOrderId: record.buyerOrderId || existingMatch.buyerOrderId,
+            buyerName: record.buyerName || existingMatch.buyerName,
+            bomItemId: record.bomItemId || existingMatch.bomItemId,
+            lastUpdatedAt: nowIso,
+          };
+
+          setInventory((prev) => {
+            const idx = prev.findIndex((i) => i.id === existingMatch.id || i.sku === record.sku);
+            if (idx >= 0) {
+              const next = [...prev];
+              next[idx] = {
+                ...next[idx],
+                quantityMeters: next[idx].quantityMeters + record.receivedQty,
+                qualityGrade: record.qualityGrade,
+                poNumber: record.poNumber || next[idx].poNumber,
+                styleNumber: record.styleNumber || next[idx].styleNumber,
+                buyerOrderId: record.buyerOrderId || next[idx].buyerOrderId,
+                buyerName: record.buyerName || next[idx].buyerName,
+                bomItemId: record.bomItemId || next[idx].bomItemId,
+                lastUpdatedAt: nowIso,
+              };
+              saveInventoryItems(next);
+              return next;
+            }
+            const next = [updatedItem, ...prev];
             saveInventoryItems(next);
             return next;
-          } else {
-            const newItem: InventoryItem = {
-              id: record.itemId || `inv-${Date.now()}`,
-              sku: record.sku,
-              category: record.category,
-              styleNumber: record.styleNumber || record.poNumber || 'GENERAL-STOCK',
-              fabricType: record.itemName,
-              color: 'Standard',
-              batchLot: record.batchLot,
-              rollCount: record.rollsReceived || 0,
-              quantityMeters: record.receivedQty,
-              unit: record.unit,
-              qualityGrade: record.qualityGrade,
-              warehouseLocation: record.warehouseLocation,
-              status: record.qualityGrade === 'PENDING' ? 'INSPECTING' : 'IN_STOCK',
-              unitCost: itemUpdate?.unitCost || 3.0,
-              updatedBy: record.receivedBy,
-              lastUpdatedAt: new Date().toISOString(),
-              createdAt: new Date().toISOString(),
-              supplierName: record.supplierName,
-              poNumber: record.poNumber,
-              buyerOrderId: record.buyerOrderId,
-              buyerName: record.buyerName,
-              bomItemId: record.bomItemId,
-            };
+          });
+
+          fetch(`/api/inventory/${encodeURIComponent(existingMatch.id)}`, {
+            method: 'PUT',
+            headers,
+            body: JSON.stringify(updatedItem),
+          }).catch((err) => console.warn('Failed to sync updated GRN inventory item:', err));
+        } else {
+          const newItem: InventoryItem = {
+            id: record.itemId || `inv-${Date.now()}`,
+            sku: record.sku,
+            category: record.category,
+            styleNumber: record.styleNumber || record.poNumber || 'GENERAL-STOCK',
+            fabricType: record.itemName,
+            color: 'Standard',
+            batchLot: record.batchLot,
+            rollCount: record.rollsReceived || 0,
+            quantityMeters: record.receivedQty,
+            unit: record.unit,
+            qualityGrade: record.qualityGrade,
+            warehouseLocation: record.warehouseLocation,
+            status: record.qualityGrade === 'PENDING' ? 'INSPECTING' : 'IN_STOCK',
+            unitCost: itemUpdate?.unitCost || 3.0,
+            updatedBy: record.receivedBy,
+            lastUpdatedAt: nowIso,
+            createdAt: nowIso,
+            supplierName: record.supplierName,
+            poNumber: record.poNumber,
+            buyerOrderId: record.buyerOrderId,
+            buyerName: record.buyerName,
+            bomItemId: record.bomItemId,
+          };
+
+          setInventory((prev) => {
             const next = [newItem, ...prev];
             saveInventoryItems(next);
             return next;
-          }
-        });
+          });
+
+          fetch('/api/inventory', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(newItem),
+          }).catch((err) => console.warn('Failed to sync new GRN inventory item:', err));
+        }
       }
 
       // Update matching Buyer Order's BOM items & fulfillment in real time!
@@ -336,37 +399,64 @@ function ErpAppContent() {
         })
       );
     },
-    []
+    [inventory, token]
   );
 
-  // Auto-sync Buyer Orders to MySQL & Local Storage
+  // Auto-sync Buyer Orders to MySQL & Local Storage using item-level delta
   const handleUpdateOrders = useCallback(
     (updatedOrdersOrUpdater: BuyerOrder[] | ((prev: BuyerOrder[]) => BuyerOrder[])) => {
-      setOrders((prev) => {
-        const next =
-          typeof updatedOrdersOrUpdater === 'function'
-            ? updatedOrdersOrUpdater(prev)
-            : updatedOrdersOrUpdater;
-        try {
-          if (next.length > 0) {
-            localStorage.removeItem('erp_zero_state');
-          }
-          localStorage.setItem('erp_buyer_orders_v1', JSON.stringify(next));
-          localStorage.setItem('erp_buyer_orders', JSON.stringify(next));
-          window.dispatchEvent(new CustomEvent('erp_buyer_orders_updated'));
-        } catch {
-          // ignore
+      const prev = ordersRef.current;
+      const next =
+        typeof updatedOrdersOrUpdater === 'function'
+          ? updatedOrdersOrUpdater(prev)
+          : updatedOrdersOrUpdater;
+
+      ordersRef.current = next;
+      setOrders(next);
+
+      try {
+        if (next.length > 0) {
+          localStorage.removeItem('erp_zero_state');
         }
+        localStorage.setItem('erp_buyer_orders_v1', JSON.stringify(next));
+        localStorage.setItem('erp_buyer_orders', JSON.stringify(next));
+        window.dispatchEvent(new CustomEvent('erp_buyer_orders_updated'));
+      } catch {
+        // ignore
+      }
 
-        // Asynchronously persist to MySQL via backend API
-        fetch('/api/modules/buyer_orders', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ data: next }),
-        }).catch((err) => console.warn('Failed to sync buyer orders to MySQL:', err));
+      const prevById = new Map<string, BuyerOrder>();
+      for (const item of prev) {
+        if (item?.id) prevById.set(String(item.id), item);
+      }
+      const nextIds = new Set<string>();
+      const upserts: BuyerOrder[] = [];
+      for (const item of next) {
+        if (item?.id) {
+          const idStr = String(item.id);
+          nextIds.add(idStr);
+          const existing = prevById.get(idStr);
+          if (!existing || JSON.stringify(existing) !== JSON.stringify(item)) {
+            upserts.push(item);
+          }
+        }
+      }
+      const deletes: string[] = [];
+      for (const idStr of prevById.keys()) {
+        if (!nextIds.has(idStr)) deletes.push(idStr);
+      }
 
-        return next;
-      });
+      const payload =
+        upserts.length > 0 || deletes.length > 0
+          ? { action: 'DELTA', upserts, deletes, data: next }
+          : { data: next };
+
+      // Asynchronously persist to MySQL via backend API
+      fetch('/api/modules/buyer_orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }).catch((err) => console.warn('Failed to sync buyer orders to MySQL:', err));
     },
     []
   );
@@ -814,16 +904,131 @@ function ErpAppContent() {
     }
   };
 
+  const effectiveBuyerScope = user?.assignedBuyer || activeBuyerScope;
+  const isScopeFiltered = activePlantScope !== 'ALL' || effectiveBuyerScope !== 'ALL';
+
+  const availableBuyers = useMemo(() => {
+    const set = new Set<string>();
+    orders.forEach((o) => {
+      if (o.buyerName?.trim()) set.add(o.buyerName.trim());
+    });
+    productionOrders.forEach((po) => {
+      if (po.buyer?.trim()) set.add(po.buyer.trim());
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [orders, productionOrders]);
+
+  const matchesPlantScope = useCallback(
+    (explicitUnit?: string, seedId?: string) => {
+      if (activePlantScope === 'ALL') return true;
+      const scopeLower = activePlantScope.toLowerCase();
+      if (explicitUnit && explicitUnit.trim()) {
+        return explicitUnit.toLowerCase().includes(scopeLower);
+      }
+      // Deterministic fallback unit mapping when legacy demo records lack explicit factoryUnit
+      const units = ['unit 01', 'unit 02', 'unit 03'];
+      const hash = Array.from(seedId || '0').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+      return units[hash % units.length] === scopeLower;
+    },
+    [activePlantScope]
+  );
+
+  const matchesBuyerScope = useCallback(
+    (buyerText?: string) => {
+      if (!effectiveBuyerScope || effectiveBuyerScope === 'ALL') return true;
+      if (!buyerText) return false;
+      const needle = effectiveBuyerScope.trim().toLowerCase();
+      const hay = buyerText.trim().toLowerCase();
+      return hay === needle || hay.includes(needle) || needle.includes(hay);
+    },
+    [effectiveBuyerScope]
+  );
+
+  const scopedOrders = useMemo(() => {
+    if (!isScopeFiltered) return orders;
+    return orders.filter(
+      (o) =>
+        matchesBuyerScope(o.buyerName || o.brand) &&
+        matchesPlantScope(o.factoryUnit, o.id)
+    );
+  }, [orders, isScopeFiltered, matchesBuyerScope, matchesPlantScope]);
+
+  const scopedProductionOrders = useMemo(() => {
+    if (!isScopeFiltered) return productionOrders;
+    return productionOrders.filter(
+      (po) =>
+        matchesBuyerScope(po.buyer) &&
+        matchesPlantScope(po.unit, po.id)
+    );
+  }, [productionOrders, isScopeFiltered, matchesBuyerScope, matchesPlantScope]);
+
+  const scopedInventory = useMemo(() => {
+    if (!isScopeFiltered) return inventory;
+    return inventory.filter(
+      (item) =>
+        (effectiveBuyerScope === 'ALL' || matchesBuyerScope(item.buyerName)) &&
+        matchesPlantScope(item.warehouseLocation, item.id)
+    );
+  }, [inventory, isScopeFiltered, effectiveBuyerScope, matchesBuyerScope, matchesPlantScope]);
+
+  const scopedInspections = useMemo(() => {
+    if (!isScopeFiltered) return inspections;
+    return inspections.filter(
+      (rec) =>
+        matchesBuyerScope(rec.buyer) &&
+        matchesPlantScope(rec.factoryUnit || rec.unit, rec.id)
+    );
+  }, [inspections, isScopeFiltered, matchesBuyerScope, matchesPlantScope]);
+
+  const handleScopedOrdersUpdate = useCallback(
+    (updatedOrUpdater: BuyerOrder[] | ((prev: BuyerOrder[]) => BuyerOrder[])) => {
+      if (!isScopeFiltered) {
+        handleUpdateOrders(updatedOrUpdater);
+        return;
+      }
+      handleUpdateOrders((prevMaster) => {
+        const currentVisibleIds = new Set(scopedOrders.map((o) => o.id));
+        const nextVisible =
+          typeof updatedOrUpdater === 'function'
+            ? updatedOrUpdater(scopedOrders)
+            : updatedOrUpdater;
+        const nextById = new Map(nextVisible.map((o) => [o.id, o]));
+        const merged = prevMaster
+          .filter((o) => !currentVisibleIds.has(o.id) || nextById.has(o.id))
+          .map((o) => (nextById.has(o.id) ? nextById.get(o.id)! : o));
+        const existingMasterIds = new Set(prevMaster.map((o) => o.id));
+        const added = nextVisible.filter((o) => !existingMasterIds.has(o.id));
+        return [...added, ...merged];
+      });
+    },
+    [isScopeFiltered, scopedOrders, handleUpdateOrders]
+  );
+
+  const handleScopedProductionOrdersUpdate = useCallback(
+    (newScopedList: ProductionOrder[]) => {
+      if (!isScopeFiltered) {
+        handleUpdateProductionOrders(newScopedList);
+        return;
+      }
+      const currentVisibleIds = new Set(scopedProductionOrders.map((p) => p.id));
+      const nextById = new Map(newScopedList.map((p) => [p.id, p]));
+      const merged = productionOrders
+        .filter((p) => !currentVisibleIds.has(p.id) || nextById.has(p.id))
+        .map((p) => (nextById.has(p.id) ? nextById.get(p.id)! : p));
+      const existingIds = new Set(productionOrders.map((p) => p.id));
+      const added = newScopedList.filter((p) => !existingIds.has(p.id));
+      handleUpdateProductionOrders([...added, ...merged]);
+    },
+    [isScopeFiltered, scopedProductionOrders, productionOrders, handleUpdateProductionOrders]
+  );
+
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col bg-slate-50 dark:bg-slate-950 font-sans antialiased text-slate-900 dark:text-slate-100 transition-colors">
-      {/* Interactive Commercial Demo Showcase & Persona Switcher */}
-      <DemoSalesBar onNavigateTab={setActiveTab} />
-
       <div className="flex-1 flex overflow-hidden min-h-0">
         {/* Unified Standard Sidebar - Positioned full-height on the left */}
         <ErpSidebar
           activeTab={activeTab}
-          onSelectTab={setActiveTab}
+          onSelectTab={handleSafeNavigateTab}
           isOpenMobile={isMobileSidebarOpen}
           onCloseMobile={() => setIsMobileSidebarOpen(false)}
           isCollapsed={isSidebarCollapsed}
@@ -839,7 +1044,13 @@ function ErpAppContent() {
           isCollapsed={isSidebarCollapsed}
           onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
           activeTab={activeTab}
-          onNavigateTab={setActiveTab}
+          onNavigateTab={handleSafeNavigateTab}
+          activePlantScope={activePlantScope}
+          onPlantScopeChange={setActivePlantScope}
+          activeBuyerScope={effectiveBuyerScope}
+          onBuyerScopeChange={setActiveBuyerScope}
+          availableBuyers={availableBuyers}
+          onOpenScanner={() => setIsScannerOpen(true)}
         />
 
         {/* Main Content Area - Full fluid widescreen up to 1920px with smooth independent vertical scrolling */}
@@ -881,15 +1092,16 @@ function ErpAppContent() {
                       Go to Permitted Module
                     </button>
                   )}
-                  {can('settings', 'view') && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('settings')}
-                      className="px-4 py-2 text-xs font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
-                    >
-                      Users &amp; Roles Settings
-                    </button>
-                  )}
+                  {(user?.isSuperAdmin || user?.role === 'Super Admin' || user?.role === 'ADMIN') &&
+                    can('settings', 'view') && (
+                      <button
+                        type="button"
+                        onClick={() => handleSafeNavigateTab('settings')}
+                        className="px-4 py-2 text-xs font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
+                      >
+                        Users &amp; Roles Settings
+                      </button>
+                    )}
                 </div>
               </div>
             ) : (
@@ -897,14 +1109,14 @@ function ErpAppContent() {
                 {/* Main Dashboard View - only rendered when permitted */}
                 {activeTab === 'dashboard' && (
                   <DashboardView
-                    inventory={inventory}
-                    inspections={inspections}
-                    productionOrders={productionOrders}
-                    orders={orders}
+                    inventory={scopedInventory}
+                    inspections={scopedInspections}
+                    productionOrders={scopedProductionOrders}
+                    orders={scopedOrders}
                     receiveRecords={receiveRecords}
-                    onUpdateOrders={handleUpdateOrders}
-                    onUpdateProductionOrders={handleUpdateProductionOrders}
-                    onNavigateTab={setActiveTab}
+                    onUpdateOrders={handleScopedOrdersUpdate}
+                    onUpdateProductionOrders={handleScopedProductionOrdersUpdate}
+                    onNavigateTab={handleSafeNavigateTab}
                     onOpenNewInspection={() => setIsNewInspectionOpen(true)}
                     onOpenStockAdjust={(item) => {
                       setStockAdjustItem(item);
@@ -916,9 +1128,9 @@ function ErpAppContent() {
                 {/* 30 QMS ERP Modules */}
                 {activeTab === 'buyer_order' && (
                   <BuyerOrderView
-                    orders={orders}
-                    onUpdateOrders={handleUpdateOrders}
-                    inventory={inventory}
+                    orders={scopedOrders}
+                    onUpdateOrders={handleScopedOrdersUpdate}
+                    inventory={scopedInventory}
                     receiveRecords={receiveRecords}
                     onReceiveMaterial={handleReceiveMaterialLinkedToOrder}
                   />
@@ -928,8 +1140,8 @@ function ErpAppContent() {
 
                 {activeTab === 'inventory' && (
                   <InventoryView
-                    items={inventory}
-                    orders={orders}
+                    items={scopedInventory}
+                    orders={scopedOrders}
                     receiveRecords={receiveRecords}
                     onOpenStockAdjust={(item) => {
                       setStockAdjustItem(item);
@@ -944,7 +1156,7 @@ function ErpAppContent() {
 
                 {activeTab === 'incoming_qc' && (
                   <IncomingQcView
-                    inventoryItems={inventory}
+                    inventoryItems={scopedInventory}
                     onUpdateInventoryItem={(updated) => {
                       setInventory((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
                     }}
@@ -952,27 +1164,27 @@ function ErpAppContent() {
                 )}
                 {activeTab === 'planning_ie' && (
                   <PlanningAndIeView
-                    orders={orders}
-                    productionOrders={productionOrders}
+                    orders={scopedOrders}
+                    productionOrders={scopedProductionOrders}
                   />
                 )}
                 {activeTab === 'production' && (
                   <ProductionView
-                    orders={productionOrders}
-                    onUpdateOrders={handleUpdateProductionOrders}
+                    orders={scopedProductionOrders}
+                    onUpdateOrders={handleScopedProductionOrdersUpdate}
                   />
                 )}
 
                 {activeTab === 'ppm_meeting' && (
-                  <PpmMeetingView orders={orders} />
+                  <PpmMeetingView orders={scopedOrders} />
                 )}
 
                 {activeTab === 'inspections' && (
                   <InspectionsView
-                    records={inspections}
+                    records={scopedInspections}
                     onUpdateRecords={setInspections}
                     onOpenNewInspection={() => setIsNewInspectionOpen(true)}
-                    orders={orders}
+                    orders={scopedOrders}
                   />
                 )}
 
@@ -1034,6 +1246,20 @@ function ErpAppContent() {
         isOpen={isInwardModalOpen}
         onClose={() => setIsInwardModalOpen(false)}
         onSave={handleInwardFabric}
+      />
+
+      <BarcodeScannerModal
+        isOpen={isScannerOpen}
+        onClose={() => setIsScannerOpen(false)}
+        inventory={scopedInventory}
+        orders={scopedOrders}
+        productionOrders={scopedProductionOrders}
+        inspections={scopedInspections}
+        onNavigateTab={handleSafeNavigateTab}
+        onSelectInventoryItem={(item) => {
+          setStockAdjustItem(item);
+          setIsStockAdjustOpen(true);
+        }}
       />
     </div>
   );

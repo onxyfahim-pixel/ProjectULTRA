@@ -3,8 +3,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { X, CheckCircle2, AlertTriangle, Building2, Layers, ShieldCheck, Target, Activity, Tag } from 'lucide-react';
 import { ProductionOrder, LineStatus } from '@/lib/types/erp';
-import { getProductionUnits, getProductionLines, getProductionSections } from '@/lib/db/production-management-store';
-import { ProductionUnit, ProductionLine, ProductionSection } from '@/lib/types/production-management';
+import { getProductionUnits, getProductionLines, getProductionSections, getProductionFloors } from '@/lib/db/production-management-store';
+import { ProductionUnit, ProductionLine, ProductionSection, ProductionFloor } from '@/lib/types/production-management';
 import { BuyerOrder } from '@/lib/types/modules';
 import { getSectionTargetForOrder } from '@/lib/utils/section-target-utils';
 
@@ -22,6 +22,7 @@ export interface NewProductionOrderData {
   styleName: string;
   styleNumber: string;
   unit: string;
+  floor?: string;
   section: string;
   targetQuantity: number;
   completedQuantity: number;
@@ -79,18 +80,24 @@ export function AddProductionOrderModal({
   });
   const [error, setError] = useState('');
   const [managedUnits, setManagedUnits] = useState<ProductionUnit[]>([]);
+  const [managedFloors, setManagedFloors] = useState<ProductionFloor[]>([]);
   const [managedSections, setManagedSections] = useState<ProductionSection[]>([]);
   const [managedLines, setManagedLines] = useState<ProductionLine[]>([]);
 
   useEffect(() => {
     const load = () => {
       setManagedUnits(getProductionUnits());
+      setManagedFloors(getProductionFloors());
       setManagedSections(getProductionSections());
       setManagedLines(getProductionLines());
     };
     load();
     window.addEventListener('erp_production_management_updated', load);
-    return () => window.removeEventListener('erp_production_management_updated', load);
+    window.addEventListener('erp_production_floors_updated', load);
+    return () => {
+      window.removeEventListener('erp_production_management_updated', load);
+      window.removeEventListener('erp_production_floors_updated', load);
+    };
   }, []);
 
   useEffect(() => {
@@ -102,6 +109,7 @@ export function AddProductionOrderModal({
         styleName: orderToEdit.styleName,
         styleNumber: orderToEdit.styleNumber || '',
         unit: orderToEdit.unit || 'Unit 01 (Dhaka Complex)',
+        floor: orderToEdit.floor || 'Floor 2 (Sewing Lines)',
         section: orderToEdit.section || 'Sewing Floor',
         sewingLine: orderToEdit.sewingLine || orderToEdit.lineId || 'Line 01',
         lineId: orderToEdit.lineId || 'Line 01',
@@ -124,8 +132,10 @@ export function AddProductionOrderModal({
       const defaultUnit = managedUnits[0]?.name || 'Unit 01 (Dhaka Complex)';
       const defaultSec = managedSections[0]?.name || 'Sewing Floor';
       const defaultLine = managedLines[0];
+      const defaultFloor = defaultLine?.floor || managedFloors[0]?.name || 'Floor 2 (Sewing Lines)';
       setForm({
         unit: defaultUnit,
+        floor: defaultFloor,
         section: defaultSec,
         lineId: defaultLine?.lineCode || 'Line 01',
         sewingLine: defaultLine?.name || 'Sewing Line 01 (Knit Tops)',
@@ -223,6 +233,14 @@ export function AddProductionOrderModal({
     return merged.length > 0 ? merged : managedSections.map((s) => s.name);
   }, [managedUnits, managedSections, managedLines, form.unit]);
 
+  // Connected Floors filtered by current unit
+  const availableFloors = useMemo(() => {
+    const selectedUnitObj = managedUnits.find((u) => u.name === form.unit || u.id === form.unit);
+    if (!selectedUnitObj) return managedFloors.length > 0 ? managedFloors : getProductionFloors();
+    const matching = managedFloors.filter((f) => f.unitId === selectedUnitObj.id || f.unitName === selectedUnitObj.name);
+    return matching.length > 0 ? matching : managedFloors;
+  }, [managedFloors, form.unit, managedUnits]);
+
   // Connected Lines filtered strictly by current unit AND section from Management Tab
   const availableLines = useMemo(() => {
     const selectedUnitObj = managedUnits.find((u) => u.name === form.unit || u.id === form.unit);
@@ -250,6 +268,13 @@ export function AddProductionOrderModal({
       const chosenSec = hasCurrentSec ? next.section : (unitSecs[0]?.name || next.section || 'Sewing Floor');
       next.section = chosenSec;
 
+      const unitFls = managedFloors.filter(
+        (f) => !selectedUnitObj || f.unitId === selectedUnitObj.id || f.unitName === selectedUnitObj.name
+      );
+      if (unitFls.length > 0 && !unitFls.some((f) => f.name === next.floor)) {
+        next.floor = unitFls[0].name;
+      }
+
       const matchedLines = managedLines.filter((l) => {
         if (!selectedUnitObj) return true;
         const matchUnit = l.unitName === unitName || l.unitId === selectedUnitObj.id;
@@ -260,6 +285,7 @@ export function AddProductionOrderModal({
       if (firstLine) {
         next.lineId = firstLine.lineCode;
         next.sewingLine = firstLine.name;
+        if (firstLine.floor) next.floor = firstLine.floor;
         if (firstLine.lineChief) next.supervisorName = firstLine.lineChief;
         if (firstLine.operatorCount) next.operatorCount = firstLine.operatorCount;
       }
@@ -280,6 +306,7 @@ export function AddProductionOrderModal({
       if (firstLine) {
         next.lineId = firstLine.lineCode;
         next.sewingLine = firstLine.name;
+        if (firstLine.floor) next.floor = firstLine.floor;
         if (firstLine.lineChief) next.supervisorName = firstLine.lineChief;
         if (firstLine.operatorCount) next.operatorCount = firstLine.operatorCount;
         if (firstLine.unitName) next.unit = firstLine.unitName;
@@ -299,6 +326,7 @@ export function AddProductionOrderModal({
         sewingLine: found.name,
         section: found.sectionName || prev.section,
         unit: found.unitName || prev.unit,
+        floor: found.floor || prev.floor,
         supervisorName: found.lineChief || prev.supervisorName,
         operatorCount: found.operatorCount || prev.operatorCount,
       }));
@@ -340,6 +368,7 @@ export function AddProductionOrderModal({
       styleName: form.styleName.trim(),
       styleNumber: form.styleNumber?.trim() || `STY-${Math.floor(1000 + Math.random() * 9000)}`,
       unit: form.unit || matchedLine?.unitName || 'Unit 01 (Dhaka Complex)',
+      floor: form.floor || matchedLine?.floor || 'Floor 2 (Sewing Lines)',
       section: form.section || matchedLine?.sectionName || 'Sewing Floor',
       targetQuantity: Number(form.targetQuantity) || 10000,
       completedQuantity: Number(form.completedQuantity) || 0,
@@ -402,22 +431,22 @@ export function AddProductionOrderModal({
             </div>
           )}
 
-          {/* Section 1: Facility & Location (Unit & Section) */}
+          {/* Section 1: Facility & Location (Unit, Floor, Section & Line) */}
           <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl space-y-3">
             <div className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
               <Building2 className="w-4 h-4 text-blue-600" />
-              1. Manufacturing Unit & Section
+              1. Manufacturing Facility &amp; Location Hierarchy
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Unit (Plant / Facility) *
+                  Unit (Facility) *
                 </label>
                 <select
                   value={form.unit || ''}
                   onChange={(e) => handleUnitSelect(e.target.value)}
-                  className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                  className="w-full border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
                 >
                   {availableUnits.map((u) => (
                     <option key={u.id} value={u.name}>
@@ -429,12 +458,29 @@ export function AddProductionOrderModal({
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Manufacturing Section *
+                  Plant Floor Level
+                </label>
+                <select
+                  value={form.floor || ''}
+                  onChange={(e) => set('floor', e.target.value)}
+                  className="w-full border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                >
+                  {availableFloors.map((fl) => (
+                    <option key={fl.id || fl.name} value={fl.name}>
+                      {fl.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Section *
                 </label>
                 <select
                   value={form.section || 'Sewing Floor'}
                   onChange={(e) => handleSectionSelect(e.target.value)}
-                  className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer font-medium"
+                  className="w-full border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer font-medium"
                 >
                   {availableSections.map((secName) => (
                     <option key={secName} value={secName}>
@@ -446,16 +492,16 @@ export function AddProductionOrderModal({
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Production Line / Station *
+                  Line / Station *
                 </label>
                 <select
                   value={form.lineId || 'Line 01'}
                   onChange={(e) => handleLineSelect(e.target.value)}
-                  className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer font-medium"
+                  className="w-full border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer font-medium"
                 >
                   {availableLines.map((l) => (
                     <option key={l.id || l.lineCode} value={l.lineCode}>
-                      [{l.lineCode}] {l.name} • Chief: {l.lineChief} • QC: {l.qualityController}
+                      [{l.lineCode}] {l.name}
                     </option>
                   ))}
                 </select>

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { erpStore } from '@/lib/db/store';
 import { DEMO_USERS } from '@/lib/auth/jwt';
+import { UserStorageManager } from '@/lib/auth/user-storage';
 
 async function handleProfileUpdate(req: NextRequest) {
   try {
@@ -41,38 +42,31 @@ async function handleProfileUpdate(req: NextRequest) {
     if (bio !== undefined) updates.bio = bio;
     if (avatarUrl !== undefined) updates.avatarUrl = avatarUrl;
 
-    // Update in demo users memory
+    const updateRes = UserStorageManager.updateUser(id, updates);
+
+    // Keep DEMO_USERS memory synchronized if applicable
     const demoIndex = DEMO_USERS.findIndex((u) => u.id === id);
     if (demoIndex !== -1) {
       Object.assign(DEMO_USERS[demoIndex], updates);
     }
 
-    // Also update in erp_users_list
-    const userList = erpStore.getModuleData<any[]>('erp_users_list', []);
-    const userIndex = userList.findIndex((u) => u.id === id);
-    if (userIndex !== -1) {
-      userList[userIndex] = {
-        ...userList[userIndex],
-        ...updates,
-      };
-      erpStore.saveModuleData('erp_users_list', userList);
-    }
+    const updatedRecord = updateRes.user || (demoIndex !== -1 ? DEMO_USERS[demoIndex] : { id, ...updates });
 
     erpStore.addAuditLog({
       action: 'PROFILE_UPDATED',
       entity: 'UserProfile',
       entityId: id,
-      performedBy: name || (demoIndex !== -1 ? DEMO_USERS[demoIndex].name : 'User'),
-      userRole: demoIndex !== -1 ? DEMO_USERS[demoIndex]?.role : 'ADMIN',
+      performedBy: name || (updatedRecord as any).name || 'User',
+      userRole: (updatedRecord as any).role || 'ADMIN',
       details: `Profile updated for ${name || id} (${designation || 'QMS Executive'})`,
     });
 
-    const finalUser = demoIndex !== -1 ? DEMO_USERS[demoIndex] : { id, ...updates };
+    const { password: _removedPassword, ...safeUser } = updatedRecord as any;
 
     return NextResponse.json({
       success: true,
       message: 'Profile updated successfully!',
-      user: finalUser,
+      user: safeUser,
     });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });

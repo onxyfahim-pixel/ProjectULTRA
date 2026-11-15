@@ -20,24 +20,31 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const att = mysqlManager.getConnectedStatus()
+    let att = mysqlManager.getConnectedStatus()
       ? await mysqlManager.getAttachment(id)
       : erpStore.getAttachment(id);
+
+    if (att && att.fileData?.startsWith('__DISK_FILE__:')) {
+      att = erpStore.getAttachment(id) || att;
+    }
 
     if (!att) {
       return NextResponse.json({ success: false, error: 'Attachment not found' }, { status: 404 });
     }
 
     const url = new URL(req.url);
-    if (url.searchParams.get('action') === 'download' && att.fileData?.startsWith('data:')) {
-      const matches = att.fileData.match(/^data:([A-Za-z-+/]+);base64,(.+)$/);
+    const action = url.searchParams.get('action');
+    if ((action === 'download' || action === 'inline') && att.fileData?.startsWith('data:')) {
+      const matches = att.fileData.match(/^data:([A-Za-z0-9.+/-]+);base64,(.+)$/);
       if (matches && matches.length === 3) {
         const contentType = matches[1];
         const buffer = Buffer.from(matches[2], 'base64');
+        const disposition = action === 'inline' ? 'inline' : 'attachment';
         return new NextResponse(buffer, {
           headers: {
             'Content-Type': contentType,
-            'Content-Disposition': `attachment; filename="${att.fileName}"`,
+            'Content-Disposition': `${disposition}; filename="${att.fileName}"`,
+            'Cache-Control': 'private, max-age=3600',
           },
         });
       }

@@ -446,10 +446,7 @@ export function ErpSidebar({
         <div className={`flex-1 overflow-y-auto space-y-4 pb-6 ${isCollapsed ? 'p-2' : 'px-3 py-3'}`}>
           {navGroups.map((group, gIdx) => {
             // Filter items: Only show modules the user has view permission for (totally hide unauthorized modules)
-            const visibleItems = group.items.filter((item) => {
-              if (item.id === 'settings') return true; // Accessible for User Profile / Appearance
-              return can(item.id, 'view');
-            });
+            const visibleItems = group.items.filter((item) => can(item.id, 'view'));
 
             // If no items in this group are permitted for the user's role, hide the entire group
             if (visibleItems.length === 0) return null;
@@ -536,33 +533,52 @@ export function ErpSidebar({
           })}
         </div>
 
-        {/* Bottom Quick Links matching screenshot: Settings, Help & Support, Profile */}
-        {!isCollapsed && (
-          <div className="p-3 border-t border-slate-100 space-y-0.5 bg-slate-50/40">
-            <button
-              type="button"
-              onClick={() => onSelectTab('settings')}
-              className="w-full flex items-center gap-3 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-900 hover:bg-slate-100/70 transition-colors cursor-pointer"
-            >
-              <Settings className="w-4 h-4 text-slate-400" />
-              <span>Settings</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectTab('communication')}
-              className="w-full flex items-center gap-3 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-900 hover:bg-slate-100/70 transition-colors cursor-pointer"
-            >
-              <LifeBuoy className="w-4 h-4 text-slate-400" />
-              <span>Help &amp; Support</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectTab('settings')}
-              className="w-full flex items-center gap-3 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-900 hover:bg-slate-100/70 transition-colors cursor-pointer"
-            >
-              <User className="w-4 h-4 text-slate-400" />
-              <span>Profile</span>
-            </button>
+        {/* Bottom Quick Links matching screenshot: only shown when permitted */}
+        {!isCollapsed && (can('settings', 'view') || can('communication', 'view')) && (
+          <div className="p-3 border-t border-slate-100 dark:border-slate-800/80 space-y-0.5 bg-slate-50/40 dark:bg-slate-900/40">
+            {can('settings', 'view') && (
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectTab('settings');
+                  onCloseMobile();
+                }}
+                className="w-full flex items-center gap-3 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100/70 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
+              >
+                <Settings className="w-4 h-4 text-slate-400" />
+                <span>Settings</span>
+              </button>
+            )}
+            {can('communication', 'view') && (
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectTab('communication');
+                  onCloseMobile();
+                }}
+                className="w-full flex items-center gap-3 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100/70 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
+              >
+                <LifeBuoy className="w-4 h-4 text-slate-400" />
+                <span>Help &amp; Support</span>
+              </button>
+            )}
+            {can('settings', 'view') && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof window !== 'undefined') {
+                    localStorage.setItem('settings_active_tab', 'user_profile');
+                    window.dispatchEvent(new CustomEvent('navigate-settings-subtab', { detail: 'user_profile' }));
+                  }
+                  onSelectTab('settings');
+                  onCloseMobile();
+                }}
+                className="w-full flex items-center gap-3 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100/70 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
+              >
+                <User className="w-4 h-4 text-slate-400" />
+                <span>Profile</span>
+              </button>
+            )}
           </div>
         )}
       </aside>

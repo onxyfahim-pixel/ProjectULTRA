@@ -327,9 +327,44 @@ export function getProductionRecords(): ProductionOrder[] {
   }
 }
 
+function computeProductionDelta(prevOrders: ProductionOrder[], nextOrders: ProductionOrder[]) {
+  const prevById = new Map<string, ProductionOrder>();
+  for (const item of prevOrders) {
+    if (item?.id) prevById.set(String(item.id), item);
+  }
+  const nextIds = new Set<string>();
+  const upserts: ProductionOrder[] = [];
+  for (const item of nextOrders) {
+    if (item?.id) {
+      const idStr = String(item.id);
+      nextIds.add(idStr);
+      const existing = prevById.get(idStr);
+      if (!existing || JSON.stringify(existing) !== JSON.stringify(item)) {
+        upserts.push(item);
+      }
+    }
+  }
+  const deletes: string[] = [];
+  for (const idStr of prevById.keys()) {
+    if (!nextIds.has(idStr)) deletes.push(idStr);
+  }
+  return { upserts, deletes };
+}
+
 export function saveProductionRecords(orders: ProductionOrder[]): void {
   if (typeof window === 'undefined') return;
   try {
+    let prevOrders: ProductionOrder[] = [];
+    try {
+      const prevRaw = localStorage.getItem(STORAGE_KEYS.PRODUCTION_ORDERS);
+      if (prevRaw) {
+        const parsed = JSON.parse(prevRaw);
+        if (Array.isArray(parsed)) prevOrders = parsed;
+      }
+    } catch {}
+
+    const { upserts, deletes } = computeProductionDelta(prevOrders, orders);
+
     localStorage.setItem(STORAGE_KEYS.PRODUCTION_ORDERS, JSON.stringify(orders));
     window.dispatchEvent(new CustomEvent('erp_production_records_updated'));
     window.dispatchEvent(new CustomEvent('erp_production_orders_updated'));
@@ -349,11 +384,16 @@ export function saveProductionRecords(orders: ProductionOrder[]): void {
       } catch { }
     }
 
-    // Dual-sync to Central Host Server
+    // Dual-sync to Central Host Server using atomic delta when changes exist
+    const payload =
+      upserts.length > 0 || deletes.length > 0
+        ? { action: 'DELTA', upserts, deletes, data: orders }
+        : { data: orders };
+
     fetch('/api/modules/production_records', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data: orders }),
+      body: JSON.stringify(payload),
     }).catch((err) => console.warn('[Production Store] Server sync warning:', err));
   } catch (err) {
     console.error('Failed to save production records to localStorage:', err);

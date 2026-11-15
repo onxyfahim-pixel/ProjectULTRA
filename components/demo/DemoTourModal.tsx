@@ -14,6 +14,7 @@ import {
   BarChart3,
   ExternalLink,
 } from 'lucide-react';
+import { useErpAuth } from '@/hooks/use-erp-auth';
 
 interface DemoTourModalProps {
   isOpen: boolean;
@@ -22,6 +23,7 @@ interface DemoTourModalProps {
 }
 
 export function DemoTourModal({ isOpen, onClose, onNavigateTab }: DemoTourModalProps) {
+  const { can } = useErpAuth();
   if (!isOpen) return null;
 
   const tourSteps = [
@@ -87,7 +89,10 @@ export function DemoTourModal({ isOpen, onClose, onNavigateTab }: DemoTourModalP
     },
   ];
 
+  const visibleSteps = tourSteps.filter((step) => can(step.tabId, 'view'));
+
   const handleStepClick = (tabId: string) => {
+    if (!can(tabId, 'view')) return;
     onNavigateTab(tabId);
     onClose();
   };
@@ -125,9 +130,9 @@ export function DemoTourModal({ isOpen, onClose, onNavigateTab }: DemoTourModalP
           </button>
         </div>
 
-        {/* Grid of Steps */}
+        {/* Grid of Permitted Steps */}
         <div className="p-4 sm:p-6 sm:p-8 grid grid-cols-1 md:grid-cols-2 gap-4">
-          {tourSteps.map((step) => {
+          {visibleSteps.map((step) => {
             const Icon = step.icon;
             return (
               <div

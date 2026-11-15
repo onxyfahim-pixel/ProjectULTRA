@@ -209,7 +209,7 @@ export function DocumentControlDetailsPage({
           )}
 
           {/* Delete Document Button */}
-          {onDelete && (
+          {onDelete && canDelete && (
             <button
               type="button"
               onClick={() => setIsDeleteModalOpen(true)}
@@ -422,19 +422,21 @@ export function DocumentControlDetailsPage({
               Revision &amp; Change Approval Log
             </h3>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              const currentRevNum = parseFloat(doc.version.replace(/[^\d.]/g, '')) || 1.0;
-              const nextRev = `Rev ${(currentRevNum + 0.1).toFixed(1)}`;
-              setNewRevVersion(nextRev);
-              setIsNewRevModalOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Log New Revision</span>
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => {
+                const currentRevNum = parseFloat(doc.version.replace(/[^\d.]/g, '')) || 1.0;
+                const nextRev = `Rev ${(currentRevNum + 0.1).toFixed(1)}`;
+                setNewRevVersion(nextRev);
+                setIsNewRevModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Log New Revision</span>
+            </button>
+          )}
         </div>
 
         <div className="overflow-x-auto">
@@ -589,7 +591,7 @@ export function DocumentControlDetailsPage({
       />
 
       {/* Log New Revision Modal */}
-      {isNewRevModalOpen && (
+      {canEdit && isNewRevModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
           <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/70">

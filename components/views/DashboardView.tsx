@@ -30,6 +30,7 @@ import { BuyerOrder } from '@/lib/types/modules';
 import { INITIAL_PRODUCTION_ORDERS } from '@/lib/db/mock-data';
 import { useLiveSync } from '@/hooks/use-live-sync';
 import { useModulePermission } from '@/hooks/use-module-permission';
+import { useErpAuth } from '@/hooks/use-erp-auth';
 import {
   isSewingSectionRecord,
   isFinishingSectionRecord,
@@ -157,6 +158,13 @@ export function DashboardView({
   onUpdateProductionOrders,
 }: DashboardViewProps) {
   const { canExport } = useModulePermission('dashboard');
+  const { can } = useErpAuth();
+  const canViewBuyerOrders = can('buyer_order', 'view');
+  const canViewProduction = can('production', 'view');
+  const canViewInspections = can('inspections', 'view');
+  const canViewDefects = can('defects_library', 'view');
+  const canViewCapa = can('capa', 'view');
+  const canViewAudit = can('audit', 'view');
   const { status, activeUsers } = useLiveSync();
 
   // Live running real-time clock ticker (updates every second)
@@ -946,72 +954,86 @@ export function DashboardView({
       rawDate: number;
     }> = [];
 
-    // 1. Add order activities
-    dateFilteredOrders.slice(0, 4).forEach((o, i) => {
-      const orderDateRaw = (o as any).createdAt ? new Date((o as any).createdAt).getTime() : Date.now() - (i + 1) * 3600000;
-      list.push({
-        id: `act-order-${o.id || i}`,
-        title: `PO: ${o.orderNumber} (${o.buyerName})`,
-        sub: `Style: ${o.styleNumber} • ${Number(o.orderQuantity).toLocaleString()} pcs • CRD: ${o.shipDate || 'Pending'}`,
-        meta: `Order Commitment Active`,
-        badge: o.status || 'ACTIVE',
-        badgeColor: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300',
-        icon: Shirt,
-        iconColor: 'text-blue-600 bg-blue-50 dark:bg-blue-950/60 dark:text-blue-400',
-        timestamp: formatRelativeTime((o as any).createdAt || o.shipDate),
-        rawDate: orderDateRaw,
+    // 1. Add order activities (only when buyer_order is permitted)
+    if (canViewBuyerOrders) {
+      dateFilteredOrders.slice(0, 4).forEach((o, i) => {
+        const orderDateRaw = (o as any).createdAt ? new Date((o as any).createdAt).getTime() : Date.now() - (i + 1) * 3600000;
+        list.push({
+          id: `act-order-${o.id || i}`,
+          title: `PO: ${o.orderNumber} (${o.buyerName})`,
+          sub: `Style: ${o.styleNumber} • ${Number(o.orderQuantity).toLocaleString()} pcs • CRD: ${o.shipDate || 'Pending'}`,
+          meta: `Order Commitment Active`,
+          badge: o.status || 'ACTIVE',
+          badgeColor: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300',
+          icon: Shirt,
+          iconColor: 'text-blue-600 bg-blue-50 dark:bg-blue-950/60 dark:text-blue-400',
+          timestamp: formatRelativeTime((o as any).createdAt || o.shipDate),
+          rawDate: orderDateRaw,
+        });
       });
-    });
+    }
 
-    // 2. Add inspection activities
-    const activeInsps = dateFilteredInspections.length > 0 ? dateFilteredInspections : liveInspections;
-    activeInsps.slice(0, 4).forEach((rec, i) => {
-      const isPassed = rec.status === 'PASSED';
-      const inspDateRaw = rec.createdAt ? new Date(rec.createdAt).getTime() : Date.now() - (i + 2) * 1800000;
-      list.push({
-        id: `act-insp-${rec.id || i}`,
-        title: `QC Audit: ${rec.inspectionCode} (${rec.buyer || 'Direct'})`,
-        sub: `Sample: ${rec.sampleSize} pcs • Defects: ${rec.defectCount || 0} • ${rec.inspectionType || 'Final'}`,
-        meta: isPassed ? 'AQL Accepted' : 'Defect Threshold Exceeded',
-        badge: rec.status,
-        badgeColor: isPassed
-          ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300'
-          : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300',
-        icon: isPassed ? CheckCircle2 : AlertTriangle,
-        iconColor: isPassed
-          ? 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 dark:text-emerald-400'
-          : 'text-rose-600 bg-rose-50 dark:bg-rose-950/60 dark:text-rose-400',
-        timestamp: formatRelativeTime(rec.createdAt),
-        rawDate: inspDateRaw,
+    // 2. Add inspection activities (only when inspections is permitted)
+    if (canViewInspections) {
+      const activeInsps = dateFilteredInspections.length > 0 ? dateFilteredInspections : liveInspections;
+      activeInsps.slice(0, 4).forEach((rec, i) => {
+        const isPassed = rec.status === 'PASSED';
+        const inspDateRaw = rec.createdAt ? new Date(rec.createdAt).getTime() : Date.now() - (i + 2) * 1800000;
+        list.push({
+          id: `act-insp-${rec.id || i}`,
+          title: `QC Audit: ${rec.inspectionCode} (${rec.buyer || 'Direct'})`,
+          sub: `Sample: ${rec.sampleSize} pcs • Defects: ${rec.defectCount || 0} • ${rec.inspectionType || 'Final'}`,
+          meta: isPassed ? 'AQL Accepted' : 'Defect Threshold Exceeded',
+          badge: rec.status,
+          badgeColor: isPassed
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300'
+            : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300',
+          icon: isPassed ? CheckCircle2 : AlertTriangle,
+          iconColor: isPassed
+            ? 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 dark:text-emerald-400'
+            : 'text-rose-600 bg-rose-50 dark:bg-rose-950/60 dark:text-rose-400',
+          timestamp: formatRelativeTime(rec.createdAt),
+          rawDate: inspDateRaw,
+        });
       });
-    });
+    }
 
-    // 3. Add floor production milestone
-    dateFilteredProductionOrders.slice(0, 3).forEach((po, i) => {
-      const poDateRaw = po.createdAt ? new Date(po.createdAt).getTime() : Date.now() - (i + 3) * 7200000;
-      const isFin = isFinishingSectionRecord(po);
-      list.push({
-        id: `act-prod-${po.id || i}`,
-        title: `${isFin ? 'Finishing Floor' : 'Sewing Line'}: ${po.section || po.sewingLine || 'Floor Line'} (${po.orderNumber})`,
-        sub: `Target: ${po.targetQuantity || 0} pcs • Completed: ${calculateRecordCheckedQty(po).toLocaleString()} pcs`,
-        meta: `DHU: ${po.dhuRate || '1.8'}% • Rejects: ${po.rejectQuantity || 0} pcs`,
-        badge: po.status || 'RUNNING',
-        badgeColor: isFin
-          ? 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/40 dark:text-cyan-300'
-          : 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300',
-        icon: isFin ? PackageCheck : Activity,
-        iconColor: isFin
-          ? 'text-cyan-600 bg-cyan-50 dark:bg-cyan-950/60 dark:text-cyan-400'
-          : 'text-purple-600 bg-purple-50 dark:bg-purple-950/60 dark:text-purple-400',
-        timestamp: formatRelativeTime(po.recordDate || po.createdAt),
-        rawDate: poDateRaw,
+    // 3. Add floor production milestone (only when production is permitted)
+    if (canViewProduction) {
+      dateFilteredProductionOrders.slice(0, 3).forEach((po, i) => {
+        const poDateRaw = po.createdAt ? new Date(po.createdAt).getTime() : Date.now() - (i + 3) * 7200000;
+        const isFin = isFinishingSectionRecord(po);
+        list.push({
+          id: `act-prod-${po.id || i}`,
+          title: `${isFin ? 'Finishing Floor' : 'Sewing Line'}: ${po.section || po.sewingLine || 'Floor Line'} (${po.orderNumber})`,
+          sub: `Target: ${po.targetQuantity || 0} pcs • Completed: ${calculateRecordCheckedQty(po).toLocaleString()} pcs`,
+          meta: `DHU: ${po.dhuRate || '1.8'}% • Rejects: ${po.rejectQuantity || 0} pcs`,
+          badge: po.status || 'RUNNING',
+          badgeColor: isFin
+            ? 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/40 dark:text-cyan-300'
+            : 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300',
+          icon: isFin ? PackageCheck : Activity,
+          iconColor: isFin
+            ? 'text-cyan-600 bg-cyan-50 dark:bg-cyan-950/60 dark:text-cyan-400'
+            : 'text-purple-600 bg-purple-50 dark:bg-purple-950/60 dark:text-purple-400',
+          timestamp: formatRelativeTime(po.recordDate || po.createdAt),
+          rawDate: poDateRaw,
+        });
       });
-    });
+    }
 
     // Sort by most recent
     list.sort((a, b) => b.rawDate - a.rawDate);
     return list.slice(0, 6);
-  }, [dateFilteredOrders, dateFilteredInspections, dateFilteredProductionOrders]);
+  }, [
+    dateFilteredOrders,
+    dateFilteredInspections,
+    liveInspections,
+    dateFilteredProductionOrders,
+    canViewBuyerOrders,
+    canViewInspections,
+    canViewProduction,
+  ]);
 
   const handleExportReport = () => {
     setExportNotice('Exporting Live QMS Dashboard Report (PDF/Excel)...');
@@ -1207,8 +1229,10 @@ export function DashboardView({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* CARD 1: Total Order Quantity (Sync from Order Module) */}
         <div
-          onClick={() => onNavigateTab('buyer_order')}
-          className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md hover:border-blue-400 dark:hover:border-blue-500 transition-all cursor-pointer group relative overflow-hidden"
+          onClick={() => canViewBuyerOrders && onNavigateTab('buyer_order')}
+          className={`bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/90 dark:border-slate-800 shadow-xs transition-all group relative overflow-hidden ${
+            canViewBuyerOrders ? 'hover:shadow-md hover:border-blue-400 dark:hover:border-blue-500 cursor-pointer' : ''
+          }`}
         >
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2.5">
@@ -1224,7 +1248,9 @@ export function DashboardView({
                 </span>
               </div>
             </div>
-            <ArrowRight className="w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:text-blue-600 group-hover:translate-x-1 transition-all" />
+            {canViewBuyerOrders && (
+              <ArrowRight className="w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:text-blue-600 group-hover:translate-x-1 transition-all" />
+            )}
           </div>
 
           <div className="space-y-1">
@@ -1243,8 +1269,10 @@ export function DashboardView({
 
         {/* CARD 2: Total Sewing Quantity with DHU & Reject (Sync from Production) */}
         <div
-          onClick={() => onNavigateTab('production')}
-          className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md hover:border-indigo-400 dark:hover:border-indigo-500 transition-all cursor-pointer group relative overflow-hidden"
+          onClick={() => canViewProduction && onNavigateTab('production')}
+          className={`bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/90 dark:border-slate-800 shadow-xs transition-all group relative overflow-hidden ${
+            canViewProduction ? 'hover:shadow-md hover:border-indigo-400 dark:hover:border-indigo-500 cursor-pointer' : ''
+          }`}
         >
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2.5">
@@ -1260,7 +1288,9 @@ export function DashboardView({
                 </span>
               </div>
             </div>
-            <ArrowRight className="w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:text-indigo-600 group-hover:translate-x-1 transition-all" />
+            {canViewProduction && (
+              <ArrowRight className="w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:text-indigo-600 group-hover:translate-x-1 transition-all" />
+            )}
           </div>
 
           <div className="space-y-1">
@@ -1281,8 +1311,10 @@ export function DashboardView({
 
         {/* CARD 3: Total Finishing Quantity with DHU & Reject (Sync from Finishing) */}
         <div
-          onClick={() => onNavigateTab('production')}
-          className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md hover:border-cyan-400 dark:hover:border-cyan-500 transition-all cursor-pointer group relative overflow-hidden"
+          onClick={() => canViewProduction && onNavigateTab('production')}
+          className={`bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/90 dark:border-slate-800 shadow-xs transition-all group relative overflow-hidden ${
+            canViewProduction ? 'hover:shadow-md hover:border-cyan-400 dark:hover:border-cyan-500 cursor-pointer' : ''
+          }`}
         >
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2.5">
@@ -1298,7 +1330,9 @@ export function DashboardView({
                 </span>
               </div>
             </div>
-            <ArrowRight className="w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:text-cyan-600 group-hover:translate-x-1 transition-all" />
+            {canViewProduction && (
+              <ArrowRight className="w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:text-cyan-600 group-hover:translate-x-1 transition-all" />
+            )}
           </div>
 
           <div className="space-y-1">
@@ -1319,8 +1353,10 @@ export function DashboardView({
 
         {/* CARD 4: Total Final Inspection Quantity with Pass, Recheck, Fail */}
         <div
-          onClick={() => onNavigateTab('inspections')}
-          className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md hover:border-emerald-400 dark:hover:border-emerald-500 transition-all cursor-pointer group relative overflow-hidden"
+          onClick={() => canViewInspections && onNavigateTab('inspections')}
+          className={`bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/90 dark:border-slate-800 shadow-xs transition-all group relative overflow-hidden ${
+            canViewInspections ? 'hover:shadow-md hover:border-emerald-400 dark:hover:border-emerald-500 cursor-pointer' : ''
+          }`}
         >
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2.5">
@@ -1336,7 +1372,9 @@ export function DashboardView({
                 </span>
               </div>
             </div>
-            <ArrowRight className="w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:text-emerald-600 group-hover:translate-x-1 transition-all" />
+            {canViewInspections && (
+              <ArrowRight className="w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:text-emerald-600 group-hover:translate-x-1 transition-all" />
+            )}
           </div>
 
           <div className="space-y-1">
@@ -1380,14 +1418,16 @@ export function DashboardView({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => onNavigateTab('defects_library')}
-              className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 shrink-0"
-            >
-              <span>Defect Library</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+            {canViewDefects && (
+              <button
+                type="button"
+                onClick={() => onNavigateTab('defects_library')}
+                className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 shrink-0 cursor-pointer"
+              >
+                <span>Defect Library</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           {/* Top 5 Defect Bars */}
@@ -1438,14 +1478,16 @@ export function DashboardView({
               </strong>{' '}
               of total logged defect non-conformances
             </span>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('capa')}
-              className="font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"
-            >
-              <span>Issue 8D Corrective Action</span>
-              <ArrowRight className="w-3 h-3" />
-            </button>
+            {canViewCapa && (
+              <button
+                type="button"
+                onClick={() => onNavigateTab('capa')}
+                className="font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 cursor-pointer"
+              >
+                <span>Issue 8D Corrective Action</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -1505,21 +1547,24 @@ export function DashboardView({
             <span className="text-[11px] text-slate-400">
               Live feed synced across {liveOrders.length + liveProductionOrders.length + liveInspections.length} floor records
             </span>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('audit')}
-              className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
-            >
-              <span>View Audit Trail</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+            {canViewAudit && (
+              <button
+                type="button"
+                onClick={() => onNavigateTab('audit')}
+                className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 cursor-pointer"
+              >
+                <span>View Audit Trail</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
       </div>
 
       {/* ======================================================== */}
-      {/* 5. BUYER ORDERS SUMMARY TABLE                            */}
+      {/* 5. BUYER ORDERS SUMMARY TABLE (ONLY SHOWN WHEN PERMITTED)*/}
       {/* ======================================================== */}
+      {canViewBuyerOrders && (
       <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>
@@ -1636,6 +1681,7 @@ export function DashboardView({
           </div>
         </div>
       </div>
+      )}
 
 
     </div>

@@ -9,12 +9,25 @@ export interface ProductionUnit {
   createdAt?: string;
 }
 
+export interface ProductionFloor {
+  id: string;
+  name: string;
+  floorCode: string;
+  unitId?: string;
+  unitName?: string;
+  buildingName?: string;
+  status: 'ACTIVE' | 'INACTIVE';
+  description?: string;
+  createdAt?: string;
+}
+
 export interface ProductionSection {
   id: string;
   name: string;
   sectionCode: string;
   unitId: string;
   unitName: string;
+  floor?: string;
   inchargeName?: string;
   status: 'ACTIVE' | 'INACTIVE';
   description?: string;
@@ -29,6 +42,7 @@ export interface ProductionLine {
   unitName: string;
   sectionId: string;
   sectionName: string;
+  floor?: string;
   lineChief: string; // Line Chief / Supervisor / Incharge
   qualityController: string; // Quality Controller / QC Auditor / Inspector
   targetCapacityPerHour?: number;

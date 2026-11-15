@@ -88,6 +88,7 @@ export function EventDetailsPage({
 
   // Status Change Handler
   const handleStatusChange = (newStatus: EventStatus) => {
+    if (!canEdit) return;
     const updated: FactoryEventItem = {
       ...currentEvent,
       status: newStatus,
@@ -100,6 +101,7 @@ export function EventDetailsPage({
 
   // Priority Change Handler
   const handlePriorityChange = (newPriority: EventPriority) => {
+    if (!canEdit) return;
     const updated: FactoryEventItem = {
       ...currentEvent,
       priority: newPriority,
@@ -112,6 +114,7 @@ export function EventDetailsPage({
 
   // Toggle Checklist Item Completion & Recalculate Readiness %
   const handleToggleChecklist = (index: number) => {
+    if (!canEdit) return;
     const updatedList = [...checklist];
     const item = updatedList[index];
     const isNowDone = !item.completed;
@@ -141,6 +144,7 @@ export function EventDetailsPage({
   // Add Checklist Item
   const handleAddChecklist = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canEdit) return;
     if (!newChecklistTask.trim()) return;
 
     const newItem: EventChecklistItem = {
@@ -173,6 +177,7 @@ export function EventDetailsPage({
 
   // Toggle Itinerary Item
   const handleToggleItinerary = (index: number) => {
+    if (!canEdit) return;
     const updatedItin = [...itinerary];
     const item = updatedItin[index];
     updatedItin[index] = {
@@ -301,34 +306,38 @@ export function EventDetailsPage({
         {/* Action Buttons */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Status Dropdown */}
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase">Status:</span>
-            <select
-              value={currentEvent.status}
-              onChange={(e) => handleStatusChange(e.target.value as EventStatus)}
-              className="text-xs font-bold bg-transparent border-none text-slate-800 focus:outline-hidden cursor-pointer"
-            >
-              <option value="UPCOMING">Upcoming</option>
-              <option value="IN_PROGRESS">In Progress</option>
-              <option value="CONCLUDED">Concluded</option>
-              <option value="POSTPONED">Postponed</option>
-              <option value="CANCELLED">Cancelled</option>
-            </select>
-          </div>
+          {canEdit && (
+            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1">
+              <span className="text-[11px] font-semibold text-slate-500 uppercase">Status:</span>
+              <select
+                value={currentEvent.status}
+                onChange={(e) => handleStatusChange(e.target.value as EventStatus)}
+                className="text-xs font-bold bg-transparent border-none text-slate-800 focus:outline-hidden cursor-pointer"
+              >
+                <option value="UPCOMING">Upcoming</option>
+                <option value="IN_PROGRESS">In Progress</option>
+                <option value="CONCLUDED">Concluded</option>
+                <option value="POSTPONED">Postponed</option>
+                <option value="CANCELLED">Cancelled</option>
+              </select>
+            </div>
+          )}
 
           {/* Priority Dropdown */}
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase">Priority:</span>
-            <select
-              value={currentEvent.priority || 'HIGH'}
-              onChange={(e) => handlePriorityChange(e.target.value as EventPriority)}
-              className="text-xs font-bold bg-transparent border-none text-slate-800 focus:outline-hidden cursor-pointer"
-            >
-              <option value="CRITICAL">Critical</option>
-              <option value="HIGH">High</option>
-              <option value="MEDIUM">Medium</option>
-            </select>
-          </div>
+          {canEdit && (
+            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1">
+              <span className="text-[11px] font-semibold text-slate-500 uppercase">Priority:</span>
+              <select
+                value={currentEvent.priority || 'HIGH'}
+                onChange={(e) => handlePriorityChange(e.target.value as EventPriority)}
+                className="text-xs font-bold bg-transparent border-none text-slate-800 focus:outline-hidden cursor-pointer"
+              >
+                <option value="CRITICAL">Critical</option>
+                <option value="HIGH">High</option>
+                <option value="MEDIUM">Medium</option>
+              </select>
+            </div>
+          )}
 
 
           {/* Duplicate Button */}
@@ -459,18 +468,20 @@ export function EventDetailsPage({
                   Event Itinerary &amp; Activity Schedule ({itinerary.length})
                 </h2>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowAddItinerary(!showAddItinerary)}
-                className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition-colors cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Activity</span>
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddItinerary(!showAddItinerary)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Activity</span>
+                </button>
+              )}
             </div>
 
             {/* Quick Add Itinerary Form */}
-            {showAddItinerary && (
+            {canEdit && showAddItinerary && (
               <form onSubmit={handleAddItinerary} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
                 <h4 className="text-xs font-bold text-slate-900">Schedule Itinerary Activity</h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
@@ -547,13 +558,16 @@ export function EventDetailsPage({
                   <div className="flex items-start gap-3">
                     <button
                       type="button"
-                      onClick={() => handleToggleItinerary(idx)}
-                      className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                      disabled={!canEdit}
+                      onClick={() => canEdit && handleToggleItinerary(idx)}
+                      className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center transition-colors shrink-0 ${
+                        canEdit ? 'cursor-pointer' : 'cursor-default opacity-80'
+                      } ${
                         item.completed
                           ? 'bg-emerald-600 border-emerald-600 text-white'
-                          : 'border-slate-300 hover:border-blue-500 bg-white'
+                          : `border-slate-300 ${canEdit ? 'hover:border-blue-500' : ''} bg-white`
                       }`}
-                      title={item.completed ? 'Click to reopen activity' : 'Click to complete activity'}
+                      title={canEdit ? (item.completed ? 'Click to reopen activity' : 'Click to complete activity') : 'View only'}
                     >
                       {item.completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                     </button>
@@ -593,18 +607,20 @@ export function EventDetailsPage({
                   Pre-Event Readiness Checklist ({checklist.length})
                 </h2>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowAddChecklist(!showAddChecklist)}
-                className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition-colors cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Task</span>
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddChecklist(!showAddChecklist)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Task</span>
+                </button>
+              )}
             </div>
 
             {/* Quick Add Checklist Form */}
-            {showAddChecklist && (
+            {canEdit && showAddChecklist && (
               <form onSubmit={handleAddChecklist} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
                 <h4 className="text-xs font-bold text-slate-900">Add Pre-Visit Preparation Task</h4>
                 <div>
@@ -670,13 +686,16 @@ export function EventDetailsPage({
                   <div className="flex items-start gap-3">
                     <button
                       type="button"
-                      onClick={() => handleToggleChecklist(idx)}
-                      className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                      disabled={!canEdit}
+                      onClick={() => canEdit && handleToggleChecklist(idx)}
+                      className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center transition-colors shrink-0 ${
+                        canEdit ? 'cursor-pointer' : 'cursor-default opacity-80'
+                      } ${
                         chk.completed
                           ? 'bg-emerald-600 border-emerald-600 text-white'
-                          : 'border-slate-300 hover:border-blue-500 bg-white'
+                          : `border-slate-300 ${canEdit ? 'hover:border-blue-500' : ''} bg-white`
                       }`}
-                      title={chk.completed ? 'Click to reopen task' : 'Click to complete task'}
+                      title={canEdit ? (chk.completed ? 'Click to reopen task' : 'Click to complete task') : 'View only'}
                     >
                       {chk.completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                     </button>
@@ -778,17 +797,19 @@ export function EventDetailsPage({
                   Delegation Roster ({attendees.length})
                 </h3>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowAddAttendee(!showAddAttendee)}
-                className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 cursor-pointer"
-              >
-                + Add
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddAttendee(!showAddAttendee)}
+                  className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 cursor-pointer"
+                >
+                  + Add
+                </button>
+              )}
             </div>
 
             {/* Quick Add Delegate Form */}
-            {showAddAttendee && (
+            {canEdit && showAddAttendee && (
               <form onSubmit={handleAddAttendee} className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2 text-xs">
                 <input
                   type="text"

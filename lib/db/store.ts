@@ -14,6 +14,53 @@ import { mysqlManager } from './mysql-client';
 import { MOCK_BUYER_ORDERS } from './modules-mock-data';
 import { INITIAL_INVENTORY, INITIAL_INSPECTIONS, INITIAL_PRODUCTION_ORDERS } from './mock-data';
 
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+
+const UPLOADS_DIR = path.join(process.cwd(), 'data', 'uploads');
+
+function getDiskAttachmentPath(id: string): string {
+  const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return path.join(UPLOADS_DIR, `${safeId}.dat`);
+}
+
+function generateEntityId(prefix: string): string {
+  const shortUuid = crypto.randomUUID().replace(/-/g, '').slice(0, 10);
+  return `${prefix}-${Date.now().toString(36)}-${shortUuid}`;
+}
+
+function computeArrayDiff(prevArr: any[], nextArr: any[]): { upserts: any[]; deletes: string[] } {
+  const prevById = new Map<string, any>();
+  for (const item of prevArr) {
+    if (item && typeof item === 'object' && item.id !== undefined && item.id !== null) {
+      prevById.set(String(item.id), item);
+    }
+  }
+
+  const nextIds = new Set<string>();
+  const upserts: any[] = [];
+  for (const item of nextArr) {
+    if (item && typeof item === 'object' && item.id !== undefined && item.id !== null) {
+      const idStr = String(item.id);
+      nextIds.add(idStr);
+      const existing = prevById.get(idStr);
+      if (!existing || JSON.stringify(existing) !== JSON.stringify(item)) {
+        upserts.push(item);
+      }
+    }
+  }
+
+  const deletes: string[] = [];
+  for (const idStr of prevById.keys()) {
+    if (!nextIds.has(idStr)) {
+      deletes.push(idStr);
+    }
+  }
+
+  return { upserts, deletes };
+}
+
 // Persistent repository backed by Host MySQL Database with Local JSON Fallback & Dual-Sync
 class ErpDataStore {
   private buyerOrders: BuyerOrder[] = [];
@@ -118,8 +165,17 @@ class ErpDataStore {
             mysqlManager.loadAttachments(),
           ]);
 
-        if (mysqlModules && mysqlModules.system_zero_state?.isZeroState) {
+        const hasAnyMysqlRecords =
+          mysqlOrders.length > 0 ||
+          mysqlRecords.length > 0 ||
+          mysqlInv.length > 0 ||
+          mysqlInsp.length > 0;
+
+        if (mysqlModules && mysqlModules.system_zero_state?.isZeroState && !hasAnyMysqlRecords) {
           this.modulesData._is_zero_state = true;
+        } else if (hasAnyMysqlRecords) {
+          delete this.modulesData._is_zero_state;
+          delete this.modulesData.system_zero_state;
         }
 
         if (mysqlOrders.length > 0 || this.isZeroState()) {
@@ -137,6 +193,10 @@ class ErpDataStore {
         if (mysqlAttachments.length > 0 || this.isZeroState()) this.attachments = mysqlAttachments;
         if (Object.keys(mysqlModules).length > 0) {
           this.modulesData = { ...this.modulesData, ...mysqlModules };
+          if (hasAnyMysqlRecords) {
+            delete this.modulesData._is_zero_state;
+            delete this.modulesData.system_zero_state;
+          }
         }
 
         // Sync back to disk for local backup
@@ -151,11 +211,11 @@ class ErpDataStore {
     }
   }
 
-  private persistToDisk(): void {
+  private persistToDisk(immediate = false): void {
     this.modulesData.buyer_orders = this.buyerOrders;
     this.modulesData.production_records = this.productionRecords;
 
-    CentralStorageManager.saveCentralData({
+    const payload: CentralErpData = {
       version: 2,
       lastSavedAt: new Date().toISOString(),
       hostSystem: 'Garments QMS ERP Host Center (MySQL Dual-Engine)',
@@ -165,7 +225,14 @@ class ErpDataStore {
       auditLogs: this.auditLogs,
       modulesData: this.modulesData,
       attachments: this.attachments,
-    });
+    };
+
+    if (immediate) {
+      CentralStorageManager.flushSync();
+      CentralStorageManager.saveCentralData(payload);
+    } else {
+      CentralStorageManager.scheduleSaveCentralData(payload);
+    }
   }
 
   public isMysqlActive(): boolean {
@@ -198,11 +265,7 @@ class ErpDataStore {
     return this.buyerOrders.map((bo) => {
       let updated = bo;
       const mockMatch = MOCK_BUYER_ORDERS.find((m) => m.orderNumber === bo.orderNumber || m.id === bo.id);
-      if (
-        !bo.wipRecord ||
-        Object.keys(bo.wipRecord).length <= 2 ||
-        (!bo.wipRecord.cuttingActual && !bo.wipRecord.sewingComplete && !bo.wipRecord.packedQuantity)
-      ) {
+      if (!bo.wipRecord || Object.keys(bo.wipRecord).length === 0) {
         if (mockMatch && mockMatch.wipRecord) {
           updated = {
             ...updated,
@@ -245,7 +308,7 @@ class ErpDataStore {
     } else {
       savedOrder = {
         ...order,
-        id: order.id || `bo-${Date.now().toString().slice(-5)}`,
+        id: order.id || generateEntityId('bo'),
       };
       this.buyerOrders.unshift(savedOrder);
     }
@@ -325,7 +388,7 @@ class ErpDataStore {
       saved = { ...this.productionRecords[index], ...record };
       this.productionRecords[index] = saved;
     } else {
-      saved = { ...record, id: record.id || `pr-${Date.now().toString().slice(-5)}` };
+      saved = { ...record, id: record.id || generateEntityId('pr') };
       this.productionRecords.unshift(saved);
     }
 
@@ -489,7 +552,7 @@ class ErpDataStore {
   ): InventoryItem {
     const newItem: InventoryItem = {
       ...item,
-      id: `inv-${Date.now().toString().slice(-4)}`,
+      id: generateEntityId('inv'),
       updatedBy: user.name,
       createdAt: new Date().toISOString(),
       lastUpdatedAt: new Date().toISOString(),
@@ -551,7 +614,7 @@ class ErpDataStore {
         data.quantityVariance !== undefined && data.quantityVariance !== null
           ? Number(data.quantityVariance)
           : diff,
-      id: `insp-${Date.now().toString().slice(-4)}`,
+      id: generateEntityId('insp'),
       inspectionCode: code,
       inspectorId: user.id,
       inspectorName: user.name,
@@ -635,6 +698,10 @@ class ErpDataStore {
     this.inspections.splice(index, 1);
     this.persistToDisk();
 
+    mysqlManager.deleteInspection(id).catch((err) => {
+      console.error('[MySQL Error] Failed deleting inspection from MySQL:', err);
+    });
+
     this.addAuditLog({
       action: 'DELETE_INSPECTION',
       entity: 'InspectionRecord',
@@ -672,11 +739,20 @@ class ErpDataStore {
   }
 
   public saveModuleData<T>(moduleKey: string, data: T, user?: UserSession): T {
+    const prevRaw =
+      moduleKey === 'buyer_orders'
+        ? this.buyerOrders
+        : moduleKey === 'production_records'
+          ? this.productionRecords
+          : this.modulesData[moduleKey];
+    const prevArr = Array.isArray(prevRaw) ? prevRaw : [];
+
     this.modulesData[moduleKey] = data;
 
     // Clearing zero state flag when real records are imported or saved
-    if (this.modulesData._is_zero_state && moduleKey !== 'system_zero_state') {
+    if ((this.modulesData._is_zero_state || this.modulesData.system_zero_state) && moduleKey !== 'system_zero_state') {
       delete this.modulesData._is_zero_state;
+      delete this.modulesData.system_zero_state;
     }
 
     if (moduleKey === 'buyer_orders' && Array.isArray(data)) {
@@ -687,10 +763,48 @@ class ErpDataStore {
 
     this.persistToDisk();
 
-    // Async commit to MySQL module_store
+    // Async commit to MySQL module_store + row-level tables
     mysqlManager.saveModuleData(moduleKey, data).catch((err) => {
       console.error(`[MySQL Error] Failed saving module "${moduleKey}" to MySQL:`, err);
     });
+
+    if (Array.isArray(data)) {
+      const { upserts, deletes } = computeArrayDiff(prevArr, data);
+      if (upserts.length > 0) {
+        mysqlManager.upsertModuleRecords(moduleKey, upserts).catch((err) => {
+          console.error(`[MySQL Error] Failed upserting module_records for "${moduleKey}":`, err);
+        });
+      }
+      if (deletes.length > 0) {
+        mysqlManager.deleteModuleRecords(moduleKey, deletes).catch((err) => {
+          console.error(`[MySQL Error] Failed deleting module_records for "${moduleKey}":`, err);
+        });
+      }
+
+      if (moduleKey === 'buyer_orders') {
+        for (const bo of upserts) {
+          mysqlManager.upsertBuyerOrder(bo as BuyerOrder).catch((err) => {
+            console.error('[MySQL Error] Failed dual-syncing buyer order:', err);
+          });
+        }
+        for (const id of deletes) {
+          mysqlManager.deleteBuyerOrder(id).catch((err) => {
+            console.error('[MySQL Error] Failed dual-deleting buyer order:', err);
+          });
+        }
+      } else if (moduleKey === 'production_records') {
+        for (const pr of upserts) {
+          mysqlManager.upsertProductionRecord(pr as ProductionOrder).catch((err) => {
+            console.error('[MySQL Error] Failed dual-syncing production record:', err);
+          });
+        }
+        for (const id of deletes) {
+          mysqlManager.deleteProductionRecord(id).catch((err) => {
+            console.error('[MySQL Error] Failed dual-deleting production record:', err);
+          });
+        }
+      }
+    }
 
     if (user) {
       this.addAuditLog({
@@ -714,6 +828,154 @@ class ErpDataStore {
     return data;
   }
 
+  public applyModuleDelta(
+    moduleKey: string,
+    delta: { upserts?: any[]; deletes?: string[] },
+    user?: UserSession
+  ): any[] {
+    const upserts = Array.isArray(delta.upserts) ? delta.upserts.filter((u) => u && typeof u === 'object') : [];
+    const deletes = Array.isArray(delta.deletes) ? delta.deletes.map((d) => String(d)).filter(Boolean) : [];
+    const deleteSet = new Set<string>(deletes);
+
+    const currentRaw =
+      moduleKey === 'buyer_orders'
+        ? this.buyerOrders
+        : moduleKey === 'production_records'
+          ? this.productionRecords
+          : this.modulesData[moduleKey];
+    const currentArr: any[] = Array.isArray(currentRaw) ? [...currentRaw] : [];
+
+    // 1. Remove deleted items
+    let merged = currentArr.filter((item) => {
+      if (!item || typeof item !== 'object' || item.id === undefined || item.id === null) return true;
+      return !deleteSet.has(String(item.id));
+    });
+
+    // 2. Apply item-level upserts without overwriting concurrent edits on unrelated IDs
+    const upsertMap = new Map<string, any>();
+    const newlyInserted: any[] = [];
+    for (const incoming of upserts) {
+      if (incoming.id !== undefined && incoming.id !== null && String(incoming.id).trim() !== '') {
+        upsertMap.set(String(incoming.id), incoming);
+      }
+    }
+
+    const seenIds = new Set<string>();
+    merged = merged.map((existing) => {
+      if (existing && typeof existing === 'object' && existing.id !== undefined && existing.id !== null) {
+        const idStr = String(existing.id);
+        if (upsertMap.has(idStr)) {
+          seenIds.add(idStr);
+          return { ...existing, ...upsertMap.get(idStr) };
+        }
+      }
+      return existing;
+    });
+
+    for (const incoming of upserts) {
+      const idStr = incoming.id !== undefined && incoming.id !== null ? String(incoming.id) : '';
+      if (idStr && !seenIds.has(idStr) && !deleteSet.has(idStr)) {
+        seenIds.add(idStr);
+        newlyInserted.push(incoming);
+      }
+    }
+
+    if (newlyInserted.length > 0) {
+      merged = [...newlyInserted, ...merged];
+    }
+
+    // 3. Commit merged array atomically in memory & schedule disk persistence
+    this.modulesData[moduleKey] = merged;
+    if ((this.modulesData._is_zero_state || this.modulesData.system_zero_state) && moduleKey !== 'system_zero_state') {
+      delete this.modulesData._is_zero_state;
+      delete this.modulesData.system_zero_state;
+    }
+
+    if (moduleKey === 'buyer_orders') {
+      this.buyerOrders = merged as BuyerOrder[];
+    } else if (moduleKey === 'production_records') {
+      this.productionRecords = merged as ProductionOrder[];
+    }
+
+    this.persistToDisk();
+
+    // 4. Async commit to MySQL module_store + row-level tables
+    mysqlManager.saveModuleData(moduleKey, merged).catch((err) => {
+      console.error(`[MySQL Error] Failed saving delta module "${moduleKey}" to MySQL:`, err);
+    });
+    if (upserts.length > 0) {
+      mysqlManager.upsertModuleRecords(moduleKey, upserts).catch((err) => {
+        console.error(`[MySQL Error] Failed upserting delta module_records for "${moduleKey}":`, err);
+      });
+    }
+    if (deletes.length > 0) {
+      mysqlManager.deleteModuleRecords(moduleKey, deletes).catch((err) => {
+        console.error(`[MySQL Error] Failed deleting delta module_records for "${moduleKey}":`, err);
+      });
+    }
+
+    if (moduleKey === 'buyer_orders') {
+      for (const bo of upserts) {
+        mysqlManager.upsertBuyerOrder(bo as BuyerOrder).catch((err) => {
+          console.error('[MySQL Error] Failed delta-syncing buyer order:', err);
+        });
+      }
+      for (const id of deletes) {
+        mysqlManager.deleteBuyerOrder(id).catch((err) => {
+          console.error('[MySQL Error] Failed delta-deleting buyer order:', err);
+        });
+      }
+      for (const bo of upserts) {
+        this.broadcast({
+          type: 'BUYER_ORDER_UPSERTED',
+          order: bo,
+          user: user?.name || 'Central System',
+          timestamp: new Date().toISOString(),
+        });
+      }
+    } else if (moduleKey === 'production_records') {
+      for (const pr of upserts) {
+        mysqlManager.upsertProductionRecord(pr as ProductionOrder).catch((err) => {
+          console.error('[MySQL Error] Failed delta-syncing production record:', err);
+        });
+      }
+      for (const id of deletes) {
+        mysqlManager.deleteProductionRecord(id).catch((err) => {
+          console.error('[MySQL Error] Failed delta-deleting production record:', err);
+        });
+      }
+      for (const pr of upserts) {
+        this.broadcast({
+          type: 'PRODUCTION_RECORD_UPSERTED',
+          record: pr,
+          user: user?.name || 'Central System',
+          timestamp: new Date().toISOString(),
+        });
+      }
+    }
+
+    if (user) {
+      this.addAuditLog({
+        action: 'MODULE_DELTA_UPDATE',
+        entity: moduleKey,
+        entityId: upserts[0]?.id ? String(upserts[0].id) : deletes[0] || moduleKey,
+        performedBy: user.name,
+        userRole: user.role,
+        details: `Applied delta update to ${moduleKey} (+${upserts.length} upserts, -${deletes.length} deletes)`,
+      });
+    }
+
+    this.broadcast({
+      type: 'MODULE_DATA_UPDATED',
+      moduleKey,
+      data: merged,
+      user: user?.name || 'Central System',
+      timestamp: new Date().toISOString(),
+    });
+
+    return merged;
+  }
+
   // --- Attachments & Media (Images, PDFs, Tech Packs, Documents) ---
   public getAttachments(filter?: {
     entityType?: string;
@@ -734,29 +996,65 @@ class ErpDataStore {
   }
 
   public getAttachment(id: string): AttachmentRecord | undefined {
-    return this.attachments.find((a) => a.id === id);
+    const att = this.attachments.find((a) => a.id === id);
+    if (!att) return undefined;
+    if (typeof att.fileData === 'string' && att.fileData.startsWith('__DISK_FILE__:')) {
+      try {
+        const diskPath = getDiskAttachmentPath(att.id);
+        if (fs.existsSync(diskPath)) {
+          const fileData = fs.readFileSync(diskPath, 'utf-8');
+          return { ...att, fileData };
+        }
+      } catch (err) {
+        console.warn(`[Attachment Store] Failed reading disk attachment ${att.id}:`, err);
+      }
+    }
+    return att;
   }
 
   public upsertAttachment(att: AttachmentRecord, user?: UserSession): AttachmentRecord {
-    const cleanAtt: AttachmentRecord = {
+    const cleanId = att.id || `att-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const fullAtt: AttachmentRecord = {
       ...att,
-      id: att.id || `att-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      id: cleanId,
       createdAt: att.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       uploadedBy: user?.name || att.uploadedBy || 'Current User',
     };
 
-    const index = this.attachments.findIndex((a) => a.id === cleanAtt.id);
+    // Externalize base64 blobs > 16 KB to disk under data/uploads/ to keep erp-central-store.json lean
+    let storedAtt: AttachmentRecord = fullAtt;
+    if (
+      typeof fullAtt.fileData === 'string' &&
+      fullAtt.fileData.startsWith('data:') &&
+      fullAtt.fileData.length > 16384
+    ) {
+      try {
+        if (!fs.existsSync(UPLOADS_DIR)) {
+          fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+        }
+        const diskPath = getDiskAttachmentPath(cleanId);
+        fs.writeFileSync(diskPath, fullAtt.fileData, 'utf-8');
+        storedAtt = {
+          ...fullAtt,
+          fileData: `__DISK_FILE__:${cleanId}`,
+        };
+      } catch (err) {
+        console.warn(`[Attachment Store] Failed externalizing ${cleanId} to disk:`, err);
+      }
+    }
+
+    const index = this.attachments.findIndex((a) => a.id === storedAtt.id);
     if (index >= 0) {
-      this.attachments[index] = cleanAtt;
+      this.attachments[index] = storedAtt;
     } else {
-      this.attachments.unshift(cleanAtt);
+      this.attachments.unshift(storedAtt);
     }
 
     this.persistToDisk();
 
-    // Async commit to MySQL attachments table
-    mysqlManager.upsertAttachment(cleanAtt).catch((err) => {
+    // Async commit full payload to MySQL attachments table
+    mysqlManager.upsertAttachment(fullAtt).catch((err) => {
       console.error('[MySQL Error] Failed upserting attachment to MySQL:', err);
     });
 
@@ -764,21 +1062,21 @@ class ErpDataStore {
       this.addAuditLog({
         action: index >= 0 ? 'UPDATE_ATTACHMENT' : 'UPLOAD_ATTACHMENT',
         entity: 'Attachment',
-        entityId: cleanAtt.id,
+        entityId: storedAtt.id,
         performedBy: user.name,
         userRole: user.role,
-        details: `Stored attachment "${cleanAtt.fileName}" (${cleanAtt.category || 'General'}) for ${cleanAtt.entityType} ${cleanAtt.entityId}`,
+        details: `Stored attachment "${storedAtt.fileName}" (${storedAtt.category || 'General'}) for ${storedAtt.entityType} ${storedAtt.entityId}`,
       });
     }
 
     this.broadcast({
       type: 'ATTACHMENT_UPSERTED',
-      attachment: cleanAtt,
+      attachment: storedAtt,
       user: user?.name || 'Central System',
       timestamp: new Date().toISOString(),
     });
 
-    return cleanAtt;
+    return fullAtt;
   }
 
   public deleteAttachment(id: string, user?: UserSession): boolean {
@@ -788,6 +1086,13 @@ class ErpDataStore {
     const removed = this.attachments[index];
     this.attachments.splice(index, 1);
     this.persistToDisk();
+
+    try {
+      const diskPath = getDiskAttachmentPath(id);
+      if (fs.existsSync(diskPath)) {
+        fs.unlinkSync(diskPath);
+      }
+    } catch {}
 
     mysqlManager.deleteAttachment(id).catch((err) => {
       console.error('[MySQL Error] Failed deleting attachment from MySQL:', err);
@@ -905,7 +1210,7 @@ class ErpDataStore {
         production_records: [],
         buyer_orders: [],
       };
-      this.persistToDisk();
+      this.persistToDisk(true);
 
       if (this.isMysqlActive()) {
         await mysqlManager.resetDatabase('blank');
@@ -941,7 +1246,7 @@ class ErpDataStore {
       this.productionRecords = [...INITIAL_PRODUCTION_ORDERS];
       this.attachments = [];
       delete this.modulesData._is_zero_state;
-      this.persistToDisk();
+      this.persistToDisk(true);
 
       if (this.isMysqlActive()) {
         await mysqlManager.resetDatabase('defaults');
@@ -979,7 +1284,7 @@ class ErpDataStore {
 
 // Global persistent instance in Node runtime
 const globalForErp = globalThis as unknown as { erpStore?: ErpDataStore };
-if (!globalForErp.erpStore || !(globalForErp.erpStore as any).getBuyerOrders) {
+if (!globalForErp.erpStore || !(globalForErp.erpStore as any).applyModuleDelta) {
   globalForErp.erpStore = new ErpDataStore();
 }
 export const erpStore = globalForErp.erpStore;

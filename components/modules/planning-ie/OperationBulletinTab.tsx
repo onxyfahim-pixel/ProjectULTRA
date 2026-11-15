@@ -325,27 +325,33 @@ export function OperationBulletinTab({
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => setIsCreateObOpen(true)}
-              className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>New OB</span>
-            </button>
-            <button
-              onClick={() => onDuplicateBulletin(currentBulletin)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-2xs"
-            >
-              <Copy className="w-3.5 h-3.5 text-slate-500" />
-              <span>Duplicate OB</span>
-            </button>
-            <button
-              onClick={onPrintOb}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-2xs"
-            >
-              <Printer className="w-3.5 h-3.5 text-slate-500" />
-              <span>Print OB</span>
-            </button>
+            {canCreate && (
+              <button
+                onClick={() => setIsCreateObOpen(true)}
+                className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>New OB</span>
+              </button>
+            )}
+            {canCreate && (
+              <button
+                onClick={() => onDuplicateBulletin(currentBulletin)}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-2xs"
+              >
+                <Copy className="w-3.5 h-3.5 text-slate-500" />
+                <span>Duplicate OB</span>
+              </button>
+            )}
+            {canExport && (
+              <button
+                onClick={onPrintOb}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-2xs"
+              >
+                <Printer className="w-3.5 h-3.5 text-slate-500" />
+                <span>Print OB</span>
+              </button>
+            )}
             {canExport && onExportSingleBulletin && (
               <button
                 onClick={() => onExportSingleBulletin(currentBulletin)}
@@ -356,13 +362,15 @@ export function OperationBulletinTab({
                 <span>Export Bulletin</span>
               </button>
             )}
-            <button
-              onClick={() => onExportCsv(`${currentBulletin.styleNumber}_Operation_Bulletin.csv`, currentBulletin.operations)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-2xs"
-            >
-              <Download className="w-3.5 h-3.5 text-slate-500" />
-              <span>Export CSV</span>
-            </button>
+            {canExport && (
+              <button
+                onClick={() => onExportCsv(`${currentBulletin.styleNumber}_Operation_Bulletin.csv`, currentBulletin.operations)}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-2xs"
+              >
+                <Download className="w-3.5 h-3.5 text-slate-500" />
+                <span>Export CSV</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -420,8 +428,11 @@ export function OperationBulletinTab({
               <span className="text-xs font-semibold text-slate-600">39. Approval Status:</span>
               <select
                 value={currentBulletin.approvalStatus || 'ACTIVE'}
-                onChange={(e) => handleStatusChange(e.target.value as ObApprovalStatus)}
-                className="text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-emerald-800"
+                disabled={!canEdit}
+                onChange={(e) => canEdit && handleStatusChange(e.target.value as ObApprovalStatus)}
+                className={`text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-emerald-800 ${
+                  !canEdit ? 'opacity-65 cursor-not-allowed' : ''
+                }`}
               >
                 <option value="DRAFT">DRAFT</option>
                 <option value="IE_REVIEW">IE REVIEW</option>
@@ -499,13 +510,15 @@ export function OperationBulletinTab({
               </button>
             </div>
 
-            <button
-              onClick={() => setIsAddOpOpen(true)}
-              className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1 cursor-pointer shadow-xs"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Operation</span>
-            </button>
+            {canEdit && (
+              <button
+                onClick={() => setIsAddOpOpen(true)}
+                className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1 cursor-pointer shadow-xs"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Operation</span>
+              </button>
+            )}
           </div>
 
           {/* SUB-VIEW 1: OPERATIONS GRID */}
@@ -557,21 +570,25 @@ export function OperationBulletinTab({
                       <td className="p-3 text-center font-mono text-slate-600">{op.theoreticalOperators}</td>
                       <td className="p-3 text-center">
                         <div className="inline-flex items-center gap-1.5">
-                          <button
-                            onClick={() => handleAdjustOperator(op.id, -1)}
-                            className="w-5 h-5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold flex items-center justify-center cursor-pointer"
-                          >
-                            -
-                          </button>
+                          {canEdit && (
+                            <button
+                              onClick={() => handleAdjustOperator(op.id, -1)}
+                              className="w-5 h-5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold flex items-center justify-center cursor-pointer"
+                            >
+                              -
+                            </button>
+                          )}
                           <span className="font-mono font-bold text-slate-900 w-4 text-center">
                             {op.allocatedOperators}
                           </span>
-                          <button
-                            onClick={() => handleAdjustOperator(op.id, 1)}
-                            className="w-5 h-5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold flex items-center justify-center cursor-pointer"
-                          >
-                            +
-                          </button>
+                          {canEdit && (
+                            <button
+                              onClick={() => handleAdjustOperator(op.id, 1)}
+                              className="w-5 h-5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold flex items-center justify-center cursor-pointer"
+                            >
+                              +
+                            </button>
+                          )}
                         </div>
                       </td>
                       <td className="p-3 text-right font-mono font-bold text-slate-900">{op.cycleTimeSec}s</td>
@@ -592,17 +609,19 @@ export function OperationBulletinTab({
                         )}
                       </td>
                       <td className="p-3 text-center">
-                        <button
-                          onClick={() => {
-                            if (confirm(`Remove operation "${op.operationName}" from OB?`)) {
-                              onDeleteOperationFromBulletin(currentBulletin.id, op.id);
-                            }
-                          }}
-                          className="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer"
-                          title="Delete operation"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {(canDelete || canEdit) && (
+                          <button
+                            onClick={() => {
+                              if (confirm(`Remove operation "${op.operationName}" from OB?`)) {
+                                onDeleteOperationFromBulletin(currentBulletin.id, op.id);
+                              }
+                            }}
+                            className="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer"
+                            title="Delete operation"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}

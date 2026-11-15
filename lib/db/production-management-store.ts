@@ -1,4 +1,73 @@
-import { ProductionUnit, ProductionSection, ProductionLine } from '@/lib/types/production-management';
+import { ProductionUnit, ProductionSection, ProductionLine, ProductionFloor } from '@/lib/types/production-management';
+
+export const INITIAL_PRODUCTION_FLOORS: ProductionFloor[] = [
+  {
+    id: 'floor-g',
+    name: 'Ground Floor',
+    floorCode: 'FL-00',
+    unitId: 'unit-01',
+    unitName: 'Unit 01 (Dhaka Complex)',
+    buildingName: 'Main Building A',
+    status: 'ACTIVE',
+    description: 'Raw Material Warehouse & Loading Bay',
+    createdAt: '2026-01-01',
+  },
+  {
+    id: 'floor-1',
+    name: 'Floor 1 (Cutting & Preparation)',
+    floorCode: 'FL-01',
+    unitId: 'unit-01',
+    unitName: 'Unit 01 (Dhaka Complex)',
+    buildingName: 'Main Building A',
+    status: 'ACTIVE',
+    description: 'CAD, Spreading & Automatic Cutting Floor',
+    createdAt: '2026-01-01',
+  },
+  {
+    id: 'floor-2',
+    name: 'Floor 2 (Sewing Lines)',
+    floorCode: 'FL-02',
+    unitId: 'unit-01',
+    unitName: 'Unit 01 (Dhaka Complex)',
+    buildingName: 'Main Building A',
+    status: 'ACTIVE',
+    description: 'Assembly Lines 01 to 08 & In-line Quality Inspection',
+    createdAt: '2026-01-01',
+  },
+  {
+    id: 'floor-3',
+    name: 'Floor 3 (Finishing & Inspection)',
+    floorCode: 'FL-03',
+    unitId: 'unit-01',
+    unitName: 'Unit 01 (Dhaka Complex)',
+    buildingName: 'Main Building A',
+    status: 'ACTIVE',
+    description: 'Ironing, AQL Final Audit Room & Cartoning',
+    createdAt: '2026-01-01',
+  },
+  {
+    id: 'floor-4',
+    name: 'Floor 4 (Executive & Sampling)',
+    floorCode: 'FL-04',
+    unitId: 'unit-01',
+    unitName: 'Unit 01 (Dhaka Complex)',
+    buildingName: 'Main Building A',
+    status: 'ACTIVE',
+    description: 'Sample Development Room & IE Time-Study Bay',
+    createdAt: '2026-01-01',
+  },
+  {
+    id: 'floor-b',
+    name: 'Basement (Utility & Compressors)',
+    floorCode: 'FL-B1',
+    unitId: 'unit-01',
+    unitName: 'Unit 01 (Dhaka Complex)',
+    buildingName: 'Utility Complex',
+    status: 'ACTIVE',
+    description: 'Boilers, Air Compressors, Substations & Maintenance Workshop',
+    createdAt: '2026-01-01',
+  },
+];
 
 export const INITIAL_PRODUCTION_UNITS: ProductionUnit[] = [
   {
@@ -525,12 +594,26 @@ const STORAGE_KEYS = {
   UNITS: 'erp_production_units_v1',
   SECTIONS: 'erp_production_sections_v1',
   LINES: 'erp_production_lines_v1',
+  FLOORS: 'erp_production_floors_v1',
 };
 
-// Dispatch custom event when management changes
+// Dispatch custom events and broadcast when management changes
 function notifyManagementUpdate() {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('erp_production_management_updated'));
+    window.dispatchEvent(new CustomEvent('erp_production_units_updated'));
+    window.dispatchEvent(new CustomEvent('erp_production_sections_updated'));
+    window.dispatchEvent(new CustomEvent('erp_production_lines_updated'));
+    window.dispatchEvent(new CustomEvent('erp_production_floors_updated'));
+    try {
+      if ('BroadcastChannel' in window) {
+        const bc = new BroadcastChannel('garments_erp_sync');
+        bc.postMessage({ type: 'erp_production_management_updated', timestamp: Date.now() });
+        bc.close();
+      }
+    } catch {
+      // Ignore broadcast channel errors
+    }
   }
 }
 
@@ -637,73 +720,277 @@ export function saveProductionLines(lines: ProductionLine[]): void {
 }
 
 // -------------------------------------------------------------
-// CASCADE MANAGEMENT UPDATES TO PRODUCTION RECORDS
+// FLOORS API
+// -------------------------------------------------------------
+export function getProductionFloors(): ProductionFloor[] {
+  if (typeof window === 'undefined') return INITIAL_PRODUCTION_FLOORS;
+  try {
+    const raw = localStorage.getItem('erp_module_production_floors') || localStorage.getItem(STORAGE_KEYS.FLOORS);
+    if (!raw) {
+      localStorage.setItem(STORAGE_KEYS.FLOORS, JSON.stringify(INITIAL_PRODUCTION_FLOORS));
+      return INITIAL_PRODUCTION_FLOORS;
+    }
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_PRODUCTION_FLOORS;
+  } catch {
+    return INITIAL_PRODUCTION_FLOORS;
+  }
+}
+
+export function saveProductionFloors(floors: ProductionFloor[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(STORAGE_KEYS.FLOORS, JSON.stringify(floors));
+    localStorage.setItem('erp_module_production_floors', JSON.stringify(floors));
+    notifyManagementUpdate();
+    fetch('/api/modules/production_floors', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: floors }),
+    }).catch(() => { });
+  } catch (err) {
+    console.error('Failed to save production floors to localStorage', err);
+  }
+}
+
+// -------------------------------------------------------------
+// CASCADE MANAGEMENT UPDATES TO PRODUCTION & MACHINE RECORDS
 // -------------------------------------------------------------
 export function cascadeManagementUpdateToRecords(
-  type: 'line' | 'section' | 'unit',
+  type: 'line' | 'section' | 'unit' | 'floor',
   updatedItem: any,
   prevItem?: any
 ): void {
   if (typeof window === 'undefined') return;
   try {
-    const raw = localStorage.getItem('erp_production_orders_v1');
-    if (!raw) return;
-    const orders: any[] = JSON.parse(raw);
-    if (!Array.isArray(orders) || orders.length === 0) return;
+    const prevName = prevItem?.name;
+    const newName = updatedItem?.name;
 
-    let hasChanges = false;
-    const updatedOrders = orders.map((o) => {
-      if (type === 'line') {
-        const matchesLine =
-          (prevItem && (o.lineId === prevItem.id || o.lineId === prevItem.lineCode || o.sewingLine === prevItem.name)) ||
-          o.lineId === updatedItem.id ||
-          o.lineId === updatedItem.lineCode ||
-          o.sewingLine === updatedItem.name;
+    // 1. Cascade to Production Sections
+    if (type === 'unit' && prevName && newName && prevName !== newName) {
+      try {
+        const rawSec = localStorage.getItem(STORAGE_KEYS.SECTIONS);
+        if (rawSec) {
+          const secs = JSON.parse(rawSec);
+          if (Array.isArray(secs)) {
+            const modSecs = secs.map((s: any) => {
+              if (s.unitId === updatedItem.id || s.unitName === prevName) {
+                return { ...s, unitName: newName, unitId: updatedItem.id || s.unitId };
+              }
+              return s;
+            });
+            localStorage.setItem(STORAGE_KEYS.SECTIONS, JSON.stringify(modSecs));
+            localStorage.setItem('erp_module_production_sections', JSON.stringify(modSecs));
+          }
+        }
+      } catch {}
+    }
 
-        if (matchesLine) {
-          hasChanges = true;
-          return {
-            ...o,
-            lineId: updatedItem.lineCode || updatedItem.id || o.lineId,
-            sewingLine: updatedItem.name || o.sewingLine,
-            unit: updatedItem.unitName || o.unit,
-            section: updatedItem.sectionName || o.section,
-            supervisorName: updatedItem.lineChief || o.supervisorName,
-            qualityInspector: updatedItem.qualityController || o.qualityInspector,
-          };
+    // 2. Cascade to Production Floors
+    if (type === 'unit' && prevName && newName && prevName !== newName) {
+      try {
+        const rawFl = localStorage.getItem(STORAGE_KEYS.FLOORS);
+        if (rawFl) {
+          const fls = JSON.parse(rawFl);
+          if (Array.isArray(fls)) {
+            const modFls = fls.map((f: any) => {
+              if (f.unitId === updatedItem.id || f.unitName === prevName) {
+                return { ...f, unitName: newName, unitId: updatedItem.id || f.unitId };
+              }
+              return f;
+            });
+            localStorage.setItem(STORAGE_KEYS.FLOORS, JSON.stringify(modFls));
+            localStorage.setItem('erp_module_production_floors', JSON.stringify(modFls));
+          }
         }
-      } else if (type === 'section') {
-        const matchesSection =
-          (prevItem && (o.section === prevItem.name || o.section === prevItem.sectionCode)) ||
-          o.section === updatedItem.name;
-        if (matchesSection) {
-          hasChanges = true;
-          return {
-            ...o,
-            section: updatedItem.name || o.section,
-            unit: updatedItem.unitName || o.unit,
-          };
+      } catch {}
+    }
+
+    // 3. Cascade Floor changes to Sections & Lines
+    if (type === 'floor' && prevName && newName && prevName !== newName) {
+      try {
+        const rawSec = localStorage.getItem(STORAGE_KEYS.SECTIONS);
+        if (rawSec) {
+          const secs = JSON.parse(rawSec);
+          if (Array.isArray(secs)) {
+            const modSecs = secs.map((s: any) => {
+              if (s.floor === prevName) {
+                return { ...s, floor: newName };
+              }
+              return s;
+            });
+            localStorage.setItem(STORAGE_KEYS.SECTIONS, JSON.stringify(modSecs));
+            localStorage.setItem('erp_module_production_sections', JSON.stringify(modSecs));
+          }
         }
-      } else if (type === 'unit') {
-        const matchesUnit =
-          (prevItem && (o.unit === prevItem.name || o.unit === prevItem.unitCode)) ||
-          o.unit === updatedItem.name;
-        if (matchesUnit) {
-          hasChanges = true;
-          return {
-            ...o,
-            unit: updatedItem.name || o.unit,
-          };
+      } catch {}
+
+      try {
+        const rawLines = localStorage.getItem(STORAGE_KEYS.LINES);
+        if (rawLines) {
+          const lns = JSON.parse(rawLines);
+          if (Array.isArray(lns)) {
+            const modLines = lns.map((l: any) => {
+              if (l.floor === prevName) {
+                return { ...l, floor: newName };
+              }
+              return l;
+            });
+            localStorage.setItem(STORAGE_KEYS.LINES, JSON.stringify(modLines));
+            localStorage.setItem('erp_module_production_lines', JSON.stringify(modLines));
+          }
+        }
+      } catch {}
+    }
+
+    // 4. Cascade Section changes to Lines
+    if (type === 'section' && prevName && newName && prevName !== newName) {
+      try {
+        const rawLines = localStorage.getItem(STORAGE_KEYS.LINES);
+        if (rawLines) {
+          const lns = JSON.parse(rawLines);
+          if (Array.isArray(lns)) {
+            const modLines = lns.map((l: any) => {
+              if (l.sectionId === updatedItem.id || l.sectionName === prevName) {
+                return { ...l, sectionName: newName, sectionId: updatedItem.id || l.sectionId };
+              }
+              return l;
+            });
+            localStorage.setItem(STORAGE_KEYS.LINES, JSON.stringify(modLines));
+            localStorage.setItem('erp_module_production_lines', JSON.stringify(modLines));
+          }
+        }
+      } catch {}
+    }
+
+    // 5. Cascade Unit changes to Lines
+    if (type === 'unit' && prevName && newName && prevName !== newName) {
+      try {
+        const rawLines = localStorage.getItem(STORAGE_KEYS.LINES);
+        if (rawLines) {
+          const lns = JSON.parse(rawLines);
+          if (Array.isArray(lns)) {
+            const modLines = lns.map((l: any) => {
+              if (l.unitId === updatedItem.id || l.unitName === prevName) {
+                return { ...l, unitName: newName, unitId: updatedItem.id || l.unitId };
+              }
+              return l;
+            });
+            localStorage.setItem(STORAGE_KEYS.LINES, JSON.stringify(modLines));
+            localStorage.setItem('erp_module_production_lines', JSON.stringify(modLines));
+          }
+        }
+      } catch {}
+    }
+
+    // 6. Cascade to Machine Maintenance module
+    try {
+      const rawMachines = localStorage.getItem('erp_machines_v1');
+      if (rawMachines) {
+        const machines = JSON.parse(rawMachines);
+        if (Array.isArray(machines)) {
+          let machinesModified = false;
+          const updatedMachines = machines.map((m: any) => {
+            if (type === 'unit' && prevName && (m.unit === prevName || m.unit === prevItem?.unitCode)) {
+              machinesModified = true;
+              return { ...m, unit: newName };
+            }
+            if (type === 'floor' && prevName && m.floor === prevName) {
+              machinesModified = true;
+              return { ...m, floor: newName };
+            }
+            if (type === 'section' && prevName && (m.section === prevName || m.section === prevItem?.sectionCode)) {
+              machinesModified = true;
+              return { ...m, section: newName };
+            }
+            if (type === 'line' && prevName && (m.line === prevName || m.line === prevItem?.lineCode)) {
+              machinesModified = true;
+              return { ...m, line: newName };
+            }
+            return m;
+          });
+          if (machinesModified) {
+            localStorage.setItem('erp_machines_v1', JSON.stringify(updatedMachines));
+            window.dispatchEvent(new CustomEvent('erp_machines_updated'));
+          }
         }
       }
-      return o;
-    });
+    } catch {}
 
-    if (hasChanges) {
-      localStorage.setItem('erp_production_orders_v1', JSON.stringify(updatedOrders));
-      window.dispatchEvent(new CustomEvent('erp_production_records_updated'));
-      window.dispatchEvent(new CustomEvent('erp_production_orders_updated'));
+    // 7. Cascade to Production Orders
+    const raw = localStorage.getItem('erp_production_orders_v1');
+    if (raw) {
+      const orders: any[] = JSON.parse(raw);
+      if (Array.isArray(orders) && orders.length > 0) {
+        let hasChanges = false;
+        const updatedOrders = orders.map((o) => {
+          if (type === 'line') {
+            const matchesLine =
+              (prevItem && (o.lineId === prevItem.id || o.lineId === prevItem.lineCode || o.sewingLine === prevItem.name)) ||
+              o.lineId === updatedItem.id ||
+              o.lineId === updatedItem.lineCode ||
+              o.sewingLine === updatedItem.name;
+
+            if (matchesLine) {
+              hasChanges = true;
+              return {
+                ...o,
+                lineId: updatedItem.lineCode || updatedItem.id || o.lineId,
+                sewingLine: updatedItem.name || o.sewingLine,
+                unit: updatedItem.unitName || o.unit,
+                floor: updatedItem.floor || o.floor,
+                section: updatedItem.sectionName || o.section,
+                supervisorName: updatedItem.lineChief || o.supervisorName,
+                qualityInspector: updatedItem.qualityController || o.qualityInspector,
+              };
+            }
+          } else if (type === 'section') {
+            const matchesSection =
+              (prevItem && (o.section === prevItem.name || o.section === prevItem.sectionCode)) ||
+              o.section === updatedItem.name;
+            if (matchesSection) {
+              hasChanges = true;
+              return {
+                ...o,
+                section: updatedItem.name || o.section,
+                unit: updatedItem.unitName || o.unit,
+              };
+            }
+          } else if (type === 'unit') {
+            const matchesUnit =
+              (prevItem && (o.unit === prevItem.name || o.unit === prevItem.unitCode)) ||
+              o.unit === updatedItem.name;
+            if (matchesUnit) {
+              hasChanges = true;
+              return {
+                ...o,
+                unit: updatedItem.name || o.unit,
+              };
+            }
+          } else if (type === 'floor') {
+            const matchesFloor =
+              (prevItem && o.floor === prevItem.name) ||
+              o.floor === updatedItem.name;
+            if (matchesFloor) {
+              hasChanges = true;
+              return {
+                ...o,
+                floor: updatedItem.name || o.floor,
+              };
+            }
+          }
+          return o;
+        });
+
+        if (hasChanges) {
+          localStorage.setItem('erp_production_orders_v1', JSON.stringify(updatedOrders));
+          window.dispatchEvent(new CustomEvent('erp_production_records_updated'));
+          window.dispatchEvent(new CustomEvent('erp_production_orders_updated'));
+        }
+      }
     }
+
+    notifyManagementUpdate();
   } catch (err) {
     console.error('Failed to cascade management update to records:', err);
   }
