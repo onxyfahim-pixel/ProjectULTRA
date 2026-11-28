@@ -30,6 +30,12 @@ import { FactoryEventItem, EventType, EventStatus, EventPriority } from '@/lib/t
 import { INITIAL_FACTORY_EVENTS, EVENT_TYPE_CONFIG } from '../modules/events/events-data';
 import { useLiveModuleData } from '@/hooks/use-live-module-data';
 import { useModulePermission } from '@/hooks/use-module-permission';
+import { useErpAuth } from '@/hooks/use-erp-auth';
+import {
+  trackEntityCreate,
+  trackEntityUpdate,
+  trackEntityDelete,
+} from '@/lib/services/audit-trail-service';
 import { EventDetailsPage } from '../modules/events/EventDetailsPage';
 import { EventEntryPage } from '../modules/events/EventEntryPage';
 import { DeleteEventModal } from '../modules/events/DeleteEventModal';
@@ -43,6 +49,7 @@ type EventSubView =
   | { type: 'edit'; event: FactoryEventItem };
 
 export function EventsView() {
+  const { user } = useErpAuth();
   const { canCreate, canEdit, canDelete, canExport } = useModulePermission('events');
   const [viewMode, setViewMode] = useState<ModuleViewMode>('summary');
   const [subView, setSubView] = useState<EventSubView>({ type: 'none' });
@@ -146,12 +153,28 @@ export function EventsView() {
     };
     const updated = [duplicated, ...events];
     saveEvents(updated);
+    trackEntityCreate('CompanyEventsAudits', duplicated.id, duplicated.eventCode, duplicated, {
+      userName: user?.name || 'Event Coordinator',
+      userRole: user?.role || 'ADMIN',
+      userId: user?.id,
+      moduleName: 'Company Events & Audits',
+      summary: `Duplicated event ${duplicated.eventCode} (${duplicated.title})`,
+    });
     showToast(`Created duplicate event ${duplicated.eventCode}`);
   };
 
   // Delete Handler
   const handleConfirmDelete = () => {
     const idsToDelete = new Set(deleteModalState.events.map((e) => e.id));
+    for (const ev of deleteModalState.events) {
+      trackEntityDelete('CompanyEventsAudits', ev.id, ev.eventCode, ev, {
+        userName: user?.name || 'Event Coordinator',
+        userRole: user?.role || 'ADMIN',
+        userId: user?.id,
+        moduleName: 'Company Events & Audits',
+        summary: `Deleted event ${ev.eventCode} (${ev.title})`,
+      });
+    }
     const updated = events.filter((e) => !idsToDelete.has(e.id));
     saveEvents(updated);
     setDeleteModalState({ isOpen: false, events: [] });
@@ -163,8 +186,18 @@ export function EventsView() {
 
   // Update Single Event
   const handleUpdateEvent = (updatedEvent: FactoryEventItem) => {
+    const existing = events.find((e) => e.id === updatedEvent.id);
     const updated = events.map((e) => (e.id === updatedEvent.id ? updatedEvent : e));
     saveEvents(updated);
+    if (existing) {
+      trackEntityUpdate('CompanyEventsAudits', updatedEvent.id, updatedEvent.eventCode, existing, updatedEvent, {
+        userName: user?.name || 'Event Coordinator',
+        userRole: user?.role || 'ADMIN',
+        userId: user?.id,
+        moduleName: 'Company Events & Audits',
+        summary: `Updated event ${updatedEvent.eventCode} (${updatedEvent.title})`,
+      });
+    }
   };
 
   // Toggle Checklist Task from Cross-Event Checklist Tab
@@ -423,7 +456,7 @@ export function EventsView() {
     <div className="space-y-6">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
+        <div className="fixed top-16 sm:top-5 inset-x-3 sm:inset-x-auto sm:right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-400" />
           <span>{toastMessage}</span>
         </div>
@@ -499,6 +532,13 @@ export function EventsView() {
           onSave={(newEvent) => {
             const updated = [newEvent, ...events];
             saveEvents(updated);
+            trackEntityCreate('CompanyEventsAudits', newEvent.id, newEvent.eventCode, newEvent, {
+              userName: user?.name || 'Event Coordinator',
+              userRole: user?.role || 'ADMIN',
+              userId: user?.id,
+              moduleName: 'Company Events & Audits',
+              summary: `Created event ${newEvent.eventCode} (${newEvent.title})`,
+            });
             setSubView({ type: 'details', event: newEvent });
             showToast(`Created plant event ${newEvent.eventCode}`);
           }}

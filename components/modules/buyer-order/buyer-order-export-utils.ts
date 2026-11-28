@@ -1,6 +1,7 @@
 'use client';
 
 import { BuyerOrder } from '@/lib/types/modules';
+import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import { InventoryItem, ReceiveRecord } from '@/lib/types/erp';
 import {
   loadPdfHeaderSettings,
@@ -109,7 +110,7 @@ export function exportBuyerOrdersSummaryPdf(
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
-      alert('Please allow popups for this site to generate the printable PDF summary sheet.');
+      erpToast('Please allow popups for this site to generate the printable PDF summary sheet.', 'warning', 'Popups Blocked');
       return;
     }
 
@@ -534,7 +535,7 @@ export function exportBuyerOrdersSummaryPdf(
     printWindow.document.close();
   } catch (err) {
     console.error('Failed to export Buyer Orders Summary PDF:', err);
-    alert('An unexpected error occurred while generating the PDF.');
+    erpToast('An unexpected error occurred while generating the PDF.', 'error', 'Export Failed');
   }
 }
 
@@ -706,7 +707,7 @@ export function exportBuyerOrdersSummaryExcel(
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   } catch (err) {
     console.error('Failed to export Buyer Orders Summary Excel:', err);
-    alert('An unexpected error occurred while generating the Excel spreadsheet.');
+    erpToast('An unexpected error occurred while generating the Excel spreadsheet.', 'error', 'Export Failed');
   }
 }
 
@@ -724,7 +725,7 @@ export function exportSingleBuyerOrderPdf(
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
-      alert('Please allow popups for this site to generate the printable PDF document.');
+      erpToast('Please allow popups for this site to generate the printable PDF document.', 'warning', 'Popups Blocked');
       return;
     }
 
@@ -1427,7 +1428,7 @@ export function exportSingleBuyerOrderPdf(
     printWindow.document.close();
   } catch (err) {
     console.error('Failed to export Single Buyer Order PDF:', err);
-    alert('An unexpected error occurred while generating the PO PDF specification.');
+    erpToast('An unexpected error occurred while generating the PO PDF specification.', 'error', 'Export Failed');
   }
 }
 
@@ -1843,6 +1844,6 @@ export function exportSingleBuyerOrderExcel(
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   } catch (err) {
     console.error('Failed to export Single Buyer Order Excel:', err);
-    alert('An unexpected error occurred while generating the PO Excel spreadsheet.');
+    erpToast('An unexpected error occurred while generating the PO Excel spreadsheet.', 'error', 'Export Failed');
   }
 }

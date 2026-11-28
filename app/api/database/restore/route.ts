@@ -2,9 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { erpStore } from '@/lib/db/store';
 import { mysqlManager } from '@/lib/db/mysql-client';
 import { CentralStorageManager } from '@/lib/db/central-storage';
+import { requireAdmin } from '@/lib/auth/server-auth';
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = requireAdmin(req);
+    if (auth.errorResponse) return auth.errorResponse;
     const body = await req.json();
 
     if (!body || (!body.inventory && !body.inspections && !body.modulesData)) {
@@ -64,8 +67,8 @@ export async function POST(req: NextRequest) {
       action: 'DATABASE_BACKUP_RESTORED',
       entity: 'SystemBackup',
       entityId: 'backup_restore',
-      performedBy: 'Host Administrator',
-      userRole: 'ADMIN',
+      performedBy: auth.user.name,
+      userRole: auth.user.role,
       details: `Restored ${inventory.length} inventory items, ${inspections.length} inspections, and ${Object.keys(modulesData).length} modules.`,
     });
 

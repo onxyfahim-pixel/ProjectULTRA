@@ -27,6 +27,7 @@ import {
   downloadOrderAttachment,
   generateSampleOrderAttachments,
 } from './order-attachment-utils';
+import { useErpFeedback } from '@/components/ui/ErpFeedbackProvider';
 
 interface OrderAttachmentsUploaderProps {
   attachments: OrderAttachment[];
@@ -45,6 +46,7 @@ export function OrderAttachmentsUploader({
   showToast,
   readOnly = false,
 }: OrderAttachmentsUploaderProps) {
+  const { confirmAction, toast } = useErpFeedback();
   const [selectedCategoryForUpload, setSelectedCategoryForUpload] =
     useState<OrderAttachmentCategory>('MEASUREMENT_SPEC');
   const [filterCategory, setFilterCategory] = useState<'ALL' | OrderAttachmentCategory>('ALL');
@@ -318,10 +320,17 @@ export function OrderAttachmentsUploader({
           {attachments.length > 0 && !readOnly && (
             <button
               type="button"
-              onClick={() => {
-                if (window.confirm('Are you sure you want to remove all attachments?')) {
+              onClick={async () => {
+                const confirmed = await confirmAction({
+                  title: 'Remove All Attachments',
+                  message: 'Are you sure you want to remove all attachments from this order?',
+                  confirmLabel: 'Remove All',
+                  tone: 'danger',
+                });
+                if (confirmed) {
                   onChange([]);
-                  showToast?.('Removed all attachments');
+                  if (showToast) showToast('Removed all attachments');
+                  else toast('Removed all attachments', 'success');
                 }
               }}
               className="text-xs font-semibold text-rose-600 hover:text-rose-800 transition-colors cursor-pointer px-2 py-1"

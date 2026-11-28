@@ -12,7 +12,7 @@ interface InwardBatchModalProps {
 }
 
 export function InwardBatchModal({ isOpen, onClose, onSave }: InwardBatchModalProps) {
-  const { user, permissions } = useErpAuth();
+  const { user, can } = useErpAuth();
 
   const [sku, setSku] = useState('SKU-FB-8840');
   const [fabricType, setFabricType] = useState('100% Combed Cotton Single Jersey (180 GSM)');
@@ -31,7 +31,7 @@ export function InwardBatchModal({ isOpen, onClose, onSave }: InwardBatchModalPr
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!permissions.canEditInventory) {
+    if (!can('inventory', 'create') && !can('inventory', 'edit')) {
       setError(`User role ${user.role} does not have warehouse inward authorization.`);
       return;
     }
@@ -64,8 +64,8 @@ export function InwardBatchModal({ isOpen, onClose, onSave }: InwardBatchModalPr
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in duration-150">
-      <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200">
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 z-50 animate-in fade-in duration-150">
+      <div className="bg-white rounded-t-3xl sm:rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[92dvh] overflow-y-auto pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6">
         <div className="flex items-center justify-between border-b border-slate-200 pb-3">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-lg bg-blue-50 text-blue-600">
@@ -151,7 +151,7 @@ export function InwardBatchModal({ isOpen, onClose, onSave }: InwardBatchModalPr
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Meters</label>
               <input

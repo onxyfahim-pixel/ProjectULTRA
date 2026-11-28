@@ -35,6 +35,8 @@ import {
   Paperclip,
 } from 'lucide-react';
 import { useErpAuth } from '@/hooks/use-erp-auth';
+import { getClientAuthHeaders } from '@/lib/auth/client-auth';
+import { useErpFeedback } from '@/components/ui/ErpFeedbackProvider';
 
 interface BackupFile {
   fileName: string;
@@ -80,6 +82,7 @@ export function DatabaseBackupTab() {
   } | null>(null);
 
   const { user: currentUser, token } = useErpAuth();
+  const { confirmAction } = useErpFeedback();
   const isSuperAdmin = !currentUser || currentUser?.isSuperAdmin === true || currentUser?.role === 'Super Admin' || currentUser?.role === 'ADMIN' || currentUser?.role?.toLowerCase().includes('admin');
 
   const [activeGuideTab, setActiveGuideTab] = useState<'xampp' | 'installer' | 'docker' | 'bat'>('xampp');
@@ -214,9 +217,10 @@ export function DatabaseBackupTab() {
   const fetchDatabaseStatus = async () => {
     setLoading(true);
     try {
+      const headers = getClientAuthHeaders();
       const [statusRes, backupsRes] = await Promise.all([
-        fetch('/api/database/status'),
-        fetch('/api/database/backup'),
+        fetch('/api/database/status', { headers }),
+        fetch('/api/database/backup', { headers }),
       ]);
 
       if (statusRes.ok) {
@@ -283,7 +287,7 @@ export function DatabaseBackupTab() {
     try {
       const res = await fetch('/api/database/test-connection', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getClientAuthHeaders(true),
         body: JSON.stringify({ host, port, user, password, database }),
       });
 
@@ -318,7 +322,7 @@ export function DatabaseBackupTab() {
     try {
       const res = await fetch('/api/database/setup', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getClientAuthHeaders(true),
         body: JSON.stringify({ host, port, user, password, database }),
       });
 
@@ -353,7 +357,10 @@ export function DatabaseBackupTab() {
     setMigrating(true);
     setMessage(null);
     try {
-      const res = await fetch('/api/database/migrate', { method: 'POST' });
+      const res = await fetch('/api/database/migrate', {
+        method: 'POST',
+        headers: getClientAuthHeaders(),
+      });
       const data = await res.json();
       if (res.ok && data.success) {
         setMessage({
@@ -380,7 +387,10 @@ export function DatabaseBackupTab() {
     setCreating(true);
     setMessage(null);
     try {
-      const res = await fetch('/api/database/backup', { method: 'POST' });
+      const res = await fetch('/api/database/backup', {
+        method: 'POST',
+        headers: getClientAuthHeaders(),
+      });
       const data = await res.json();
       if (res.ok && data.success) {
         setMessage({
@@ -398,9 +408,29 @@ export function DatabaseBackupTab() {
     }
   };
 
-  // Trigger browser download
-  const handleDownload = () => {
-    window.location.href = '/api/database/backup?action=download';
+  // Trigger authenticated download
+  const handleDownload = async () => {
+    try {
+      const res = await fetch('/api/database/backup?action=download', {
+        headers: getClientAuthHeaders(),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setMessage({ type: 'error', text: err.error || 'Failed to download backup.' });
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `erp-backup-${Date.now()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err.message || 'Download failed.' });
+    }
   };
 
   // Restore from uploaded JSON file
@@ -408,7 +438,13 @@ export function DatabaseBackupTab() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!confirm(`Are you sure you want to restore data from "${file.name}"? This will update the database state.`)) {
+    const confirmed = await confirmAction({
+      title: 'Restore Database Backup',
+      message: `Are you sure you want to restore data from "${file.name}"? This will update the database state.`,
+      confirmLabel: 'Restore Backup',
+      tone: 'danger',
+    });
+    if (!confirmed) {
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
@@ -422,7 +458,7 @@ export function DatabaseBackupTab() {
 
       const res = await fetch('/api/database/restore', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getClientAuthHeaders(true),
         body: JSON.stringify(parsed),
       });
 

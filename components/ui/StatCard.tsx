@@ -63,12 +63,12 @@ export function StatCard({
   return (
     <div
       id={id}
-      className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs hover:border-slate-300 transition-all duration-200 min-w-0"
+      className="bg-white dark:bg-slate-900 rounded-xl border border-[#e6e8ec] dark:border-slate-800 p-3.5 sm:p-4 shadow-2xs hover:border-slate-300/90 hover:shadow-xs transition-all duration-150 min-w-0"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1 min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 truncate block">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 truncate block">
               {title}
             </span>
             {badge && (
@@ -77,9 +77,9 @@ export function StatCard({
               </span>
             )}
           </div>
-          <div className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight truncate">{value}</div>
+          <div className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight truncate tabular-nums">{value}</div>
         </div>
-        <div className={`p-2.5 sm:p-3 rounded-lg ${finalBgColor} ${finalIconColor} shrink-0`}>
+        <div className={`p-2.5 rounded-lg ${finalBgColor} ${finalIconColor} shrink-0`}>
           {renderIcon()}
         </div>
       </div>

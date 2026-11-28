@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Lock,
   Key,
@@ -26,9 +26,14 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useErpAuth } from '@/hooks/use-erp-auth';
+import { getClientAuthHeaders } from '@/lib/auth/client-auth';
 
 interface ActiveSession {
   id: string;
+  userId?: string;
+  username?: string;
+  userName?: string;
+  role?: string;
   device: string;
   deviceType: 'desktop' | 'tablet' | 'mobile';
   ipAddress: string;
@@ -37,8 +42,15 @@ interface ActiveSession {
   isCurrent: boolean;
 }
 
+const SECURITY_STORAGE_KEY = 'garments_erp_security_settings';
+const DEFAULT_IP_LIST = [
+  '192.168.1.0/24 (Factory Floor LAN)',
+  '10.0.4.0/24 (Executive Management Wi-Fi)',
+  '127.0.0.1 (Localhost Direct)',
+];
+
 export function SecurityPrivacyTab() {
-  const { user, token, switchRole } = useErpAuth();
+  const { user, token, switchUser } = useErpAuth();
 
   // Policy Settings
   const [jwtExpiry, setJwtExpiry] = useState('8');
@@ -47,6 +59,7 @@ export function SecurityPrivacyTab() {
   const [requireSpecialChar, setRequireSpecialChar] = useState(true);
   const [requireNumbers, setRequireNumbers] = useState(true);
   const [maxFailedAttempts, setMaxFailedAttempts] = useState('5');
+  const [enforceIpWhitelist, setEnforceIpWhitelist] = useState(false);
   const [savedPolicy, setSavedPolicy] = useState(false);
 
   // 2FA State
@@ -54,49 +67,108 @@ export function SecurityPrivacyTab() {
   const [is2FaModalOpen, setIs2FaModalOpen] = useState(false);
   const [totpCode, setTotpCode] = useState('');
   const [totpVerified, setTotpVerified] = useState(false);
+  const [totpError, setTotpError] = useState<string | null>(null);
+  const [totpSetup, setTotpSetup] = useState<{ secret: string; qrDataUrl: string } | null>(null);
 
   // Token inspector
   const [copied, setCopied] = useState(false);
   const [refreshedNotice, setRefreshedNotice] = useState(false);
 
   // IP Whitelist
-  const [ipList, setIpList] = useState<string[]>([
-    '192.168.1.0/24 (Factory Floor LAN)',
-    '10.0.4.0/24 (Executive Management Wi-Fi)',
-    '127.0.0.1 (Localhost Direct)',
-  ]);
+  const [ipList, setIpList] = useState<string[]>(DEFAULT_IP_LIST);
   const [newIp, setNewIp] = useState('');
 
-  // Active Sessions
-  const [sessions, setSessions] = useState<ActiveSession[]>([
-    {
-      id: 'sess-1',
-      device: 'Windows 11 PC (Host Server)',
-      deviceType: 'desktop',
-      ipAddress: '127.0.0.1',
-      location: 'Main Factory Plant - QC Server Room',
-      loginTime: 'Today at 08:30 AM',
-      isCurrent: true,
-    },
-    {
-      id: 'sess-2',
-      device: 'Samsung Galaxy Tab S9 (Warehouse #2)',
-      deviceType: 'tablet',
-      ipAddress: '192.168.1.142',
-      location: 'Fabric Inward Inspection Dock',
-      loginTime: 'Today at 09:15 AM',
-      isCurrent: false,
-    },
-    {
-      id: 'sess-3',
-      device: 'iPad Pro (Sewing Floor Line #4)',
-      deviceType: 'tablet',
-      ipAddress: '192.168.1.168',
-      location: 'Finishing & Packing Section',
-      loginTime: 'Today at 10:04 AM',
-      isCurrent: false,
-    },
-  ]);
+  // Active Sessions (loaded from server)
+  const [sessions, setSessions] = useState<ActiveSession[]>([]);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+
+  const persistSecuritySettings = (overrides?: Partial<{
+    jwtExpiry: string;
+    inactivityTimeout: string;
+    minPasswordLength: string;
+    requireSpecialChar: boolean;
+    requireNumbers: boolean;
+    maxFailedAttempts: string;
+    is2FaEnabled: boolean;
+    enforceIpWhitelist: boolean;
+    ipList: string[];
+  }>) => {
+    const payload = {
+      jwtExpiry: overrides?.jwtExpiry ?? jwtExpiry,
+      inactivityTimeout: overrides?.inactivityTimeout ?? inactivityTimeout,
+      minPasswordLength: overrides?.minPasswordLength ?? minPasswordLength,
+      requireSpecialChar: overrides?.requireSpecialChar ?? requireSpecialChar,
+      requireNumbers: overrides?.requireNumbers ?? requireNumbers,
+      maxFailedAttempts: overrides?.maxFailedAttempts ?? maxFailedAttempts,
+      is2FaEnabled: overrides?.is2FaEnabled ?? is2FaEnabled,
+      enforceIpWhitelist: overrides?.enforceIpWhitelist ?? enforceIpWhitelist,
+      ipList: overrides?.ipList ?? ipList,
+      updatedAt: new Date().toISOString(),
+    };
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(SECURITY_STORAGE_KEY, JSON.stringify(payload));
+        window.dispatchEvent(new CustomEvent('erp_security_settings_updated', { detail: payload }));
+      } catch {}
+    }
+    fetch('/api/modules/security_settings', {
+      method: 'POST',
+      headers: getClientAuthHeaders(true),
+      body: JSON.stringify({ data: payload }),
+    }).catch(() => {});
+  };
+
+  const fetchActiveSessions = async () => {
+    try {
+      const res = await fetch('/api/auth/sessions', { headers: getClientAuthHeaders() });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.sessions)) {
+          setSessions(data.sessions);
+        }
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    const applySettings = (data: any) => {
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+      if (data.jwtExpiry !== undefined) setJwtExpiry(String(data.jwtExpiry));
+      if (data.inactivityTimeout !== undefined) setInactivityTimeout(String(data.inactivityTimeout));
+      if (data.minPasswordLength !== undefined) setMinPasswordLength(String(data.minPasswordLength));
+      if (data.requireSpecialChar !== undefined) setRequireSpecialChar(Boolean(data.requireSpecialChar));
+      if (data.requireNumbers !== undefined) setRequireNumbers(Boolean(data.requireNumbers));
+      if (data.maxFailedAttempts !== undefined) setMaxFailedAttempts(String(data.maxFailedAttempts));
+      if (data.is2FaEnabled !== undefined) setIs2FaEnabled(Boolean(data.is2FaEnabled));
+      if (data.enforceIpWhitelist !== undefined) setEnforceIpWhitelist(Boolean(data.enforceIpWhitelist));
+      if (Array.isArray(data.ipList)) setIpList(data.ipList);
+    };
+
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem(SECURITY_STORAGE_KEY);
+        if (raw) applySettings(JSON.parse(raw));
+      } catch {}
+    }
+
+    fetch('/api/modules/security_settings', { headers: getClientAuthHeaders() })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res) => {
+        if (res?.data && !Array.isArray(res.data)) {
+          applySettings(res.data);
+          try {
+            localStorage.setItem(SECURITY_STORAGE_KEY, JSON.stringify(res.data));
+          } catch {}
+        }
+      })
+      .catch(() => {});
+
+    fetchActiveSessions();
+
+    const handleLive = (e: any) => applySettings(e.detail);
+    window.addEventListener('erp_security_settings_updated', handleLive);
+    return () => window.removeEventListener('erp_security_settings_updated', handleLive);
+  }, []);
 
   const handleCopyToken = () => {
     if (token) {
@@ -107,43 +179,93 @@ export function SecurityPrivacyTab() {
   };
 
   const handleRefreshToken = async () => {
-    await switchRole(user.role);
+    await switchUser(user.id);
+    fetchActiveSessions();
     setRefreshedNotice(true);
     setTimeout(() => setRefreshedNotice(false), 3000);
   };
 
   const handleSavePolicies = (e: React.FormEvent) => {
     e.preventDefault();
+    persistSecuritySettings();
     setSavedPolicy(true);
     setTimeout(() => setSavedPolicy(false), 3000);
   };
 
-  const handleVerify2Fa = (e: React.FormEvent) => {
+  const handleOpen2FaModal = async () => {
+    setTotpError(null);
+    setTotpVerified(false);
+    setTotpCode('');
+    setIs2FaModalOpen(true);
+    try {
+      const res = await fetch('/api/auth/totp', { headers: getClientAuthHeaders() });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setTotpSetup({ secret: data.secret, qrDataUrl: data.qrDataUrl });
+      }
+    } catch {}
+  };
+
+  const handleVerify2Fa = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (totpCode.length === 6) {
-      setTotpVerified(true);
-      setIs2FaEnabled(true);
-      setTimeout(() => {
-        setIs2FaModalOpen(false);
-        setTotpVerified(false);
-        setTotpCode('');
-      }, 1200);
+    setTotpError(null);
+    if (totpCode.length !== 6) return;
+
+    try {
+      const res = await fetch('/api/auth/totp', {
+        method: 'POST',
+        headers: getClientAuthHeaders(true),
+        body: JSON.stringify({ code: totpCode }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setTotpVerified(true);
+        setIs2FaEnabled(true);
+        persistSecuritySettings({ is2FaEnabled: true });
+        setTimeout(() => {
+          setIs2FaModalOpen(false);
+          setTotpVerified(false);
+          setTotpCode('');
+        }, 1000);
+      } else {
+        setTotpError(data.error || 'Invalid 6-digit authenticator code.');
+      }
+    } catch (err: any) {
+      setTotpError(err.message || 'Verification failed.');
     }
   };
 
-  const handleRevokeSession = (sessionId: string) => {
-    setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+  const handleRevokeSession = async (sessionId: string) => {
+    setSessionError(null);
+    try {
+      const res = await fetch(`/api/auth/sessions?id=${encodeURIComponent(sessionId)}`, {
+        method: 'DELETE',
+        headers: getClientAuthHeaders(),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+      } else {
+        setSessionError(data.error || 'Failed to revoke session.');
+      }
+    } catch (err: any) {
+      setSessionError(err.message || 'Network error revoking session.');
+    }
   };
 
   const handleAddIp = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newIp.trim()) return;
-    setIpList((prev) => [...prev, newIp.trim()]);
+    const next = [...ipList, newIp.trim()];
+    setIpList(next);
     setNewIp('');
+    persistSecuritySettings({ ipList: next });
   };
 
   const handleRemoveIp = (index: number) => {
-    setIpList((prev) => prev.filter((_, i) => i !== index));
+    const next = ipList.filter((_, i) => i !== index);
+    setIpList(next);
+    persistSecuritySettings({ ipList: next });
   };
 
   return (
@@ -209,8 +331,11 @@ export function SecurityPrivacyTab() {
                 onClick={() => {
                   if (is2FaEnabled) {
                     setIs2FaEnabled(false);
+                    persistSecuritySettings({ is2FaEnabled: false });
+                    setSavedPolicy(true);
+                    setTimeout(() => setSavedPolicy(false), 3000);
                   } else {
-                    setIs2FaModalOpen(true);
+                    handleOpen2FaModal();
                   }
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
@@ -316,7 +441,13 @@ export function SecurityPrivacyTab() {
             </label>
             <select
               value={jwtExpiry}
-              onChange={(e) => setJwtExpiry(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setJwtExpiry(val);
+                persistSecuritySettings({ jwtExpiry: val });
+                setSavedPolicy(true);
+                setTimeout(() => setSavedPolicy(false), 3000);
+              }}
               className="w-full px-3.5 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-hidden focus:ring-2 focus:ring-rose-500"
             >
               <option value="8">8 Hours (Standard Factory Single Shift)</option>
@@ -324,7 +455,7 @@ export function SecurityPrivacyTab() {
               <option value="24">24 Hours (Daily Renewal)</option>
               <option value="168">7 Days (Weekly Persistent)</option>
             </select>
-            <span className="text-[10px] text-slate-400">Tokens are signed with HMAC SHA-256 on Express host.</span>
+            <span className="text-[10px] text-slate-400">Tokens are signed with HMAC SHA-256 on Host server.</span>
           </div>
 
           <div>
@@ -333,7 +464,13 @@ export function SecurityPrivacyTab() {
             </label>
             <select
               value={inactivityTimeout}
-              onChange={(e) => setInactivityTimeout(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setInactivityTimeout(val);
+                persistSecuritySettings({ inactivityTimeout: val });
+                setSavedPolicy(true);
+                setTimeout(() => setSavedPolicy(false), 3000);
+              }}
               className="w-full px-3.5 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-hidden focus:ring-2 focus:ring-rose-500"
             >
               <option value="15">15 Minutes of Inactivity</option>
@@ -355,8 +492,23 @@ export function SecurityPrivacyTab() {
               Active Terminal Sessions &amp; Device Tokens ({sessions.length})
             </h3>
           </div>
-          <span className="text-xs text-slate-400">Remote sign-out revokes session JWT immediately</span>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-slate-400">Remote sign-out revokes session JWT immediately</span>
+            <button
+              type="button"
+              onClick={fetchActiveSessions}
+              className="text-xs font-bold text-blue-600 hover:underline cursor-pointer"
+            >
+              Refresh
+            </button>
+          </div>
         </div>
+
+        {sessionError && (
+          <div className="mx-4 mt-3 p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold">
+            {sessionError}
+          </div>
+        )}
 
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
@@ -381,19 +533,24 @@ export function SecurityPrivacyTab() {
                       )}
                       <div>
                         <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                          {sess.device}
+                          <span>{sess.device}{sess.userName ? ` — ${sess.userName}` : ''}</span>
                           {sess.isCurrent && (
                             <span className="text-[9px] font-extrabold px-1.5 py-0.2 bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 rounded border border-emerald-300">
                               THIS DEVICE
                             </span>
                           )}
                         </div>
+                        {sess.role && (
+                          <div className="text-[10px] text-slate-400">{sess.role}</div>
+                        )}
                       </div>
                     </div>
                   </td>
                   <td className="py-3 px-4 font-mono text-slate-600 dark:text-slate-300">{sess.ipAddress}</td>
                   <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{sess.location}</td>
-                  <td className="py-3 px-4 text-slate-500">{sess.loginTime}</td>
+                  <td className="py-3 px-4 text-slate-500">
+                    {sess.loginTime ? new Date(sess.loginTime).toLocaleString() : 'Active'}
+                  </td>
                   <td className="py-3 px-4 text-right">
                     {sess.isCurrent ? (
                       <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">Current Session</span>
@@ -417,10 +574,27 @@ export function SecurityPrivacyTab() {
 
       {/* 4. Factory LAN IP Whitelist */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs space-y-4">
-        <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
-          <Globe className="w-4 h-4 text-indigo-500" />
-          Factory Wi-Fi Subnet &amp; Tablet IP Whitelist
-        </h3>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <Globe className="w-4 h-4 text-indigo-500" />
+            Factory Wi-Fi Subnet &amp; Tablet IP Whitelist
+          </h3>
+          <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={enforceIpWhitelist}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setEnforceIpWhitelist(checked);
+                persistSecuritySettings({ enforceIpWhitelist: checked });
+                setSavedPolicy(true);
+                setTimeout(() => setSavedPolicy(false), 3000);
+              }}
+              className="rounded text-indigo-600 focus:ring-indigo-500"
+            />
+            <span>Enforce IP Whitelist on API &amp; Login</span>
+          </label>
+        </div>
         <p className="text-xs text-slate-500 dark:text-slate-400">
           Only devices connecting from these designated factory subnets can communicate with the Host PC on Port 3000.
         </p>
@@ -553,15 +727,27 @@ export function SecurityPrivacyTab() {
               </p>
 
               <div className="p-4 rounded-xl bg-slate-100 dark:bg-slate-800 inline-block border border-slate-200 dark:border-slate-700">
-                <QrCode className="w-36 h-36 mx-auto text-slate-900 dark:text-white" />
+                {totpSetup?.qrDataUrl ? (
+                  <img src={totpSetup.qrDataUrl} alt="2FA TOTP QR Code" className="w-36 h-36 mx-auto rounded-lg" />
+                ) : (
+                  <QrCode className="w-36 h-36 mx-auto text-slate-900 dark:text-white animate-pulse" />
+                )}
               </div>
 
               <div className="text-[11px] font-mono text-slate-500 bg-slate-50 dark:bg-slate-800/80 p-2 rounded-lg border border-slate-200 dark:border-slate-700">
-                Manual Key: <strong className="text-slate-800 dark:text-slate-200 select-all">JBSWY3DPEHPK3PXP</strong>
+                Manual Key:{' '}
+                <strong className="text-slate-800 dark:text-slate-200 select-all">
+                  {totpSetup?.secret || 'Loading secret...'}
+                </strong>
               </div>
             </div>
 
             <form onSubmit={handleVerify2Fa} className="space-y-3">
+              {totpError && (
+                <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold">
+                  {totpError}
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Enter 6-Digit TOTP Code

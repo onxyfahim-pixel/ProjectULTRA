@@ -32,6 +32,10 @@ import { DataTable, ColumnDef } from '@/components/ui/DataTable';
 import { StatCard } from '@/components/ui/StatCard';
 import { ModuleHeader, SwitchToListBanner, ModuleViewMode } from '@/components/ui/ModuleHeader';
 import {
+  trackEntityCreate,
+  trackEntityUpdate,
+} from '@/lib/services/audit-trail-service';
+import {
   TrainingMatrixItem,
   TrainingExamPaper,
   TrainingEvaluationRecord,
@@ -147,6 +151,12 @@ export function TrainingView() {
   const handleCreateCourse = (newCourse: TrainingMatrixItem) => {
     const updated = [newCourse, ...courses];
     setCourses(updated);
+    trackEntityCreate('TrainingSkillMatrix', newCourse.id, newCourse.courseCode, newCourse, {
+      userName: newCourse.trainerName || 'HR Training Officer',
+      userRole: 'TRAINING_LEAD',
+      moduleName: 'Training & Skill Matrix',
+      summary: `Scheduled training course ${newCourse.courseCode} (${newCourse.title})`,
+    });
 
     // Also synchronize into annualSchedule if date is present
     if (newCourse.nextScheduledDate) {
@@ -184,8 +194,17 @@ export function TrainingView() {
   };
 
   const handleUpdateCourse = (updatedCourse: TrainingMatrixItem) => {
+    const existing = courses.find((c) => c.id === updatedCourse.id);
     const updated = courses.map((c) => (c.id === updatedCourse.id ? updatedCourse : c));
     setCourses(updated);
+    if (existing) {
+      trackEntityUpdate('TrainingSkillMatrix', updatedCourse.id, updatedCourse.courseCode, existing, updatedCourse, {
+        userName: updatedCourse.trainerName || 'HR Training Officer',
+        userRole: 'TRAINING_LEAD',
+        moduleName: 'Training & Skill Matrix',
+        summary: `Updated training course ${updatedCourse.courseCode} (${updatedCourse.title})`,
+      });
+    }
     if (subView.type === 'edit' || subView.type === 'details') {
       setSubView({ type: 'details', course: updatedCourse });
     }
@@ -205,6 +224,12 @@ export function TrainingView() {
     };
     const updated = [duplicated, ...courses];
     setCourses(updated);
+    trackEntityCreate('TrainingSkillMatrix', duplicated.id, duplicated.courseCode, duplicated, {
+      userName: duplicated.trainerName || 'HR Training Officer',
+      userRole: 'TRAINING_LEAD',
+      moduleName: 'Training & Skill Matrix',
+      summary: `Duplicated training course as ${duplicated.courseCode}`,
+    });
     setSubView({ type: 'details', course: duplicated });
     showToast(`Duplicated course as ${duplicated.courseCode}`);
   };

@@ -12,10 +12,14 @@ export interface AuthContextType {
   permissions: RolePermissions;
   roles: RoleDefinition[];
   can: (moduleKey: string, action: 'view' | 'create' | 'edit' | 'delete' | 'export' | 'approve' | 'review') => boolean;
-  login: (identifier: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  login: (
+    identifier: string,
+    password: string,
+    totpCode?: string
+  ) => Promise<{ success: boolean; requires2Fa?: boolean; error?: string }>;
   logout: () => void;
-  switchRole: (role: Role) => Promise<void>;
-  switchUser: (userId: string) => Promise<void>;
+  switchRole: (role: Role) => Promise<{ success: boolean; error?: string }>;
+  switchUser: (userId: string) => Promise<{ success: boolean; error?: string }>;
   updateUserProfile: (updates: Partial<UserSession>) => void;
   refreshRoles: () => Promise<void>;
   isLoading: boolean;
@@ -105,13 +109,12 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const login = useCallback(async (identifier: string, password: string) => {
-    setIsLoading(true);
+  const login = useCallback(async (identifier: string, password: string, totpCode?: string) => {
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier, password }),
+        body: JSON.stringify({ identifier, password, ...(totpCode ? { totpCode } : {}) }),
       });
 
       const data = await res.json();
@@ -122,14 +125,19 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
         setIsAuthenticated(true);
         localStorage.setItem('erp_token', data.token);
         localStorage.setItem('erp_user_profile', JSON.stringify(finalUser));
+        if (typeof document !== 'undefined') {
+          document.cookie = `erp_token=${data.token}; path=/; max-age=${7 * 24 * 60 * 60}; SameSite=Lax`;
+        }
         return { success: true };
       } else {
-        return { success: false, error: data.error || 'Invalid username or password' };
+        return {
+          success: false,
+          requires2Fa: Boolean(data.requires2Fa),
+          error: data.error || 'Invalid username or password',
+        };
       }
     } catch (err: any) {
       return { success: false, error: err.message || 'Network error connecting to Host PC.' };
-    } finally {
-      setIsLoading(false);
     }
   }, []);
 
@@ -142,10 +150,56 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
     setUser(DEMO_USERS[0]);
   }, []);
 
-  // Fetch roles list on mount and listen to live updates
+  // Enforce Terminal Idle Lockout Timeout from Super Admin Security Policy
+  useEffect(() => {
+    if (!isAuthenticated || typeof window === 'undefined') return;
+
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const getTimeoutMs = (): number => {
+      try {
+        const raw = localStorage.getItem('garments_erp_security_settings');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const mins = Number(parsed?.inactivityTimeout);
+          if (Number.isFinite(mins)) {
+            return mins > 0 ? mins * 60_000 : 0;
+          }
+        }
+      } catch {}
+      return 30 * 60_000;
+    };
+
+    const resetIdleTimer = () => {
+      if (timer) clearTimeout(timer);
+      const ms = getTimeoutMs();
+      if (ms > 0) {
+        timer = setTimeout(() => {
+          logout();
+        }, ms);
+      }
+    };
+
+    const events = ['mousemove', 'keydown', 'mousedown', 'touchstart', 'scroll'] as const;
+    events.forEach((ev) => window.addEventListener(ev, resetIdleTimer, { passive: true }));
+    window.addEventListener('erp_security_settings_updated', resetIdleTimer);
+    resetIdleTimer();
+
+    return () => {
+      if (timer) clearTimeout(timer);
+      events.forEach((ev) => window.removeEventListener(ev, resetIdleTimer));
+      window.removeEventListener('erp_security_settings_updated', resetIdleTimer);
+    };
+  }, [isAuthenticated, logout]);
+
+  // Fetch roles list when authenticated and listen to live updates
   const refreshRoles = useCallback(async () => {
     try {
-      const res = await fetch('/api/auth/roles');
+      const storedToken = token || (typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null);
+      if (!storedToken) return;
+      const res = await fetch('/api/auth/roles', {
+        headers: { Authorization: `Bearer ${storedToken}` },
+      });
       if (res.ok) {
         const data = await res.json();
         if (data.roles && Array.isArray(data.roles)) {
@@ -153,10 +207,12 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
     } catch {}
-  }, []);
+  }, [token]);
 
   useEffect(() => {
-    refreshRoles();
+    if (isAuthenticated) {
+      refreshRoles();
+    }
 
     const handleRolesUpdate = (e: any) => {
       if (e.detail && Array.isArray(e.detail)) {
@@ -219,59 +275,75 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
     [user, roles]
   );
 
-  const switchUser = useCallback(async (userId: string) => {
+  const switchUser = useCallback(async (userId: string): Promise<{ success: boolean; error?: string }> => {
     setIsLoading(true);
     try {
+      const activeToken = token || (typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null);
       const res = await fetch('/api/auth/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
+        },
         body: JSON.stringify({ userId }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && data.user && data.token) {
-          setUser(data.user);
-          setToken(data.token);
-          setIsAuthenticated(true);
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('erp_token', data.token);
-            localStorage.setItem('erp_user_profile', JSON.stringify(data.user));
-          }
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success && data.user && data.token) {
+        setUser(data.user);
+        setToken(data.token);
+        setIsAuthenticated(true);
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('erp_token', data.token);
+          localStorage.setItem('erp_user_profile', JSON.stringify(data.user));
         }
+        if (typeof document !== 'undefined') {
+          document.cookie = `erp_token=${data.token}; path=/; max-age=${7 * 24 * 60 * 60}; SameSite=Lax`;
+        }
+        return { success: true };
       }
-    } catch (err) {
+      return { success: false, error: data.error || 'Unable to switch user session.' };
+    } catch (err: any) {
       console.warn('Switch user error:', err);
+      return { success: false, error: err?.message || 'Network error switching user.' };
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [token]);
 
-  const switchRole = useCallback(async (role: Role) => {
+  const switchRole = useCallback(async (role: Role): Promise<{ success: boolean; error?: string }> => {
     setIsLoading(true);
     try {
+      const activeToken = token || (typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null);
       const res = await fetch('/api/auth/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
+        },
         body: JSON.stringify({ role, userId: user?.id }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && data.user && data.token) {
-          setUser(data.user);
-          setToken(data.token);
-          setIsAuthenticated(true);
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('erp_token', data.token);
-            localStorage.setItem('erp_user_profile', JSON.stringify(data.user));
-          }
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success && data.user && data.token) {
+        setUser(data.user);
+        setToken(data.token);
+        setIsAuthenticated(true);
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('erp_token', data.token);
+          localStorage.setItem('erp_user_profile', JSON.stringify(data.user));
         }
+        if (typeof document !== 'undefined') {
+          document.cookie = `erp_token=${data.token}; path=/; max-age=${7 * 24 * 60 * 60}; SameSite=Lax`;
+        }
+        return { success: true };
       }
-    } catch (err) {
+      return { success: false, error: data.error || 'Unable to switch role.' };
+    } catch (err: any) {
       console.error('Role switch failed:', err);
+      return { success: false, error: err?.message || 'Network error switching role.' };
     } finally {
       setIsLoading(false);
     }
-  }, [user]);
+  }, [user, token]);
 
   const updateUserProfile = useCallback((updates: Partial<UserSession>) => {
     setUser((prev) => {

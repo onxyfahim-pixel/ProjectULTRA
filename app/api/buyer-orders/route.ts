@@ -1,23 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { erpStore } from '@/lib/db/store';
 import { mysqlManager } from '@/lib/db/mysql-client';
-import { verifyToken, DEMO_USERS } from '@/lib/auth/jwt';
+import { requireAuth } from '@/lib/auth/server-auth';
+import { normalizeRoleKey } from '@/lib/auth/jwt';
 import { BuyerOrder } from '@/lib/types/modules';
 
-function getUserFromRequest(req: NextRequest) {
-  const authHeader = req.headers.get('authorization');
-  let token = '';
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    token = authHeader.split(' ')[1];
-  } else {
-    token = req.cookies.get('erp_token')?.value || '';
-  }
-  return (token ? verifyToken(token) : null) || DEMO_USERS[0];
-}
-
 // GET: Load all buyer orders from MySQL (with cache fallback)
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const auth = requireAuth(req);
+    if (auth.errorResponse) return auth.errorResponse;
     if (erpStore.isZeroState()) {
       return NextResponse.json({
         success: true,
@@ -49,7 +41,13 @@ export async function GET() {
 // POST: Create or Update Buyer Order (with 9-Stage WIP Record)
 export async function POST(req: NextRequest) {
   try {
-    const user = getUserFromRequest(req);
+    const auth = requireAuth(req);
+    if (auth.errorResponse) return auth.errorResponse;
+    const user = auth.user;
+    const normRole = normalizeRoleKey(user.role);
+    if (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY') {
+      return NextResponse.json({ success: false, error: 'Forbidden: Read-only role cannot modify orders.' }, { status: 403 });
+    }
     const body = await req.json();
     const orderData: BuyerOrder = body.order || body;
 
@@ -76,7 +74,13 @@ export async function POST(req: NextRequest) {
 // DELETE: Remove Buyer Order
 export async function DELETE(req: NextRequest) {
   try {
-    const user = getUserFromRequest(req);
+    const auth = requireAuth(req);
+    if (auth.errorResponse) return auth.errorResponse;
+    const user = auth.user;
+    const normRole = normalizeRoleKey(user.role);
+    if (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY') {
+      return NextResponse.json({ success: false, error: 'Forbidden: Read-only role cannot delete orders.' }, { status: 403 });
+    }
     const url = new URL(req.url);
     const id = url.searchParams.get('id') || '';
 

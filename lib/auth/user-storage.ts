@@ -1,43 +1,91 @@
+import bcrypt from 'bcryptjs';
 import { AppUser, Role } from '../types/erp';
 import { DEMO_USERS } from './jwt';
 import { erpStore } from '../db/store';
 
 const USERS_MODULE_KEY = 'erp_users_list';
+const BCRYPT_ROUNDS = 10;
 
 export class UserStorageManager {
+  public static isBcryptHash(value?: string): boolean {
+    return Boolean(value && /^\$2[aby]\$\d{2}\$/.test(value));
+  }
+
+  public static hashPassword(plain: string): string {
+    return bcrypt.hashSync(plain, BCRYPT_ROUNDS);
+  }
+
+  public static verifyPassword(plain: string, stored?: string): boolean {
+    if (!plain || !stored) return false;
+    if (this.isBcryptHash(stored)) {
+      return bcrypt.compareSync(plain, stored);
+    }
+    return plain === stored;
+  }
+
+  public static sanitizeUser(user: AppUser): Omit<AppUser, 'password'> {
+    const { password: _password, ...safe } = user;
+    return safe;
+  }
+
+  public static sanitizeUsers(users: AppUser[]): Array<Omit<AppUser, 'password'>> {
+    return users.map((u) => this.sanitizeUser(u));
+  }
+
   // Get all users from store (MySQL or disk fallback)
   public static getUsers(): AppUser[] {
     const stored = erpStore.getModuleData<AppUser[]>(USERS_MODULE_KEY, []);
     if (!stored || stored.length === 0) {
-      // Initialize with DEMO_USERS
-      erpStore.saveModuleData(USERS_MODULE_KEY, DEMO_USERS);
-      return [...DEMO_USERS];
+      // Initialize with DEMO_USERS using bcrypt-hashed passwords
+      const seeded = DEMO_USERS.map((u) => ({
+        ...u,
+        password: this.hashPassword(u.password || '123456'),
+      }));
+      erpStore.saveModuleData(USERS_MODULE_KEY, seeded);
+      return seeded;
     }
+
+    let mutated = false;
 
     // Ensure Super Admin exists in the list and matches standard profile
     const adminIndex = stored.findIndex((u) => u.username === 'admin' || u.id === 'usr_admin');
     if (adminIndex === -1) {
-      const merged = [DEMO_USERS[0], ...stored];
+      const hashedAdmin = {
+        ...DEMO_USERS[0],
+        password: this.hashPassword(DEMO_USERS[0].password || 'admin'),
+      };
+      const merged = [hashedAdmin, ...stored];
       erpStore.saveModuleData(USERS_MODULE_KEY, merged);
       return merged;
     } else {
-      stored[adminIndex].name = 'Admin User';
-      stored[adminIndex].email = 'admin@example.com';
+      if (!stored[adminIndex].name) stored[adminIndex].name = 'Admin User';
+      if (!stored[adminIndex].email) stored[adminIndex].email = 'admin@example.com';
       stored[adminIndex].role = 'Super Admin';
       stored[adminIndex].isSuperAdmin = true;
-      if (!stored[adminIndex].password) stored[adminIndex].password = 'admin';
-      if (!stored[adminIndex].avatarUrl) stored[adminIndex].avatarUrl = DEMO_USERS[0].avatarUrl;
+      if (!stored[adminIndex].password) {
+        stored[adminIndex].password = this.hashPassword('admin');
+        mutated = true;
+      }
+      if (!stored[adminIndex].avatarUrl) {
+        stored[adminIndex].avatarUrl = DEMO_USERS[0].avatarUrl;
+        mutated = true;
+      }
     }
 
-    // Ensure all users have a fallback password and avatarUrl
+    // Ensure all users have a hashed password and avatarUrl (migrating legacy plaintext passwords)
     stored.forEach((u) => {
       if (!u.password) {
         const demo = DEMO_USERS.find((d) => d.username === u.username);
-        u.password = demo?.password || '123456';
+        u.password = this.hashPassword(demo?.password || '123456');
+        mutated = true;
+      } else if (!this.isBcryptHash(u.password)) {
+        u.password = this.hashPassword(u.password);
+        mutated = true;
       }
       if (!u.avatarUrl) {
         const demo = DEMO_USERS.find((d) => d.username === u.username);
         u.avatarUrl = demo?.avatarUrl || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&h=100&fit=crop&crop=face';
+        mutated = true;
       }
     });
 
@@ -45,14 +93,21 @@ export class UserStorageManager {
     const qaIndex = stored.findIndex((u) => u.username === 'tania.qa');
     if (qaIndex !== -1 && (stored[qaIndex].role === 'QA_MANAGER' || !stored[qaIndex].role)) {
       stored[qaIndex].role = 'QC Manager';
+      mutated = true;
     }
     const inspIndex = stored.findIndex((u) => u.username === 'rafiq.wh');
     if (inspIndex !== -1 && (stored[inspIndex].role === 'WAREHOUSE_INSPECTOR' || !stored[inspIndex].role)) {
       stored[inspIndex].role = 'Inspector';
+      mutated = true;
     }
     const opIndex = stored.findIndex((u) => u.username === 'shirin.op');
     if (opIndex !== -1 && (stored[opIndex].role === 'OPERATOR' || !stored[opIndex].role)) {
       stored[opIndex].role = 'Viewer';
+      mutated = true;
+    }
+
+    if (mutated) {
+      erpStore.saveModuleData(USERS_MODULE_KEY, stored);
     }
 
     return stored;
@@ -90,8 +145,8 @@ export class UserStorageManager {
       return { success: false, error: 'This account has been deactivated by the Super Administrator.' };
     }
 
-    // Check password
-    if (user.password !== password) {
+    // Check password against bcrypt hash
+    if (!this.verifyPassword(password, user.password)) {
       return { success: false, error: 'Invalid username or password.' };
     }
 
@@ -105,9 +160,23 @@ export class UserStorageManager {
     const users = this.getUsers();
     const index = users.findIndex((u) => u.id === id);
     if (index !== -1) {
-      users[index].lastLoginAt = new Date().toISOString();
+      const now = new Date().toISOString();
+      users[index].lastLoginAt = now;
+      users[index].lastActiveAt = now;
       erpStore.saveModuleData(USERS_MODULE_KEY, users);
     }
+  }
+
+  public static touchLastActive(id: string): void {
+    const users = this.getUsers();
+    const index = users.findIndex((u) => u.id === id);
+    if (index === -1) return;
+    const prev = users[index].lastActiveAt || users[index].lastLoginAt;
+    if (prev && Date.now() - new Date(prev).getTime() < 60000) {
+      return;
+    }
+    users[index].lastActiveAt = new Date().toISOString();
+    erpStore.saveModuleData(USERS_MODULE_KEY, users);
   }
 
   // Create new user (Super Admin only)
@@ -147,7 +216,7 @@ export class UserStorageManager {
       username: cleanUsername,
       name: data.name.trim(),
       email: cleanEmail,
-      password: data.password,
+      password: this.isBcryptHash(data.password) ? data.password : this.hashPassword(data.password),
       role: data.role,
       department: data.department || 'Operations',
       avatarUrl: data.avatarUrl || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&h=100&fit=crop&crop=face',
@@ -189,10 +258,25 @@ export class UserStorageManager {
       updates.username = cleanUsername;
     }
 
+    // If email is being changed, verify uniqueness
+    if (updates.email && updates.email.trim().toLowerCase() !== (users[index].email || '').toLowerCase()) {
+      const cleanEmail = updates.email.trim().toLowerCase();
+      if (users.some((u) => u.id !== id && (u.email || '').toLowerCase() === cleanEmail)) {
+        return { success: false, error: `Email "${cleanEmail}" is already registered.` };
+      }
+      updates.email = cleanEmail;
+    }
+
     if (updates.role) {
       if (updates.role === 'ADMIN' || updates.role === 'Super Admin' || (updates.role as string) === 'super_admin') {
         updates.isSuperAdmin = true;
       }
+    }
+
+    if (updates.password) {
+      updates.password = this.isBcryptHash(updates.password)
+        ? updates.password
+        : this.hashPassword(updates.password);
     }
 
     const updatedUser = {

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyToken } from '@/lib/auth/jwt';
+import { verifyToken } from '@/lib/auth/server-auth';
 import { UserStorageManager } from '@/lib/auth/user-storage';
 
 export async function GET(req: NextRequest) {
@@ -27,20 +27,14 @@ export async function GET(req: NextRequest) {
     if (latestUser && latestUser.isActive === false) {
       return NextResponse.json({ success: false, error: 'Account has been deactivated' }, { status: 403 });
     }
+    if (latestUser) {
+      UserStorageManager.touchLastActive(latestUser.id);
+    }
 
     return NextResponse.json({
       success: true,
       user: latestUser
-        ? {
-            id: latestUser.id,
-            username: latestUser.username,
-            name: latestUser.name,
-            email: latestUser.email,
-            role: latestUser.role,
-            department: latestUser.department,
-            avatarUrl: latestUser.avatarUrl,
-            isSuperAdmin: latestUser.isSuperAdmin,
-          }
+        ? UserStorageManager.sanitizeUser(latestUser)
         : decoded,
     });
   } catch (err: any) {

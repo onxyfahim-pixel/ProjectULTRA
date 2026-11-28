@@ -1,4 +1,5 @@
 import { CapaItem } from '@/lib/types/modules';
+import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import { loadPdfHeaderSettings, renderPdfHeaderHtml, getModuleExportConfig } from '@/lib/pdf/pdf-header-store';
 
 /**
@@ -192,7 +193,7 @@ export function exportCapaSummaryPdf(
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
-      alert('Please allow popups to generate the printable PDF report.');
+      erpToast('Please allow popups to generate the printable PDF report.', 'warning', 'Popups Blocked');
       return;
     }
 
@@ -450,7 +451,7 @@ export function exportSingleCapaPdf(capa: CapaItem): void {
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
-      alert('Please allow popups to generate the printable report.');
+      erpToast('Please allow popups to generate the printable report.', 'warning', 'Popups Blocked');
       return;
     }
 

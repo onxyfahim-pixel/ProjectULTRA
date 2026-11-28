@@ -42,6 +42,12 @@ import { KpiExportModal } from '../modules/kpi-management/KpiExportModal';
 import { KpiSingleExportModal } from '../modules/kpi-management/KpiSingleExportModal';
 import { KpiSummaryCharts } from '../modules/kpi-management/KpiSummaryCharts';
 import { useModulePermission } from '@/hooks/use-module-permission';
+import { useErpAuth } from '@/hooks/use-erp-auth';
+import {
+  trackEntityCreate,
+  trackEntityUpdate,
+  trackEntityDelete,
+} from '@/lib/services/audit-trail-service';
 
 type KpiSubView =
   | { type: 'none' }
@@ -79,28 +85,9 @@ export function KpiManagementView() {
     kpis: [],
   });
 
-  // LocalStorage Persistence
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('erp_kpi_management_v1');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setKpis(parsed);
-        }
-      }
-    } catch {
-      // Ignore
-    }
-  }, []);
-
+  // Persist updates via useLiveModuleData (syncs to localStorage, server API & WebSockets)
   const saveKpis = (updated: KpiMetric[]) => {
     setKpis(updated);
-    try {
-      localStorage.setItem('erp_kpi_management_v1', JSON.stringify(updated));
-    } catch {
-      // Ignore
-    }
   };
 
   const showToast = (msg: string) => {
@@ -156,12 +143,26 @@ export function KpiManagementView() {
     };
     const updated = [duplicated, ...kpis];
     saveKpis(updated);
+    trackEntityCreate('KPIManagement', duplicated.id, duplicated.kpiCode, duplicated, {
+      userName: duplicated.ownerName || 'KPI Owner',
+      userRole: 'QA_MANAGER',
+      moduleName: 'KPI Management',
+      summary: `Duplicated KPI metric ${duplicated.kpiCode} (${duplicated.metricName})`,
+    });
     showToast(`Created duplicate indicator ${duplicated.kpiCode}`);
   };
 
   // Delete Handler
   const handleConfirmDelete = () => {
     const idsToDelete = new Set(deleteModalState.kpis.map((k) => k.id));
+    for (const k of deleteModalState.kpis) {
+      trackEntityDelete('KPIManagement', k.id, k.kpiCode, k, {
+        userName: k.ownerName || 'KPI Owner',
+        userRole: 'QA_MANAGER',
+        moduleName: 'KPI Management',
+        summary: `Deleted KPI metric ${k.kpiCode} (${k.metricName})`,
+      });
+    }
     const updated = kpis.filter((k) => !idsToDelete.has(k.id));
     saveKpis(updated);
     setDeleteModalState({ isOpen: false, kpis: [] });
@@ -173,8 +174,17 @@ export function KpiManagementView() {
 
   // Update Single KPI
   const handleUpdateKpi = (updatedKpi: KpiMetric) => {
+    const existing = kpis.find((k) => k.id === updatedKpi.id);
     const updated = kpis.map((k) => (k.id === updatedKpi.id ? updatedKpi : k));
     saveKpis(updated);
+    if (existing) {
+      trackEntityUpdate('KPIManagement', updatedKpi.id, updatedKpi.kpiCode, existing, updatedKpi, {
+        userName: updatedKpi.ownerName || 'KPI Owner',
+        userRole: 'QA_MANAGER',
+        moduleName: 'KPI Management',
+        summary: `Updated KPI metric ${updatedKpi.kpiCode} (${updatedKpi.metricName})`,
+      });
+    }
   };
 
   // Toggle Action Item from Cross-KPI Tracker
@@ -437,7 +447,7 @@ export function KpiManagementView() {
     <div className="space-y-6">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
+        <div className="fixed top-16 sm:top-5 inset-x-3 sm:inset-x-auto sm:right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-400" />
           <span>{toastMessage}</span>
         </div>
@@ -485,6 +495,12 @@ export function KpiManagementView() {
           onSave={(newKpi) => {
             const updated = [newKpi, ...kpis];
             saveKpis(updated);
+            trackEntityCreate('KPIManagement', newKpi.id, newKpi.kpiCode, newKpi, {
+              userName: newKpi.ownerName || 'KPI Owner',
+              userRole: 'QA_MANAGER',
+              moduleName: 'KPI Management',
+              summary: `Created KPI metric ${newKpi.kpiCode || newKpi.metricName}`,
+            });
             setSubView({ type: 'details', kpi: newKpi });
             showToast(`Created performance metric ${newKpi.kpiCode || newKpi.metricName}`);
           }}

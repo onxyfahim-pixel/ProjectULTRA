@@ -1,11 +1,35 @@
+import './lib/server/ensure-async-local-storage';
 import express, { Request, Response, NextFunction } from 'express';
 import { createServer } from 'http';
+import { createServer as createHttpsServer } from 'https';
 import os from 'os';
 import next from 'next';
 import { WebSocketServer, WebSocket } from 'ws';
 import cookieParser from 'cookie-parser';
-import { signToken, verifyToken, DEMO_USERS, hasPermission, isAdminRole, normalizeRoleKey } from './lib/auth/jwt';
+import { hasPermission, isAdminRole, normalizeRoleKey } from './lib/auth/jwt';
+import {
+  signToken,
+  verifyToken,
+  verifyTokenDetailed,
+  extractTokenFromCookieHeader,
+} from './lib/auth/token-core';
+import {
+  checkLoginLockout,
+  clearFailedLogin,
+  getActiveSessions,
+  getOrCreateTotpSecret,
+  getSecurityPolicy,
+  isClientIpAllowed,
+  recordFailedLogin,
+  registerLoginSession,
+  revokeSessionById,
+  validatePasswordComplexity,
+  verifyConfiguredTotp,
+} from './lib/auth/security-policy';
+import { buildOtpAuthUri } from './lib/auth/totp';
+import QRCode from 'qrcode';
 import { UserStorageManager } from './lib/auth/user-storage';
+import { resolveSessionSwitch } from './lib/auth/session-switch';
 import { RoleStorageManager } from './lib/auth/role-storage';
 import { erpStore } from './lib/db/store';
 import { Role, UserSession } from './lib/types/erp';
@@ -13,18 +37,29 @@ import fs from 'fs';
 import path from 'path';
 import { mysqlManager } from './lib/db/mysql-client';
 
+if (process.argv.includes('--prod') || process.argv.includes('--production')) {
+  (process.env as Record<string, string>).NODE_ENV = 'production';
+}
+
 const dev = process.env.NODE_ENV !== 'production';
-const port = 3000;
+const port = Number(process.env.PORT) || 3000;
 const app = next({ dev });
 const handle = app.getRequestHandler();
 
 // Extend express Request for authenticated user
 export interface AuthRequest extends Request {
   user?: UserSession;
+  jti?: string;
   isVerified?: boolean;
 }
 
-function extractVerifiedUser(req: Request): UserSession | null {
+function getExpressClientIp(req: Request): string {
+  const fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) return fwd.split(',')[0].trim();
+  return req.ip || req.socket?.remoteAddress || '127.0.0.1';
+}
+
+function extractVerifiedDetailed(req: Request) {
   let token: string | undefined;
   const authHeader = req.headers['authorization'];
   if (authHeader && authHeader.startsWith('Bearer ')) {
@@ -32,34 +67,69 @@ function extractVerifiedUser(req: Request): UserSession | null {
   } else if (req.cookies && req.cookies.erp_token) {
     token = req.cookies.erp_token;
   }
-  return token ? verifyToken(token) : null;
+  return token ? verifyTokenDetailed(token) : null;
 }
 
-// Authentication Middleware
+// Authentication Middleware (Strict JWT Verification + Revocation + IP Whitelist)
 export function authenticateToken(req: AuthRequest, res: Response, next: NextFunction) {
-  const user = extractVerifiedUser(req);
-  if (user) {
-    req.user = user;
-    req.isVerified = true;
-    return next();
+  if (!isClientIpAllowed(getExpressClientIp(req))) {
+    return res.status(403).json({
+      success: false,
+      error: 'Forbidden: Client IP address is not in the allowed factory subnet whitelist.',
+    });
   }
 
-  // Fallback to primary session user (Farhan Rahman - QA Manager / Admin)
-  // so connected mobile tablets and floor devices on Wi-Fi operate seamlessly
-  req.user = DEMO_USERS[0];
-  req.isVerified = false;
-  next();
+  const verifiedResult = extractVerifiedDetailed(req);
+  if (!verifiedResult) {
+    return res.status(401).json({ success: false, error: 'Unauthorized: Authentication required or session revoked.' });
+  }
+
+  const user = verifiedResult.user;
+  const stored = UserStorageManager.findById(user.id);
+  if (stored && stored.isActive === false) {
+    return res.status(403).json({ success: false, error: 'Forbidden: Account has been deactivated.' });
+  }
+
+  req.jti = verifiedResult.jti;
+  req.user = stored
+    ? {
+      ...user,
+      name: stored.name,
+      email: stored.email,
+      username: stored.username,
+      role: stored.role,
+      department: stored.department,
+      isSuperAdmin: Boolean(stored.isSuperAdmin || isAdminRole(stored.role)),
+    }
+    : user;
+  req.isVerified = true;
+  return next();
 }
 
 export function requireAdmin(req: Request, res: Response, next: NextFunction) {
-  const verified = extractVerifiedUser(req);
-  if (!verified) {
-    return res.status(401).json({ success: false, error: 'Unauthorized: Authentication required.' });
+  if (!isClientIpAllowed(getExpressClientIp(req))) {
+    return res.status(403).json({
+      success: false,
+      error: 'Forbidden: Client IP address is not in the allowed factory subnet whitelist.',
+    });
   }
-  if (!isAdminRole(verified.role)) {
+
+  const verifiedResult = extractVerifiedDetailed(req);
+  if (!verifiedResult) {
+    return res.status(401).json({ success: false, error: 'Unauthorized: Authentication required or session revoked.' });
+  }
+  const verified = verifiedResult.user;
+  const stored = UserStorageManager.findById(verified.id);
+  if (stored && stored.isActive === false) {
+    return res.status(403).json({ success: false, error: 'Forbidden: Account has been deactivated.' });
+  }
+  const effectiveRole = stored?.role || verified.role;
+  const effectiveSuper = Boolean(stored?.isSuperAdmin || verified.isSuperAdmin || isAdminRole(effectiveRole));
+  if (!effectiveSuper) {
     return res.status(403).json({ success: false, error: 'Forbidden: Only Super Admin can perform this action.' });
   }
-  (req as AuthRequest).user = verified;
+  (req as AuthRequest).jti = verifiedResult.jti;
+  (req as AuthRequest).user = stored ? { ...verified, role: stored.role, name: stored.name, isSuperAdmin: effectiveSuper } : verified;
   (req as AuthRequest).isVerified = true;
   next();
 }
@@ -86,13 +156,33 @@ app.prepare().then(() => {
   server.use(express.json());
   server.use(cookieParser());
 
-  const httpServer = createServer(server);
+  const sslCertPath = process.env.SSL_CERT_PATH || path.join(process.cwd(), 'certs', 'cert.pem');
+  const sslKeyPath = process.env.SSL_KEY_PATH || path.join(process.cwd(), 'certs', 'key.pem');
+  const useHttps = fs.existsSync(sslCertPath) && fs.existsSync(sslKeyPath);
+
+  const httpServer = useHttps
+    ? createHttpsServer(
+        {
+          key: fs.readFileSync(sslKeyPath),
+          cert: fs.readFileSync(sslCertPath),
+        },
+        server
+      )
+    : createServer(server);
   const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
 
   // Store connected WebSocket clients
   const clients = new Set<WebSocket>();
 
-  wss.on('connection', (ws: WebSocket) => {
+  wss.on('connection', (ws: WebSocket, req) => {
+    const reqUrl = new URL(req.url || '/ws', 'http://localhost');
+    const wsToken = reqUrl.searchParams.get('token') || extractTokenFromCookieHeader(req.headers.cookie);
+    const wsUser = wsToken ? verifyToken(wsToken) : null;
+    if (!wsUser) {
+      ws.close(4001, 'Unauthorized');
+      return;
+    }
+
     clients.add(ws);
 
     // Send immediate initial sync and client count
@@ -169,33 +259,47 @@ app.prepare().then(() => {
 
   // 1. Auth: Login
   server.post('/api/auth/login', (req: Request, res: Response) => {
-    const { username, email, identifier, password, role, userId } = req.body;
-    const loginId = (username || email || identifier || '').trim();
-    const allowDemoSwitch = process.env.ALLOW_DEMO_SWITCH !== 'false';
+    const clientIp = getExpressClientIp(req);
+    if (!isClientIpAllowed(clientIp)) {
+      return res.status(403).json({
+        success: false,
+        error: 'Access Denied: Your IP address is not in the factory subnet whitelist.',
+      });
+    }
 
-    // Quick role/user switch for demo simulation when no credentials are supplied
+    const { username, email, identifier, password, role, userId, totpCode } = req.body;
+    const loginId = (username || email || identifier || '').trim();
+    const allowDemoSwitch = process.env.ALLOW_DEMO_SWITCH === 'true';
+
+    // User switch requires verified active Super Admin JWT (or self-refresh); arbitrary role overrides also require ALLOW_DEMO_SWITCH=true
     if (!loginId && !password && (role || userId)) {
-      if (!allowDemoSwitch) {
-        return res.status(403).json({ success: false, error: 'Demo persona switching is disabled.' });
+      const requester = extractVerifiedDetailed(req)?.user;
+      const resolution = resolveSessionSwitch(requester, { userId, role }, allowDemoSwitch);
+      if (!resolution.ok) {
+        return res.status(resolution.status).json({
+          success: false,
+          error: resolution.error,
+        });
       }
-      const allUsers = UserStorageManager.getUsers();
-      let found: UserSession | undefined;
-      if (role) {
-        const roleMatch = allUsers.find((u) => u.role.toLowerCase() === String(role).toLowerCase());
-        const baseUser = (userId ? UserStorageManager.findById(userId) : undefined) || roleMatch || allUsers[0];
-        if (baseUser) {
-          found = { ...baseUser, role: role as Role, isSuperAdmin: isAdminRole(role) };
-        }
-      } else if (userId) {
-        const target = UserStorageManager.findById(userId);
-        if (target) {
-          found = { ...target, isSuperAdmin: Boolean(target.isSuperAdmin || isAdminRole(target.role)) };
-        }
-      }
-      if (!found) {
-        return res.status(404).json({ success: false, error: 'Target user or role not found.' });
-      }
-      const token = signToken(found);
+      const found = resolution.user;
+      const { token, jti } = signToken(found);
+      registerLoginSession({
+        sessionId: jti,
+        userId: found.id,
+        username: found.username || found.email.split('@')[0],
+        userName: found.name,
+        role: found.role,
+        ipAddress: clientIp,
+        userAgent: req.headers['user-agent'],
+      });
+      erpStore.addAuditLog({
+        action: 'USER_PERSONA_SWITCH',
+        entity: 'Authentication',
+        entityId: found.id,
+        performedBy: resolution.performedBy,
+        userRole: resolution.performerRole,
+        details: `${resolution.performedBy} switched active session to ${found.name} (${found.role}).`,
+      });
       res.cookie('erp_token', token, {
         httpOnly: false,
         maxAge: 7 * 24 * 60 * 60 * 1000,
@@ -213,25 +317,74 @@ app.prepare().then(() => {
           role: found.role,
           department: found.department,
           avatarUrl: found.avatarUrl,
+          assignedBuyer: found.assignedBuyer,
+          factoryUnit: found.factoryUnit,
           isSuperAdmin: Boolean(found.isSuperAdmin || isAdminRole(found.role)),
         },
       });
     }
 
-    const authResult = UserStorageManager.authenticate(loginId, password);
-    if (!authResult.success || !authResult.user) {
-      return res.status(401).json({
+    if (!loginId || !password) {
+      return res.status(400).json({ success: false, error: 'Username/email and password are required.' });
+    }
+
+    const lockout = checkLoginLockout(loginId);
+    if (lockout.locked) {
+      return res.status(429).json({
         success: false,
-        error: authResult.error || 'Invalid username or password',
+        error: `Account temporarily locked due to too many failed login attempts. Try again in ${lockout.remainingMinutes} minute(s).`,
       });
     }
 
+    const authResult = UserStorageManager.authenticate(loginId, password);
+    if (!authResult.success || !authResult.user) {
+      const failed = recordFailedLogin(loginId);
+      const suffix = failed.locked
+        ? ` Account locked for ${failed.remainingMinutes} minutes.`
+        : ` (${failed.attempts}/${failed.maxAttempts} attempts)`;
+      return res.status(failed.locked ? 429 : 401).json({
+        success: false,
+        error: `${authResult.error || 'Invalid username or password'}${suffix}`,
+      });
+    }
+
+    const policy = getSecurityPolicy();
+    if (policy.is2FaEnabled) {
+      const cleanTotp = typeof totpCode === 'string' ? totpCode.trim() : '';
+      if (!cleanTotp) {
+        return res.status(401).json({
+          success: false,
+          requires2Fa: true,
+          error: 'Two-factor authentication code is required.',
+        });
+      }
+      if (!verifyConfiguredTotp(cleanTotp)) {
+        const failed = recordFailedLogin(loginId);
+        return res.status(failed.locked ? 429 : 401).json({
+          success: false,
+          requires2Fa: true,
+          error: `Invalid 6-digit authenticator code (${failed.attempts}/${failed.maxAttempts} attempts).`,
+        });
+      }
+    }
+
+    clearFailedLogin(loginId);
     const user = authResult.user;
-    const token = signToken(user);
+    const { token, jti } = signToken(user);
+    registerLoginSession({
+      sessionId: jti,
+      userId: user.id,
+      username: user.username || user.email.split('@')[0],
+      userName: user.name,
+      role: user.role,
+      ipAddress: clientIp,
+      userAgent: req.headers['user-agent'],
+    });
     res.cookie('erp_token', token, {
       httpOnly: false,
       maxAge: 7 * 24 * 60 * 60 * 1000,
       path: '/',
+      sameSite: 'lax',
     });
 
     return res.json({
@@ -255,23 +408,27 @@ app.prepare().then(() => {
     return res.json({ success: true, user: req.user });
   });
 
-  // 3. Users List & Provisioning (backed by UserStorageManager and MySQL)
-  server.get('/api/auth/users', (req: Request, res: Response) => {
-    const requester = extractVerifiedUser(req);
-    const isAdmin = Boolean(requester && isAdminRole(requester.role));
+  // 3. Users List & Provisioning (Super Admin only; passwords sanitized)
+  server.get('/api/auth/users', requireAdmin, (_req: Request, res: Response) => {
     const users = UserStorageManager.getUsers();
     return res.json({
       success: true,
-      users: isAdmin ? users : users.map(({ password: _, ...rest }) => rest),
+      users: UserStorageManager.sanitizeUsers(users),
     });
   });
 
   server.post('/api/auth/users', requireAdmin, (req: Request, res: Response) => {
     try {
-      const { username, name, email, password, role, department, avatarUrl } = req.body;
+      const requester = (req as AuthRequest).user!;
+      const { username, name, email, password, role, department, avatarUrl, isSuperAdmin } = req.body;
       if (!username || !password || !name || !email || !role) {
         return res.status(400).json({ success: false, error: 'Username, password, name, email, and role are required.' });
       }
+      const passCheck = validatePasswordComplexity(password);
+      if (!passCheck.valid) {
+        return res.status(400).json({ success: false, error: passCheck.error });
+      }
+      const isSuper = Boolean(isSuperAdmin || role === 'ADMIN' || role === 'Super Admin' || String(role) === 'super_admin');
       const result = UserStorageManager.createUser({
         username,
         name,
@@ -280,6 +437,7 @@ app.prepare().then(() => {
         role: role as Role,
         department: department || 'Operations',
         avatarUrl,
+        isSuperAdmin: isSuper,
       });
       if (!result.success || !result.user) {
         return res.status(400).json({ success: false, error: result.error });
@@ -288,12 +446,11 @@ app.prepare().then(() => {
         action: 'USER_CREATED',
         entity: 'UserManagement',
         entityId: result.user.id,
-        performedBy: 'Super Administrator',
-        userRole: 'Super Admin',
+        performedBy: requester.name,
+        userRole: requester.role,
         details: `Created user @${result.user.username} (${result.user.name}) with role ${result.user.role}`,
       });
-      const { password: _, ...safeUser } = result.user;
-      return res.status(201).json({ success: true, user: safeUser });
+      return res.status(201).json({ success: true, user: UserStorageManager.sanitizeUser(result.user) });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
     }
@@ -301,18 +458,28 @@ app.prepare().then(() => {
 
   server.patch('/api/auth/users', requireAdmin, (req: Request, res: Response) => {
     try {
-      const { id, username, password, role, department, isActive, name, avatarUrl } = req.body;
+      const requester = (req as AuthRequest).user!;
+      const { id, username, email, password, role, department, isActive, name, avatarUrl, isSuperAdmin } = req.body;
       if (!id) {
         return res.status(400).json({ success: false, error: 'User ID is required.' });
       }
+      if (password) {
+        const passCheck = validatePasswordComplexity(password);
+        if (!passCheck.valid) {
+          return res.status(400).json({ success: false, error: passCheck.error });
+        }
+      }
+      const isSuper = (role === 'Super Admin' || role === 'ADMIN' || String(role) === 'super_admin') ? true : isSuperAdmin;
       const result = UserStorageManager.updateUser(id, {
         ...(username && { username }),
+        ...(email && { email }),
         ...(password && { password }),
         ...(role && { role: role as Role }),
         ...(department && { department }),
         ...(isActive !== undefined && { isActive }),
         ...(name && { name }),
-        ...(avatarUrl && { avatarUrl }),
+        ...(avatarUrl !== undefined && { avatarUrl }),
+        ...(isSuper !== undefined && { isSuperAdmin: isSuper }),
       });
       if (!result.success || !result.user) {
         return res.status(400).json({ success: false, error: result.error });
@@ -321,12 +488,11 @@ app.prepare().then(() => {
         action: 'USER_UPDATED',
         entity: 'UserManagement',
         entityId: id,
-        performedBy: 'Super Administrator',
-        userRole: 'Super Admin',
+        performedBy: requester.name,
+        userRole: requester.role,
         details: `Updated attributes for user @${result.user.username} (${result.user.name})`,
       });
-      const { password: _, ...safeUser } = result.user;
-      return res.json({ success: true, user: safeUser });
+      return res.json({ success: true, user: UserStorageManager.sanitizeUser(result.user) });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
     }
@@ -334,6 +500,7 @@ app.prepare().then(() => {
 
   server.delete('/api/auth/users', requireAdmin, (req: Request, res: Response) => {
     try {
+      const requester = (req as AuthRequest).user!;
       const id = req.query.id as string;
       if (!id) {
         return res.status(400).json({ success: false, error: 'User ID is required.' });
@@ -346,8 +513,8 @@ app.prepare().then(() => {
         action: 'USER_DELETED',
         entity: 'UserManagement',
         entityId: id,
-        performedBy: 'Super Administrator',
-        userRole: 'Super Admin',
+        performedBy: requester.name,
+        userRole: requester.role,
         details: `Deleted user ${id}`,
       });
       return res.json({ success: true, message: 'User deleted successfully.' });
@@ -357,7 +524,7 @@ app.prepare().then(() => {
   });
 
   // 3a. Roles & Permissions Matrix
-  server.get('/api/auth/roles', (_req: Request, res: Response) => {
+  server.get('/api/auth/roles', authenticateToken, (_req: Request, res: Response) => {
     return res.json({
       success: true,
       roles: RoleStorageManager.getRoles(),
@@ -409,8 +576,9 @@ app.prepare().then(() => {
   });
 
   // 3b. Auth: User Profile Update
-  const profileUpdateHandler = (req: Request, res: Response) => {
+  const profileUpdateHandler = (req: AuthRequest, res: Response) => {
     try {
+      const requester = req.user!;
       const {
         id,
         name,
@@ -427,8 +595,9 @@ app.prepare().then(() => {
         bio,
         avatarUrl,
       } = req.body;
-      if (!id) {
-        return res.status(400).json({ success: false, error: 'User ID is required' });
+      const targetId = id || requester.id;
+      if (targetId !== requester.id && !isAdminRole(requester.role) && !requester.isSuperAdmin) {
+        return res.status(403).json({ success: false, error: 'Forbidden: You can only update your own profile.' });
       }
       const updates: Record<string, any> = {};
       if (name !== undefined) updates.name = name;
@@ -445,65 +614,68 @@ app.prepare().then(() => {
       if (bio !== undefined) updates.bio = bio;
       if (avatarUrl !== undefined) updates.avatarUrl = avatarUrl;
 
-      const updateRes = UserStorageManager.updateUser(id, updates);
-      const demoIndex = DEMO_USERS.findIndex((u) => u.id === id);
-      if (demoIndex !== -1) {
-        Object.assign(DEMO_USERS[demoIndex], updates);
+      const updateRes = UserStorageManager.updateUser(targetId, updates);
+      if (!updateRes.success || !updateRes.user) {
+        return res.status(updateRes.error === 'User not found.' ? 404 : 400).json({
+          success: false,
+          error: updateRes.error || 'User not found.',
+        });
       }
-      const updatedRecord = updateRes.user || (demoIndex !== -1 ? DEMO_USERS[demoIndex] : { id, ...updates });
 
       erpStore.addAuditLog({
         action: 'PROFILE_UPDATED',
         entity: 'UserProfile',
-        entityId: id,
-        performedBy: updates.name || (updatedRecord as any).name || 'User',
-        userRole: (updatedRecord as any).role || 'ADMIN',
-        details: `Profile updated for ${updates.name || id}`,
+        entityId: targetId,
+        performedBy: requester.name,
+        userRole: requester.role,
+        details: `Profile updated for ${updateRes.user.name}`,
       });
-      const { password: _removedPassword, ...safeUser } = updatedRecord as any;
       return res.json({
         success: true,
         message: 'Profile updated successfully!',
-        user: safeUser,
+        user: UserStorageManager.sanitizeUser(updateRes.user),
       });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
     }
   };
 
-  server.patch('/api/auth/profile', profileUpdateHandler);
-  server.post('/api/auth/profile', profileUpdateHandler);
+  server.patch('/api/auth/profile', authenticateToken, profileUpdateHandler);
+  server.post('/api/auth/profile', authenticateToken, profileUpdateHandler);
 
   // 3c. Auth: Change Password
-  server.post('/api/auth/change-password', (req: Request, res: Response) => {
+  server.post('/api/auth/change-password', authenticateToken, (req: AuthRequest, res: Response) => {
     try {
+      const requester = req.user!;
       const { userId, currentPassword, newPassword } = req.body;
-      if (!userId || !currentPassword || !newPassword) {
+      const targetUserId = userId || requester.id;
+      if (targetUserId !== requester.id && !isAdminRole(requester.role) && !requester.isSuperAdmin) {
+        return res.status(403).json({ success: false, error: 'Forbidden: You can only change your own password.' });
+      }
+      if (!currentPassword || !newPassword) {
         return res.status(400).json({ success: false, error: 'All password fields are required' });
       }
-      if (newPassword.length < 4) {
-        return res.status(400).json({ success: false, error: 'Password must be at least 4 characters' });
+      const passCheck = validatePasswordComplexity(newPassword);
+      if (!passCheck.valid) {
+        return res.status(400).json({ success: false, error: passCheck.error });
       }
-      const user = UserStorageManager.findById(userId) || DEMO_USERS.find((u) => u.id === userId);
+      const user = UserStorageManager.findById(targetUserId);
       if (!user) {
         return res.status(404).json({ success: false, error: 'User not found' });
       }
-      if (user.password !== currentPassword) {
+      if (!UserStorageManager.verifyPassword(currentPassword, user.password)) {
         return res.status(400).json({ success: false, error: 'Current password incorrect' });
       }
-      const updateRes = UserStorageManager.updateUser(userId, { password: newPassword });
+      const updateRes = UserStorageManager.updateUser(targetUserId, { password: newPassword });
       if (!updateRes.success) {
-        const demoUser = DEMO_USERS.find((u) => u.id === userId);
-        if (demoUser) {
-          demoUser.password = newPassword;
-        }
+        return res.status(400).json({ success: false, error: updateRes.error || 'Failed to update password' });
       }
       erpStore.addAuditLog({
         action: 'PASSWORD_CHANGED',
         entity: 'UserSecurity',
-        entityId: userId,
-        performedBy: user.name,
-        userRole: user.role,
+        entityId: targetUserId,
+        performedBy: requester.name,
+        userRole: requester.role,
         details: `Password changed for user ${user.name}`,
       });
       return res.json({ success: true, message: 'Password changed successfully' });
@@ -512,8 +684,83 @@ app.prepare().then(() => {
     }
   });
 
+  // 3d. Active Sessions & TOTP 2FA Endpoints (Super Admin)
+  server.get('/api/auth/sessions', requireAdmin, (req: Request, res: Response) => {
+    const jti = (req as AuthRequest).jti;
+    const sessions = getActiveSessions().map((s) => ({
+      ...s,
+      isCurrent: Boolean(jti && s.id === jti),
+    }));
+    return res.json({ success: true, sessions });
+  });
+
+  server.delete('/api/auth/sessions', requireAdmin, (req: Request, res: Response) => {
+    const id = String(req.query.id || '');
+    const jti = (req as AuthRequest).jti;
+    if (!id) {
+      return res.status(400).json({ success: false, error: 'Session ID is required.' });
+    }
+    if (jti && id === jti) {
+      return res.status(400).json({
+        success: false,
+        error: 'Cannot revoke your currently active session from here; use Logout instead.',
+      });
+    }
+    const revoked = revokeSessionById(id);
+    if (!revoked) {
+      return res.status(404).json({ success: false, error: 'Session not found.' });
+    }
+    erpStore.addAuditLog({
+      action: 'SESSION_REVOKED',
+      entity: 'UserSecurity',
+      entityId: id,
+      performedBy: (req as AuthRequest).user!.name,
+      userRole: (req as AuthRequest).user!.role,
+      details: `Revoked active terminal session ${id}`,
+    });
+    return res.json({ success: true, id });
+  });
+
+  server.get('/api/auth/totp', requireAdmin, async (req: Request, res: Response) => {
+    try {
+      const user = (req as AuthRequest).user!;
+      const secret = getOrCreateTotpSecret();
+      const policy = getSecurityPolicy();
+      const otpauthUri = buildOtpAuthUri(user.email || user.username || 'admin', 'Garments QMS ERP', secret);
+      const qrDataUrl = await QRCode.toDataURL(otpauthUri, { width: 180, margin: 1 });
+      return res.json({
+        success: true,
+        secret,
+        otpauthUri,
+        qrDataUrl,
+        is2FaEnabled: Boolean(policy.is2FaEnabled),
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  server.post('/api/auth/totp', requireAdmin, (req: Request, res: Response) => {
+    try {
+      const code = String(req.body?.code || '').trim();
+      if (!verifyConfiguredTotp(code)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Invalid 6-digit authenticator code. Please check your device clock and try again.',
+        });
+      }
+      const user = (req as AuthRequest).user!;
+      const current = getSecurityPolicy();
+      const updated = { ...current, is2FaEnabled: true, updatedAt: new Date().toISOString() };
+      erpStore.saveModuleData('security_settings', updated, user);
+      return res.json({ success: true, is2FaEnabled: true, policy: updated });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
   // 4. Inventory: Get all items
-  server.get('/api/inventory', (_req: Request, res: Response) => {
+  server.get('/api/inventory', authenticateToken, (_req: Request, res: Response) => {
     const items = erpStore.getInventory();
     return res.json({ success: true, items });
   });
@@ -562,6 +809,24 @@ app.prepare().then(() => {
     updateInventoryHandler
   );
 
+  server.delete(
+    '/api/inventory/:id',
+    authenticateToken,
+    requireRole(['ADMIN', 'QA_MANAGER', 'WAREHOUSE_INSPECTOR']),
+    (req: AuthRequest, res: Response) => {
+      try {
+        const id = req.params.id as string;
+        if (!id) {
+          return res.status(400).json({ error: 'Item id is required' });
+        }
+        const deleted = erpStore.deleteInventoryItem(id, req.user!);
+        return res.json({ success: true, deleted, id });
+      } catch (err: any) {
+        return res.status(400).json({ error: err.message });
+      }
+    }
+  );
+
   // 6. Inventory: Batch Grade Update (Protected by JWT & RBAC: QA_MANAGER, ADMIN only)
   const batchGradeHandler = (req: AuthRequest, res: Response) => {
     try {
@@ -590,7 +855,7 @@ app.prepare().then(() => {
   );
 
   // 7. QMS: Get all Inspections
-  server.get('/api/qms/inspections', (_req: Request, res: Response) => {
+  server.get('/api/qms/inspections', authenticateToken, (_req: Request, res: Response) => {
     const records = erpStore.getInspections();
     return res.json({ success: true, records });
   });
@@ -653,12 +918,12 @@ app.prepare().then(() => {
   );
 
   // 9. Dashboard stats
-  server.get('/api/dashboard/stats', (_req: Request, res: Response) => {
+  server.get('/api/dashboard/stats', authenticateToken, (_req: Request, res: Response) => {
     return res.json(erpStore.getDashboardStats());
   });
 
   // 10. Real-time WebSocket status info
-  server.get('/api/ws-info', (_req: Request, res: Response) => {
+  server.get('/api/ws-info', authenticateToken, (_req: Request, res: Response) => {
     return res.json({
       wsPath: '/ws',
       activeClients: clients.size,
@@ -667,7 +932,7 @@ app.prepare().then(() => {
   });
 
   // 11. Central Host Network & System Telemetry Information
-  server.get('/api/host-info', async (_req: Request, res: Response) => {
+  server.get('/api/host-info', authenticateToken, async (_req: Request, res: Response) => {
     const startTime = Date.now();
     const interfaces = os.networkInterfaces();
     const lanIps: string[] = [];
@@ -757,15 +1022,25 @@ app.prepare().then(() => {
   });
 
   // 12. Module Store Persistence (Persists all modules into MySQL)
-  const restrictedModuleKeys = new Set(['erp_users_list', 'erp_roles_matrix']);
+  const restrictedModuleKeys = new Set([
+    'erp_users_list',
+    'erp_roles_matrix',
+    'erp_totp_root_secret',
+    'erp_active_sessions',
+    'cloud_integration',
+  ]);
+  const adminOnlyWriteKeys = new Set([
+    'system_settings',
+    'pdf_header_settings',
+    'notification_config',
+    'security_settings',
+    'cloud_integration',
+  ]);
 
-  server.get('/api/modules/:key', (req: Request, res: Response) => {
+  server.get('/api/modules/:key', authenticateToken, (req: AuthRequest, res: Response) => {
     const key = req.params.key as string;
-    if (restrictedModuleKeys.has(key)) {
-      const verified = extractVerifiedUser(req);
-      if (!verified || !isAdminRole(verified.role)) {
-        return res.status(403).json({ success: false, error: 'Forbidden: Admin access required.' });
-      }
+    if (restrictedModuleKeys.has(key) && !isAdminRole(req.user!.role) && !req.user!.isSuperAdmin) {
+      return res.status(403).json({ success: false, error: 'Forbidden: Admin access required.' });
     }
     const data = erpStore.getModuleData(key, null);
     return res.json({
@@ -779,8 +1054,8 @@ app.prepare().then(() => {
 
   const authorizeExpressModuleWrite = (req: AuthRequest, res: Response, key: string): UserSession | null => {
     const user = req.user!;
-    if (restrictedModuleKeys.has(key) && (!req.isVerified || !isAdminRole(user.role))) {
-      res.status(403).json({ success: false, error: 'Forbidden: Restricted system key requires Super Admin.' });
+    if ((restrictedModuleKeys.has(key) || adminOnlyWriteKeys.has(key)) && (!req.isVerified || (!isAdminRole(user.role) && !user.isSuperAdmin))) {
+      res.status(403).json({ success: false, error: 'Forbidden: System configuration requires Super Admin.' });
       return null;
     }
     const normRole = normalizeRoleKey(user.role);
@@ -878,8 +1153,8 @@ app.prepare().then(() => {
     }
   });
 
-  // 13. Database: Status & Telemetry
-  server.get('/api/database/status', async (_req: Request, res: Response) => {
+  // 13. Database: Status & Telemetry (Super Admin only)
+  server.get('/api/database/status', requireAdmin, async (_req: Request, res: Response) => {
     try {
       const isConnected = await mysqlManager.checkConnection();
       const telemetry = mysqlManager.getTelemetry();
@@ -900,8 +1175,8 @@ app.prepare().then(() => {
     }
   });
 
-  // 14. Database: Test Connection
-  server.post('/api/database/test-connection', async (req: Request, res: Response) => {
+  // 14. Database: Test Connection (Super Admin only)
+  server.post('/api/database/test-connection', requireAdmin, async (req: Request, res: Response) => {
     try {
       const { host = 'localhost', port = 3306, user = 'root', password = '', database = 'garments_erp' } = req.body;
       const result = await mysqlManager.testCustomConnection({
@@ -927,8 +1202,8 @@ app.prepare().then(() => {
     }
   });
 
-  // 15. Database: 1-Click Setup & Migration
-  server.post('/api/database/setup', async (req: Request, res: Response) => {
+  // 15. Database: 1-Click Setup & Migration (Super Admin only)
+  server.post('/api/database/setup', requireAdmin, async (req: Request, res: Response) => {
     try {
       const { host = 'localhost', port = 3306, user = 'root', password = '', database = 'garments_erp' } = req.body;
       const trimmedHost = String(host).trim();
@@ -1004,8 +1279,8 @@ app.prepare().then(() => {
     }
   });
 
-  // 16. Database: Full Re-Migration
-  server.post('/api/database/migrate', async (_req: Request, res: Response) => {
+  // 16. Database: Full Re-Migration (Super Admin only)
+  server.post('/api/database/migrate', requireAdmin, async (_req: Request, res: Response) => {
     try {
       const isConnected = await mysqlManager.checkConnection();
       if (!isConnected) {
@@ -1031,7 +1306,7 @@ app.prepare().then(() => {
   });
 
   // 17. Buyer Orders: GET / POST / DELETE
-  server.get('/api/buyer-orders', async (_req: Request, res: Response) => {
+  server.get('/api/buyer-orders', authenticateToken, async (_req: Request, res: Response) => {
     try {
       let orders = mysqlManager.getConnectedStatus() ? await mysqlManager.loadBuyerOrders() : [];
       if (!orders || orders.length === 0) {
@@ -1050,6 +1325,10 @@ app.prepare().then(() => {
 
   server.post('/api/buyer-orders', authenticateToken, (req: AuthRequest, res: Response) => {
     try {
+      const normRole = normalizeRoleKey(req.user!.role);
+      if (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY') {
+        return res.status(403).json({ success: false, error: 'Forbidden: Read-only role cannot modify orders.' });
+      }
       const body = req.body;
       const orderData = body.order || body;
       const saved = erpStore.upsertBuyerOrder(orderData, req.user);
@@ -1065,6 +1344,10 @@ app.prepare().then(() => {
 
   server.delete('/api/buyer-orders', authenticateToken, (req: AuthRequest, res: Response) => {
     try {
+      const normRole = normalizeRoleKey(req.user!.role);
+      if (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY') {
+        return res.status(403).json({ success: false, error: 'Forbidden: Read-only role cannot delete orders.' });
+      }
       const id = String(req.query.id || '');
       if (!id) return res.status(400).json({ success: false, error: 'Order ID is required' });
       const deleted = erpStore.deleteBuyerOrder(id, req.user);
@@ -1075,8 +1358,16 @@ app.prepare().then(() => {
   });
 
   // 18. Production Records: GET / POST
-  server.get('/api/production-records', async (_req: Request, res: Response) => {
+  server.get('/api/production-records', authenticateToken, async (_req: Request, res: Response) => {
     try {
+      if (erpStore.isZeroState()) {
+        return res.json({
+          success: true,
+          records: [],
+          isMysqlConnected: mysqlManager.getConnectedStatus(),
+          count: 0,
+        });
+      }
       let records = mysqlManager.getConnectedStatus() ? await mysqlManager.loadProductionRecords() : [];
       if (!records || records.length === 0) {
         records = erpStore.getProductionRecords();
@@ -1094,6 +1385,10 @@ app.prepare().then(() => {
 
   server.post('/api/production-records', authenticateToken, (req: AuthRequest, res: Response) => {
     try {
+      const normRole = normalizeRoleKey(req.user!.role);
+      if (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY') {
+        return res.status(403).json({ success: false, error: 'Forbidden: Read-only role cannot modify production records.' });
+      }
       const recordData = req.body.record || req.body;
       const saved = erpStore.upsertProductionRecord(recordData, req.user);
       return res.json({
@@ -1108,6 +1403,10 @@ app.prepare().then(() => {
 
   server.delete('/api/production-records', authenticateToken, (req: AuthRequest, res: Response) => {
     try {
+      const normRole = normalizeRoleKey(req.user!.role);
+      if (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY') {
+        return res.status(403).json({ success: false, error: 'Forbidden: Read-only role cannot delete production records.' });
+      }
       const id = String(req.query.id || '');
       if (!id) return res.status(400).json({ success: false, error: 'Record ID is required' });
       const deleted = erpStore.deleteProductionRecord(id, req.user);
@@ -1118,7 +1417,7 @@ app.prepare().then(() => {
   });
 
   // 19. Universal Audit Logs: GET / POST
-  server.get('/api/audit-logs', async (req: Request, res: Response) => {
+  server.get('/api/audit-logs', authenticateToken, async (req: Request, res: Response) => {
     try {
       const entity = req.query.entity ? String(req.query.entity).toLowerCase() : null;
       const entityId = req.query.entityId ? String(req.query.entityId) : null;
@@ -1157,7 +1456,7 @@ app.prepare().then(() => {
     }
   });
 
-  server.post('/api/audit-logs', (req: Request, res: Response) => {
+  server.post('/api/audit-logs', authenticateToken, (req: AuthRequest, res: Response) => {
     try {
       const logData = req.body.log || req.body;
       const saved = erpStore.addAuditLog({
@@ -1166,8 +1465,8 @@ app.prepare().then(() => {
         entityId: logData.entityId || 'general',
         entityCode: logData.entityCode || logData.entityId,
         moduleName: logData.moduleName,
-        performedBy: logData.performedBy || 'System User',
-        userRole: logData.userRole || 'VIEWER',
+        performedBy: req.user!.name,
+        userRole: req.user!.role,
         details: logData.details || 'Operation registered.',
         changes: logData.changes,
         metadata: logData.metadata,
@@ -1184,7 +1483,7 @@ app.prepare().then(() => {
   });
 
   // 20. Centralized Attachments & Media (Images, PDFs, Tech Packs, Documents in MySQL)
-  server.get('/api/attachments', async (req: Request, res: Response) => {
+  server.get('/api/attachments', authenticateToken, async (req: Request, res: Response) => {
     try {
       const entityType = req.query.entityType ? String(req.query.entityType) : undefined;
       const entityId = req.query.entityId ? String(req.query.entityId) : undefined;
@@ -1209,7 +1508,7 @@ app.prepare().then(() => {
     }
   });
 
-  server.get('/api/attachments/:id', async (req: Request, res: Response) => {
+  server.get('/api/attachments/:id', authenticateToken, async (req: Request, res: Response) => {
     try {
       const id = req.params.id as string;
       const att = mysqlManager.getConnectedStatus()
@@ -1226,8 +1525,9 @@ app.prepare().then(() => {
         if (matches && matches.length === 3) {
           const contentType = matches[1];
           const buffer = Buffer.from(matches[2], 'base64');
+          const safeFileName = (att.fileName || 'attachment').replace(/["\\\r\n]/g, '_');
           res.setHeader('Content-Type', contentType);
-          res.setHeader('Content-Disposition', `attachment; filename="${att.fileName}"`);
+          res.setHeader('Content-Disposition', `attachment; filename="${safeFileName}"`);
           return res.send(buffer);
         }
       }
@@ -1244,6 +1544,10 @@ app.prepare().then(() => {
 
   server.post('/api/attachments', authenticateToken, async (req: AuthRequest, res: Response) => {
     try {
+      const normRole = normalizeRoleKey(req.user!.role);
+      if (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY') {
+        return res.status(403).json({ success: false, error: 'Forbidden: Read-only role cannot upload attachments.' });
+      }
       const body = req.body.attachment || req.body;
       if (!body.fileName || !body.fileData) {
         return res.status(400).json({ success: false, error: 'File name and file data are required.' });
@@ -1279,6 +1583,10 @@ app.prepare().then(() => {
 
   server.delete('/api/attachments/:id', authenticateToken, async (req: AuthRequest, res: Response) => {
     try {
+      const normRole = normalizeRoleKey(req.user!.role);
+      if (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY') {
+        return res.status(403).json({ success: false, error: 'Forbidden: Read-only role cannot delete attachments.' });
+      }
       const id = req.params.id as string;
       const deleted = erpStore.deleteAttachment(id, req.user);
       return res.json({ success: deleted, id });
@@ -1288,17 +1596,9 @@ app.prepare().then(() => {
   });
 
   // 21. Database Reset / Factory Purge - STRICTLY RESTRICTED TO SUPER ADMIN
-  server.post('/api/database/reset', authenticateToken, async (req: AuthRequest, res: Response) => {
+  server.post('/api/database/reset', requireAdmin, async (req: AuthRequest, res: Response) => {
     try {
-      const user = req.user;
-      const isSuperAdmin = user?.isSuperAdmin === true || user?.role === 'Super Admin' || user?.role === 'ADMIN';
-
-      if (!isSuperAdmin) {
-        return res.status(403).json({
-          success: false,
-          error: 'Access Denied: Only a Super Administrator has permission to factory reset all ERP data records to zero.',
-        });
-      }
+      const user = req.user!;
 
       const mode = (req.body.mode || 'blank') as 'blank' | 'defaults';
       const result = await erpStore.resetDatabase(mode, user);
@@ -1318,8 +1618,8 @@ app.prepare().then(() => {
     }
   });
 
-  // 22. Database Restore from JSON snapshot
-  server.post('/api/database/restore', authenticateToken, async (req: AuthRequest, res: Response) => {
+  // 22. Database Restore from JSON snapshot - STRICTLY RESTRICTED TO SUPER ADMIN
+  server.post('/api/database/restore', requireAdmin, async (req: AuthRequest, res: Response) => {
     try {
       const body = req.body;
       if (!body || (!body.inventory && !body.inspections && !body.modulesData)) {
@@ -1392,7 +1692,7 @@ app.prepare().then(() => {
     try {
       // Use WHATWG URL API instead of deprecated legacy url.parse()
       const host = req.headers.host || 'localhost';
-      const protocol = (req.headers['x-forwarded-proto'] as string) || 'http';
+      const protocol = (req.headers['x-forwarded-proto'] as string) || (useHttps ? 'https' : 'http');
       const url = new URL(req.url || '/', `${protocol}://${host}`);
       const query: Record<string, string | string[]> = {};
       url.searchParams.forEach((val, key) => {
@@ -1449,14 +1749,16 @@ app.prepare().then(() => {
       }
     }
     const lanIp = lanIps.find((ip) => ip.startsWith('192.168.')) || lanIps[0] || '127.0.0.1';
+    const proto = useHttps ? 'https' : 'http';
+    const wsProto = useHttps ? 'wss' : 'ws';
     console.log('===============================================================');
     console.log('       VALIANT GARMENTS QMS ERP - CENTRAL HOST RUNNING         ');
     console.log('===============================================================');
-    console.log(` > Localhost URL:      http://localhost:${port}`);
-    console.log(` > Wi-Fi / LAN URL:    http://${lanIp}:${port}`);
+    console.log(` > Localhost URL:      ${proto}://localhost:${port}`);
+    console.log(` > Wi-Fi / LAN URL:    ${proto}://${lanIp}:${port}`);
     console.log(` > Central Host Data:  ${erpStore.getStorageFilePath()}`);
-    console.log(` > WebSocket Host:     ws://${lanIp}:${port}/ws`);
-    console.log(` > Any mobile or PC on this Wi-Fi can open: http://${lanIp}:${port}`);
+    console.log(` > WebSocket Host:     ${wsProto}://${lanIp}:${port}/ws`);
+    console.log(` > Any mobile or PC on this Wi-Fi can open: ${proto}://${lanIp}:${port}`);
     console.log('===============================================================');
   });
 });

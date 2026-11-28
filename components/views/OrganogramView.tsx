@@ -34,6 +34,12 @@ import { OrganogramNode, OrganogramStatus } from '@/lib/types/modules';
 import { INITIAL_ORGANOGRAM_NODES } from '../modules/organogram/organogram-data';
 import { useLiveModuleData } from '@/hooks/use-live-module-data';
 import { useModulePermission } from '@/hooks/use-module-permission';
+import { useErpAuth } from '@/hooks/use-erp-auth';
+import {
+  trackEntityCreate,
+  trackEntityUpdate,
+  trackEntityDelete,
+} from '@/lib/services/audit-trail-service';
 import { OrganogramDetailsPage } from '../modules/organogram/OrganogramDetailsPage';
 import { OrganogramEntryPage } from '../modules/organogram/OrganogramEntryPage';
 import { DeleteOrganogramModal } from '../modules/organogram/DeleteOrganogramModal';
@@ -116,13 +122,28 @@ export function OrganogramView() {
   const handleCreateNode = (newNode: OrganogramNode) => {
     const updated = [newNode, ...nodes];
     setNodes(updated);
+    trackEntityCreate('FactoryOrganogram', newNode.id, newNode.name, newNode, {
+      userName: 'HR & Management',
+      userRole: 'ADMIN',
+      moduleName: 'Factory Organogram',
+      summary: `Added organization role ${newNode.title} (${newNode.name})`,
+    });
     setSubView({ type: 'details', node: newNode });
     showToast(`Successfully added role: ${newNode.title}`);
   };
 
   const handleUpdateNode = (updatedNode: OrganogramNode) => {
+    const existing = nodes.find((n) => n.id === updatedNode.id);
     const updated = nodes.map((n) => (n.id === updatedNode.id ? updatedNode : n));
     setNodes(updated);
+    if (existing) {
+      trackEntityUpdate('FactoryOrganogram', updatedNode.id, updatedNode.name, existing, updatedNode, {
+        userName: 'HR & Management',
+        userRole: 'ADMIN',
+        moduleName: 'Factory Organogram',
+        summary: `Updated organization role ${updatedNode.title} (${updatedNode.name})`,
+      });
+    }
     if (subView.type === 'edit' || subView.type === 'details') {
       setSubView({ type: 'details', node: updatedNode });
     }
@@ -141,6 +162,12 @@ export function OrganogramView() {
     };
     const updated = [duplicated, ...nodes];
     setNodes(updated);
+    trackEntityCreate('FactoryOrganogram', duplicated.id, duplicated.name, duplicated, {
+      userName: 'HR & Management',
+      userRole: 'ADMIN',
+      moduleName: 'Factory Organogram',
+      summary: `Duplicated organization role ${duplicated.title}`,
+    });
     setSubView({ type: 'details', node: duplicated });
     showToast(`Duplicated role: ${duplicated.title}`);
   };
@@ -148,6 +175,14 @@ export function OrganogramView() {
   const confirmDeleteNodes = () => {
     if (!deleteModal) return;
     const idsToDelete = new Set(deleteModal.nodes.map((n) => n.id));
+    for (const n of deleteModal.nodes) {
+      trackEntityDelete('FactoryOrganogram', n.id, n.name, n, {
+        userName: 'HR & Management',
+        userRole: 'ADMIN',
+        moduleName: 'Factory Organogram',
+        summary: `Deleted organization role ${n.title} (${n.name})`,
+      });
+    }
     const updated = nodes.filter((n) => !idsToDelete.has(n.id));
     setNodes(updated);
 

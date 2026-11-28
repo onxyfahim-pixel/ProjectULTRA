@@ -88,10 +88,12 @@ export function SystemHealthTab() {
 
   const fetchHostInfo = async () => {
     try {
+      const storedToken = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
+      const headers: Record<string, string> = storedToken ? { Authorization: `Bearer ${storedToken}` } : {};
       // First try /api/system-telemetry (with complete real hardware stats), fallback to /api/host-info
-      let res = await fetch('/api/system-telemetry');
+      let res = await fetch('/api/system-telemetry', { headers });
       if (!res.ok) {
-        res = await fetch('/api/host-info');
+        res = await fetch('/api/host-info', { headers });
       }
       if (res.ok) {
         const data = await res.json();
@@ -121,7 +123,10 @@ export function SystemHealthTab() {
     setIsPinging(true);
     const start = performance.now();
     try {
-      const res = await fetch('/api/system-telemetry');
+      const storedToken = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
+      const res = await fetch('/api/system-telemetry', {
+        headers: storedToken ? { Authorization: `Bearer ${storedToken}` } : {},
+      });
       const end = performance.now();
       if (res.ok) {
         const pingTime = Math.max(1, Math.round(end - start));

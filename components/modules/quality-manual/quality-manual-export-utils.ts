@@ -1,4 +1,5 @@
 import { QualityManualSection, QualityManualStatus } from '@/lib/types/modules';
+import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
   loadPdfHeaderSettings,
   renderPdfHeaderHtml,
@@ -88,7 +89,7 @@ export function exportQualityManualRegisterPdf(
 ): void {
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
-    alert('Please allow pop-ups to generate PDF exports.');
+    erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
     return;
   }
 
@@ -427,7 +428,7 @@ export function exportQualityManualRegisterCsv(
 export function exportQualityManualSinglePdf(section: QualityManualSection): void {
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
-    alert('Please allow pop-ups to generate PDF exports.');
+    erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
     return;
   }
 

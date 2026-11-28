@@ -32,6 +32,11 @@ import { MOCK_TRACEABILITY_RECORDS } from '@/lib/db/modules-mock-data';
 import { TraceabilityChain } from '@/lib/types/modules';
 import { useLiveModuleData } from '@/hooks/use-live-module-data';
 import { useModulePermission } from '@/hooks/use-module-permission';
+import {
+  trackEntityCreate,
+  trackEntityUpdate,
+  trackEntityDelete,
+} from '@/lib/services/audit-trail-service';
 
 // Subcomponents
 import { TraceabilityDetailsPage } from '../modules/traceability/TraceabilityDetailsPage';
@@ -117,11 +122,36 @@ export function TraceabilityAuditView() {
 
   // CRUD Handlers
   const handleSaveRecord = (recordToSave: TraceabilityChain) => {
-    const exists = records.some((r) => r.id === recordToSave.id);
-    if (exists) {
+    const existing = records.find((r) => r.id === recordToSave.id);
+    if (existing) {
       setRecords((prev) => prev.map((r) => (r.id === recordToSave.id ? recordToSave : r)));
+      trackEntityUpdate(
+        'BatchTraceability',
+        recordToSave.id,
+        recordToSave.garmentSerial || recordToSave.cartonBarcode,
+        existing,
+        recordToSave,
+        {
+          userName: recordToSave.inspectorName || 'Supply Chain Auditor',
+          userRole: 'QA_AUDITOR',
+          moduleName: 'Batch Traceability',
+          summary: `Updated batch traceability record ${recordToSave.garmentSerial || recordToSave.cartonBarcode}`,
+        }
+      );
     } else {
       setRecords((prev) => [recordToSave, ...prev]);
+      trackEntityCreate(
+        'BatchTraceability',
+        recordToSave.id,
+        recordToSave.garmentSerial || recordToSave.cartonBarcode,
+        recordToSave,
+        {
+          userName: recordToSave.inspectorName || 'Supply Chain Auditor',
+          userRole: 'QA_AUDITOR',
+          moduleName: 'Batch Traceability',
+          summary: `Created batch traceability record ${recordToSave.garmentSerial || recordToSave.cartonBarcode}`,
+        }
+      );
     }
     setSelectedRecord(recordToSave);
     setSubView({ type: 'details', record: recordToSave });
@@ -137,6 +167,14 @@ export function TraceabilityAuditView() {
   const confirmDelete = () => {
     if (!deleteModal || deleteModal.records.length === 0) return;
     const idsToDelete = new Set(deleteModal.records.map((r) => r.id));
+    for (const r of deleteModal.records) {
+      trackEntityDelete('BatchTraceability', r.id, r.garmentSerial || r.cartonBarcode, r, {
+        userName: r.inspectorName || 'Supply Chain Auditor',
+        userRole: 'QA_AUDITOR',
+        moduleName: 'Batch Traceability',
+        summary: `Deleted batch traceability record ${r.garmentSerial || r.cartonBarcode}`,
+      });
+    }
     setRecords((prev) => prev.filter((r) => !idsToDelete.has(r.id)));
 
     if (subView.type === 'details' && idsToDelete.has(subView.record.id)) {

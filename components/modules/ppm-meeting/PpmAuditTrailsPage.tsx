@@ -48,7 +48,10 @@ export function PpmAuditTrailsPage() {
   const refreshLogs = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/audit-logs');
+      const storedToken = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
+      const res = await fetch('/api/audit-logs', {
+        headers: storedToken ? { Authorization: `Bearer ${storedToken}` } : {},
+      });
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data.logs)) {

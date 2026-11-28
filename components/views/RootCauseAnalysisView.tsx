@@ -32,6 +32,11 @@ import { MOCK_ROOT_CAUSE_CASES } from '@/lib/db/modules-mock-data';
 import { RootCauseCase, RcaStatus, RcaSeverity } from '@/lib/types/modules';
 import { useLiveModuleData } from '@/hooks/use-live-module-data';
 import { useModulePermission } from '@/hooks/use-module-permission';
+import {
+  trackEntityCreate,
+  trackEntityUpdate,
+  trackEntityDelete,
+} from '@/lib/services/audit-trail-service';
 
 // Subcomponents
 import { RcaDetailsPage } from '../modules/root-cause/RcaDetailsPage';
@@ -121,12 +126,24 @@ export function RootCauseAnalysisView() {
 
   // CRUD Handlers
   const handleSaveCase = (savedCase: RootCauseCase) => {
-    const exists = cases.some((c) => c.id === savedCase.id);
-    if (exists) {
+    const existing = cases.find((c) => c.id === savedCase.id);
+    if (existing) {
       setCases(cases.map((c) => (c.id === savedCase.id ? savedCase : c)));
+      trackEntityUpdate('RootCauseAnalysis', savedCase.id, savedCase.caseCode, existing, savedCase, {
+        userName: (savedCase as any).leadInvestigator || 'RCA Lead',
+        userRole: 'QA_MANAGER',
+        moduleName: 'Root Cause Analysis',
+        summary: `Updated RCA case ${savedCase.caseCode} (${savedCase.problemTitle})`,
+      });
       showToast(`Updated RCA case ${savedCase.caseCode}`);
     } else {
       setCases([savedCase, ...cases]);
+      trackEntityCreate('RootCauseAnalysis', savedCase.id, savedCase.caseCode, savedCase, {
+        userName: (savedCase as any).leadInvestigator || 'RCA Lead',
+        userRole: 'QA_MANAGER',
+        moduleName: 'Root Cause Analysis',
+        summary: `Created RCA investigation ${savedCase.caseCode} (${savedCase.problemTitle})`,
+      });
       showToast(`Created new RCA investigation ${savedCase.caseCode}`);
     }
     setActiveCase(savedCase);
@@ -143,6 +160,14 @@ export function RootCauseAnalysisView() {
   const confirmDelete = () => {
     if (!deleteModal || deleteModal.cases.length === 0) return;
     const idsToDelete = new Set(deleteModal.cases.map((c) => c.id));
+    for (const c of deleteModal.cases) {
+      trackEntityDelete('RootCauseAnalysis', c.id, c.caseCode, c, {
+        userName: (c as any).leadInvestigator || 'RCA Lead',
+        userRole: 'QA_MANAGER',
+        moduleName: 'Root Cause Analysis',
+        summary: `Deleted RCA case ${c.caseCode} (${c.problemTitle})`,
+      });
+    }
     setCases((prev) => prev.filter((c) => !idsToDelete.has(c.id)));
 
     if (subView.type === 'details' && idsToDelete.has(subView.rcaCase.id)) {

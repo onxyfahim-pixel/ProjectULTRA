@@ -1,6 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { getClientAuthHeaders } from '@/lib/auth/client-auth';
+import { useErpFeedback } from '@/components/ui/ErpFeedbackProvider';
 import {
   Cloud,
   Server,
@@ -34,9 +36,14 @@ interface CloudProvider {
   bucket: string;
   region: string;
   endpoint: string;
+  accessKeyId?: string;
+  secretAccessKey?: string;
+  hasSecret?: boolean;
   status: 'connected' | 'unconfigured' | 'testing';
   isAutoBackup: boolean;
   autoSyncPhotos: boolean;
+  lastBackupAt?: string;
+  lastBackupKey?: string;
 }
 
 interface WebhookEndpoint {
@@ -59,6 +66,7 @@ interface ApiKeyItem {
 }
 
 export function CloudIntegrationTab() {
+  const { confirmAction, toast } = useErpFeedback();
   // Cloud Storage State
   const [providers, setProviders] = useState<CloudProvider[]>([
     {
@@ -69,9 +77,9 @@ export function CloudIntegrationTab() {
       bucket: 'garments-qms-ultra-apac',
       region: 'ap-southeast-1 (Singapore)',
       endpoint: 'https://s3.ap-southeast-1.amazonaws.com',
-      status: 'connected',
-      isAutoBackup: true,
-      autoSyncPhotos: true,
+      status: 'unconfigured',
+      isAutoBackup: false,
+      autoSyncPhotos: false,
     },
     {
       id: 'gcp',
@@ -104,17 +112,19 @@ export function CloudIntegrationTab() {
       iconColor: 'text-orange-500',
       bucket: 'qms-edge-cdn-assets',
       region: 'Automatic (Global)',
-      endpoint: 'https://*.r2.cloudflarestorage.com',
-      status: 'connected',
-      isAutoBackup: true,
-      autoSyncPhotos: true,
+      endpoint: 'https://<ACCOUNT_ID>.r2.cloudflarestorage.com',
+      status: 'unconfigured',
+      isAutoBackup: false,
+      autoSyncPhotos: false,
     },
   ]);
 
   // Selected Storage for editing
   const [selectedProviderId, setSelectedProviderId] = useState<'aws' | 'gcp' | 'azure' | 'r2'>('aws');
-  const [testResult, setTestResult] = useState<{ provider: string; success: boolean; latency: number } | null>(null);
+  const [testResult, setTestResult] = useState<{ provider: string; success: boolean; latency: number; message: string } | null>(null);
   const [isTestingProvider, setIsTestingProvider] = useState(false);
+  const [isBackingUpNow, setIsBackingUpNow] = useState(false);
+  const [backupResult, setBackupResult] = useState<{ success: boolean; message: string } | null>(null);
 
   // Webhooks State
   const [webhooks, setWebhooks] = useState<WebhookEndpoint[]>([
@@ -178,8 +188,13 @@ export function CloudIntegrationTab() {
   // Test Webhook Dispatcher
   const [testWebhookUrl, setTestWebhookUrl] = useState('https://webhook.site/test-qms-listener');
   const [testEvent, setTestEvent] = useState('inspection.batch_completed');
-  const [dispatchStatus, setDispatchStatus] = useState<string | null>(null);
+  const [dispatchStatus, setDispatchStatus] = useState<{ success: boolean; message: string } | null>(null);
   const [dispatching, setDispatching] = useState(false);
+  const [isAddingWebhook, setIsAddingWebhook] = useState(false);
+  const [newWhName, setNewWhName] = useState('');
+  const [newWhSystem, setNewWhSystem] = useState<'SAP' | 'Oracle NetSuite' | 'FastReact' | 'Custom'>('Custom');
+  const [newWhUrl, setNewWhUrl] = useState('');
+  const [newWhEvents, setNewWhEvents] = useState('inspection.batch_completed, order.updated');
 
   // New API Key Modal State
   const [isGeneratingKey, setIsGeneratingKey] = useState(false);
@@ -187,40 +202,246 @@ export function CloudIntegrationTab() {
   const [newKeyRole, setNewKeyRole] = useState('WAREHOUSE_INSPECTOR');
   const [newlyCreatedSecret, setNewlyCreatedSecret] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState(false);
+  const [savedNotice, setSavedNotice] = useState(false);
+
+  const CLOUD_STORAGE_KEY = 'garments_erp_cloud_integration';
+
+  const persistCloudConfig = (
+    nextState?: {
+      providers?: CloudProvider[];
+      webhooks?: WebhookEndpoint[];
+      apiKeys?: ApiKeyItem[];
+    },
+    newRawKey?: { id: string; rawKey: string }
+  ) => {
+    const payload = {
+      providers: nextState?.providers ?? providers,
+      webhooks: nextState?.webhooks ?? webhooks,
+      apiKeys: nextState?.apiKeys ?? apiKeys,
+      updatedAt: new Date().toISOString(),
+    };
+    if (typeof window !== 'undefined') {
+      try {
+        const sanitizedForBrowser = {
+          ...payload,
+          providers: payload.providers.map(({ secretAccessKey: _secret, ...rest }) => rest),
+        };
+        localStorage.setItem(CLOUD_STORAGE_KEY, JSON.stringify(sanitizedForBrowser));
+      } catch {}
+    }
+    fetch('/api/cloud/config', {
+      method: 'POST',
+      headers: getClientAuthHeaders(true),
+      body: JSON.stringify({ data: payload, ...(newRawKey ? { newRawKey } : {}) }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => {
+        if (res?.success) {
+          if (res.data?.providers) setProviders(res.data.providers);
+          setSavedNotice(true);
+          setTimeout(() => setSavedNotice(false), 2500);
+        }
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    const applyCloud = (data: any) => {
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+      if (Array.isArray(data.providers) && data.providers.length > 0) setProviders(data.providers);
+      if (Array.isArray(data.webhooks)) setWebhooks(data.webhooks);
+      if (Array.isArray(data.apiKeys)) setApiKeys(data.apiKeys);
+    };
+
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem(CLOUD_STORAGE_KEY);
+        if (raw) applyCloud(JSON.parse(raw));
+      } catch {}
+    }
+
+    fetch('/api/cloud/config', { headers: getClientAuthHeaders() })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res) => {
+        if (res?.data && !Array.isArray(res.data)) {
+          applyCloud(res.data);
+          try {
+            const sanitized = {
+              ...res.data,
+              providers: Array.isArray(res.data.providers)
+                ? res.data.providers.map(({ secretAccessKey: _secret, ...rest }: any) => rest)
+                : [],
+            };
+            localStorage.setItem(CLOUD_STORAGE_KEY, JSON.stringify(sanitized));
+          } catch {}
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const selectedProvider = providers.find((p) => p.id === selectedProviderId) || providers[0];
 
-  const handleTestStorageConnection = () => {
+  const handleTestStorageConnection = async () => {
     setIsTestingProvider(true);
     setTestResult(null);
-    setTimeout(() => {
-      setIsTestingProvider(false);
+    setBackupResult(null);
+    try {
+      const res = await fetch('/api/cloud/storage-test', {
+        method: 'POST',
+        headers: getClientAuthHeaders(true),
+        body: JSON.stringify({
+          providerId: selectedProvider.id,
+          endpoint: selectedProvider.endpoint,
+          region: selectedProvider.region,
+          bucket: selectedProvider.bucket,
+          accessKeyId: selectedProvider.accessKeyId,
+          secretAccessKey: selectedProvider.secretAccessKey,
+        }),
+      });
+      const data = await res.json();
       setTestResult({
         provider: selectedProvider.name,
-        success: true,
-        latency: Math.floor(Math.random() * 45) + 25,
+        success: Boolean(data.success),
+        latency: Number(data.latencyMs || 0),
+        message: data.message || (data.success ? 'Connected' : 'Connection failed'),
       });
-      setProviders((prev) =>
-        prev.map((p) => (p.id === selectedProviderId ? { ...p, status: 'connected' } : p))
-      );
-    }, 900);
+      if (data.data?.providers) {
+        setProviders(data.data.providers);
+      } else {
+        setProviders((prev) =>
+          prev.map((p) =>
+            p.id === selectedProviderId
+              ? { ...p, status: data.success ? ('connected' as const) : ('unconfigured' as const) }
+              : p
+          )
+        );
+      }
+    } catch (err: any) {
+      setTestResult({
+        provider: selectedProvider.name,
+        success: false,
+        latency: 0,
+        message: err?.message || 'Request failed',
+      });
+    } finally {
+      setIsTestingProvider(false);
+    }
   };
 
-  const handleTriggerWebhookTest = () => {
+  const handleBackupNow = async () => {
+    setIsBackingUpNow(true);
+    setBackupResult(null);
+    try {
+      const res = await fetch('/api/cloud/backup-now', {
+        method: 'POST',
+        headers: getClientAuthHeaders(true),
+        body: JSON.stringify({
+          providerId: selectedProvider.id,
+          endpoint: selectedProvider.endpoint,
+          region: selectedProvider.region,
+          bucket: selectedProvider.bucket,
+          accessKeyId: selectedProvider.accessKeyId,
+          secretAccessKey: selectedProvider.secretAccessKey,
+        }),
+      });
+      const data = await res.json();
+      setBackupResult({
+        success: Boolean(data.success),
+        message: data.message || (data.success ? 'Backup uploaded' : 'Backup failed'),
+      });
+      if (data.data?.providers) {
+        setProviders(data.data.providers);
+      }
+    } catch (err: any) {
+      setBackupResult({
+        success: false,
+        message: err?.message || 'Cloud backup request failed',
+      });
+    } finally {
+      setIsBackingUpNow(false);
+    }
+  };
+
+  const handleTriggerWebhookTest = async (overrideUrl?: string, webhookId?: string) => {
+    const targetUrl = overrideUrl || testWebhookUrl;
     setDispatching(true);
     setDispatchStatus(null);
-    setTimeout(() => {
+    try {
+      const res = await fetch('/api/cloud/webhook-test', {
+        method: 'POST',
+        headers: getClientAuthHeaders(true),
+        body: JSON.stringify({
+          url: targetUrl,
+          event: testEvent,
+          webhookId,
+        }),
+      });
+      const data = await res.json();
+      setDispatchStatus({
+        success: Boolean(data.success),
+        message: data.message || (data.success ? 'Delivered' : 'Delivery failed'),
+      });
+      if (webhookId) {
+        setWebhooks((prev) =>
+          prev.map((w) =>
+            w.id === webhookId
+              ? {
+                  ...w,
+                  lastPing: data.success
+                    ? `Just now (HTTP ${data.status} • ${data.latencyMs}ms)`
+                    : `Failed (${data.status ? `HTTP ${data.status}` : 'Network Error'})`,
+                }
+              : w
+          )
+        );
+      }
+    } catch (err: any) {
+      setDispatchStatus({
+        success: false,
+        message: err?.message || 'Failed to dispatch webhook',
+      });
+    } finally {
       setDispatching(false);
-      setDispatchStatus(`Successfully delivered ${testEvent} payload to endpoint (200 OK • 42ms)`);
-      setTimeout(() => setDispatchStatus(null), 5000);
-    }, 750);
+    }
+  };
+
+  const handleAddWebhook = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newWhName.trim() || !newWhUrl.trim()) return;
+    const item: WebhookEndpoint = {
+      id: `wh-${Date.now()}`,
+      name: newWhName.trim(),
+      system: newWhSystem,
+      url: newWhUrl.trim(),
+      events: newWhEvents
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+      status: 'active',
+      lastPing: 'Not tested yet',
+    };
+    const nextWebhooks = [item, ...webhooks];
+    setWebhooks(nextWebhooks);
+    persistCloudConfig({ webhooks: nextWebhooks });
+    setNewWhName('');
+    setNewWhUrl('');
+    setIsAddingWebhook(false);
+  };
+
+  const handleDeleteWebhook = (id: string) => {
+    const nextWebhooks = webhooks.filter((w) => w.id !== id);
+    setWebhooks(nextWebhooks);
+    persistCloudConfig({ webhooks: nextWebhooks });
   };
 
   const handleCreateApiKey = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newKeyName.trim()) return;
 
-    const randomSecret = `ultra_live_${Math.random().toString(36).substring(2, 10)}${Math.random().toString(36).substring(2, 10)}`;
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    const randomSecret = `ultra_live_${hex}`;
     const newKey: ApiKeyItem = {
       id: `key-${Date.now()}`,
       name: newKeyName.trim(),
@@ -230,23 +451,33 @@ export function CloudIntegrationTab() {
       lastUsed: 'Never',
     };
 
-    setApiKeys((prev) => [newKey, ...prev]);
+    const nextKeys = [newKey, ...apiKeys];
+    setApiKeys(nextKeys);
+    persistCloudConfig({ apiKeys: nextKeys }, { id: newKey.id, rawKey: randomSecret });
     setNewlyCreatedSecret(randomSecret);
     setNewKeyName('');
   };
 
-  const handleRevokeKey = (id: string) => {
-    if (confirm('Are you sure you want to revoke this API key? Applications using it will instantly lose access.')) {
-      setApiKeys((prev) => prev.filter((k) => k.id !== id));
+  const handleRevokeKey = async (id: string) => {
+    const confirmed = await confirmAction({
+      title: 'Revoke API Key',
+      message: 'Are you sure you want to revoke this API key? Applications using it will instantly lose access.',
+      confirmLabel: 'Revoke Key',
+      tone: 'danger',
+    });
+    if (confirmed) {
+      const nextKeys = apiKeys.filter((k) => k.id !== id);
+      setApiKeys(nextKeys);
+      persistCloudConfig({ apiKeys: nextKeys });
     }
   };
 
   const handleToggleWebhook = (id: string) => {
-    setWebhooks((prev) =>
-      prev.map((w) =>
-        w.id === id ? { ...w, status: w.status === 'active' ? 'paused' : 'active' } : w
-      )
+    const nextWebhooks = webhooks.map((w) =>
+      w.id === id ? { ...w, status: w.status === 'active' ? ('paused' as const) : ('active' as const) } : w
     );
+    setWebhooks(nextWebhooks);
+    persistCloudConfig({ webhooks: nextWebhooks });
   };
 
   return (
@@ -266,6 +497,18 @@ export function CloudIntegrationTab() {
         </div>
 
         <div className="flex items-center gap-2">
+          {savedNotice && (
+            <span className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
+              Saved to Server
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => persistCloudConfig()}
+            className="px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs cursor-pointer"
+          >
+            Save Cloud Settings
+          </button>
           <button
             type="button"
             onClick={() => setIsGeneratingKey(true)}
@@ -381,6 +624,24 @@ export function CloudIntegrationTab() {
               </div>
             </div>
 
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                S3-Compatible Endpoint URL
+              </label>
+              <input
+                type="url"
+                value={selectedProvider.endpoint}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setProviders((prev) =>
+                    prev.map((p) => (p.id === selectedProviderId ? { ...p, endpoint: val } : p))
+                  );
+                }}
+                placeholder="https://s3.ap-southeast-1.amazonaws.com"
+                className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-hidden focus:ring-2 focus:ring-sky-500"
+              />
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -388,38 +649,77 @@ export function CloudIntegrationTab() {
                 </label>
                 <input
                   type="password"
-                  defaultValue="AKIAIOSFODNN7EXAMPLE"
+                  placeholder="Enter Access Key ID"
+                  value={selectedProvider.accessKeyId || ''}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setProviders((prev) =>
+                      prev.map((p) => (p.id === selectedProviderId ? { ...p, accessKeyId: val } : p))
+                    );
+                  }}
                   className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-hidden focus:ring-2 focus:ring-sky-500"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Secret Access Key
+                  Secret Access Key {selectedProvider.hasSecret ? '(Saved on Server)' : ''}
                 </label>
                 <input
                   type="password"
-                  defaultValue="wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+                  placeholder={selectedProvider.hasSecret ? '•••••••• (Saved — enter new to replace)' : 'Enter Secret Access Key'}
+                  value={selectedProvider.secretAccessKey || ''}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setProviders((prev) =>
+                      prev.map((p) => (p.id === selectedProviderId ? { ...p, secretAccessKey: val } : p))
+                    );
+                  }}
                   className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-hidden focus:ring-2 focus:ring-sky-500"
                 />
               </div>
             </div>
 
-            <div className="flex items-center gap-3 pt-2">
+            <div className="flex flex-wrap items-center gap-3 pt-2">
               <button
                 type="button"
                 onClick={handleTestStorageConnection}
-                disabled={isTestingProvider}
+                disabled={isTestingProvider || isBackingUpNow}
                 className="flex items-center gap-2 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs shadow-md shadow-sky-600/20 disabled:opacity-50 cursor-pointer"
               >
                 <Zap className={`w-3.5 h-3.5 ${isTestingProvider ? 'animate-spin' : ''}`} />
-                {isTestingProvider ? 'Testing Cloud Bucket Ping...' : 'Test Storage Handshake'}
+                {isTestingProvider ? 'Testing Cloud Bucket...' : 'Test Storage Handshake'}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleBackupNow}
+                disabled={isBackingUpNow || isTestingProvider}
+                className="flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-bold text-xs disabled:opacity-50 cursor-pointer"
+              >
+                <UploadCloud className={`w-3.5 h-3.5 text-sky-600 ${isBackingUpNow ? 'animate-pulse' : ''}`} />
+                {isBackingUpNow ? 'Uploading Snapshot...' : 'Backup Now to Cloud'}
               </button>
 
               {testResult && (
-                <div className="flex items-center gap-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400 animate-in fade-in">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Handshake OK: {testResult.latency} ms roundtrip to {selectedProvider.name}</span>
+                <div
+                  className={`flex items-center gap-2 text-xs font-semibold animate-in fade-in ${
+                    testResult.success ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                  }`}
+                >
+                  {testResult.success ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
+                  <span>{testResult.message}</span>
+                </div>
+              )}
+
+              {backupResult && (
+                <div
+                  className={`flex items-center gap-2 text-xs font-semibold animate-in fade-in ${
+                    backupResult.success ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                  }`}
+                >
+                  {backupResult.success ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
+                  <span>{backupResult.message}</span>
                 </div>
               )}
             </div>
@@ -438,9 +738,11 @@ export function CloudIntegrationTab() {
                 checked={selectedProvider.autoSyncPhotos}
                 onChange={(e) => {
                   const checked = e.target.checked;
-                  setProviders((prev) =>
-                    prev.map((p) => (p.id === selectedProviderId ? { ...p, autoSyncPhotos: checked } : p))
+                  const updated = providers.map((p) =>
+                    p.id === selectedProviderId ? { ...p, autoSyncPhotos: checked } : p
                   );
+                  setProviders(updated);
+                  persistCloudConfig({ providers: updated });
                 }}
                 className="w-4 h-4 text-sky-600 rounded mt-0.5"
               />
@@ -460,9 +762,11 @@ export function CloudIntegrationTab() {
                 checked={selectedProvider.isAutoBackup}
                 onChange={(e) => {
                   const checked = e.target.checked;
-                  setProviders((prev) =>
-                    prev.map((p) => (p.id === selectedProviderId ? { ...p, isAutoBackup: checked } : p))
+                  const updated = providers.map((p) =>
+                    p.id === selectedProviderId ? { ...p, isAutoBackup: checked } : p
                   );
+                  setProviders(updated);
+                  persistCloudConfig({ providers: updated });
                 }}
                 className="w-4 h-4 text-sky-600 rounded mt-0.5"
               />
@@ -488,10 +792,71 @@ export function CloudIntegrationTab() {
               Enterprise ERP Webhook Pipelines (SAP • NetSuite • FastReact)
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Emit real-time events when fabric lots are approved, quarantine holds trigger, or production quotas shift.
+              Emit real-time signed HMAC-SHA256 HTTP POST events to external ERP or automation endpoints.
             </p>
           </div>
+          <button
+            type="button"
+            onClick={() => setIsAddingWebhook((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs cursor-pointer shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Webhook</span>
+          </button>
         </div>
+
+        {isAddingWebhook && (
+          <form onSubmit={handleAddWebhook} className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 grid grid-cols-1 md:grid-cols-4 gap-3">
+            <input
+              type="text"
+              placeholder="Webhook Name (e.g. n8n / Slack)"
+              value={newWhName}
+              onChange={(e) => setNewWhName(e.target.value)}
+              className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+              required
+            />
+            <select
+              value={newWhSystem}
+              onChange={(e) => setNewWhSystem(e.target.value as any)}
+              className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+            >
+              <option value="Custom">Custom HTTP</option>
+              <option value="SAP">SAP</option>
+              <option value="Oracle NetSuite">Oracle NetSuite</option>
+              <option value="FastReact">FastReact</option>
+            </select>
+            <input
+              type="url"
+              placeholder="https://your-endpoint.com/webhook"
+              value={newWhUrl}
+              onChange={(e) => setNewWhUrl(e.target.value)}
+              className="md:col-span-2 px-3 py-2 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+              required
+            />
+            <input
+              type="text"
+              placeholder="Events (comma-separated)"
+              value={newWhEvents}
+              onChange={(e) => setNewWhEvents(e.target.value)}
+              className="md:col-span-3 px-3 py-2 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+            />
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsAddingWebhook(false)}
+                className="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-3 py-2 text-xs font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer"
+              >
+                Save Webhook
+              </button>
+            </div>
+          </form>
+        )}
 
         <div className="space-y-3">
           {webhooks.map((wh) => (
@@ -538,14 +903,30 @@ export function CloudIntegrationTab() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-3 shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
                 <span className="text-[11px] text-slate-400 font-mono hidden sm:inline">{wh.lastPing}</span>
+                <button
+                  type="button"
+                  onClick={() => handleTriggerWebhookTest(wh.url, wh.id)}
+                  disabled={dispatching}
+                  className="px-2.5 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 transition-colors cursor-pointer"
+                >
+                  Ping
+                </button>
                 <button
                   type="button"
                   onClick={() => handleToggleWebhook(wh.id)}
                   className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition-colors cursor-pointer"
                 >
-                  {wh.status === 'active' ? 'Pause Pipeline' : 'Resume Pipeline'}
+                  {wh.status === 'active' ? 'Pause' : 'Resume'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteWebhook(wh.id)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+                  title="Delete webhook"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
@@ -585,20 +966,24 @@ export function CloudIntegrationTab() {
             </div>
           </div>
 
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
-              onClick={handleTriggerWebhookTest}
+              onClick={() => handleTriggerWebhookTest()}
               disabled={dispatching}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md shadow-indigo-600/20 cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md shadow-indigo-600/20 disabled:opacity-50 cursor-pointer"
             >
               <Send className={`w-3.5 h-3.5 ${dispatching ? 'animate-pulse' : ''}`} />
               {dispatching ? 'Dispatching Ping...' : 'Dispatch Test Payload'}
             </button>
 
             {dispatchStatus && (
-              <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 animate-in fade-in">
-                {dispatchStatus}
+              <span
+                className={`text-xs font-semibold animate-in fade-in ${
+                  dispatchStatus.success ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                }`}
+              >
+                {dispatchStatus.message}
               </span>
             )}
           </div>

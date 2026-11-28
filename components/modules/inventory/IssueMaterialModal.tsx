@@ -12,131 +12,249 @@ import {
   Factory,
 } from 'lucide-react';
 import { InventoryItem, IssueRecord } from '@/lib/types/erp';
+import { BuyerOrder } from '@/lib/types/modules';
+import { ProductionLine, ProductionSection } from '@/lib/types/production-management';
+import {
+  getProductionLines,
+  getProductionSections,
+} from '@/lib/db/production-management-store';
+import { getClientAuthHeaders } from '@/lib/auth/client-auth';
+import { useErpAuth } from '@/hooks/use-erp-auth';
 
 interface IssueMaterialModalProps {
   isOpen: boolean;
   onClose: () => void;
   onIssue: (record: IssueRecord, updatedItem: InventoryItem) => void;
   items: InventoryItem[];
+  orders?: BuyerOrder[];
   preselectedItem?: InventoryItem | null;
 }
 
-const DEPARTMENTS: {
-  id: 'CUTTING_FLOOR' | 'SEWING_LINE' | 'FINISHING_DEPT' | 'SAMPLE_SECTION';
-  label: string;
-  defaultDetails: string[];
-}[] = [
-  {
-    id: 'CUTTING_FLOOR',
-    label: 'Cutting Section (Spreading & Fusing)',
-    defaultDetails: [
-      'Cutting Spreading Table 01',
-      'Cutting Spreading Table 02',
-      'Cutting Spreading Table 03',
-      'Band Knife Cutting Machine',
-      'Fusing Machine Section 01',
-      'Fusing Machine Section 02',
-    ],
-  },
-  {
-    id: 'SEWING_LINE',
-    label: 'Sewing Production Lines',
-    defaultDetails: [
-      'Sewing Line 01 (Knit Tops)',
-      'Sewing Line 02 (Basic Polo)',
-      'Sewing Line 03 (Crewneck Tee)',
-      'Sewing Line 04 (Hoodies & Fleece)',
-      'Sewing Line 05 (Woven Shirts)',
-      'Sewing Line 06 (Chino Pants)',
-      'Sewing Line 07 (Denim 5-Pocket)',
-      'Sewing Line 08 (Cargo Shorts)',
-    ],
-  },
-  {
-    id: 'FINISHING_DEPT',
-    label: 'Finishing & Packing Floor',
-    defaultDetails: [
-      'Thread Sucking & Trimming Section',
-      'Garment Washing Plant',
-      'Steam Pressing / Ironing Table 01',
-      'Steam Pressing / Ironing Table 02',
-      'Finishing Packing Table 01',
-      'Metal Detector & Needle Check Section',
-    ],
-  },
-  {
-    id: 'SAMPLE_SECTION',
-    label: 'Sample Development Room',
-    defaultDetails: ['Sampling Line 01 (Proto / Fit)', 'Sampling Line 02 (PP / Size Set)'],
-  },
-];
+function inferIssuedToType(
+  sectionName: string
+): 'CUTTING_FLOOR' | 'SEWING_LINE' | 'FINISHING_DEPT' | 'SAMPLE_SECTION' {
+  const lower = (sectionName || '').toLowerCase();
+  if (lower.includes('cut') || lower.includes('spread') || lower.includes('fus')) {
+    return 'CUTTING_FLOOR';
+  }
+  if (lower.includes('finish') || lower.includes('pack') || lower.includes('wash') || lower.includes('iron')) {
+    return 'FINISHING_DEPT';
+  }
+  if (lower.includes('sample') || lower.includes('proto') || lower.includes('r&d')) {
+    return 'SAMPLE_SECTION';
+  }
+  return 'SEWING_LINE';
+}
 
 export function IssueMaterialModal({
   isOpen,
   onClose,
   onIssue,
   items,
+  orders = [],
   preselectedItem,
 }: IssueMaterialModalProps) {
+  const { user } = useErpAuth();
   const [selectedItemId, setSelectedItemId] = useState<string>('');
   const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null);
 
+  // Live Sections & Lines synced from Production & Quality Management Module
+  const [sections, setSections] = useState<ProductionSection[]>(() =>
+    getProductionSections().filter((s) => s.status !== 'INACTIVE')
+  );
+  const [lines, setLines] = useState<ProductionLine[]>(() =>
+    getProductionLines().filter((l) => l.status !== 'INACTIVE')
+  );
+  const [selectedSectionId, setSelectedSectionId] = useState<string>('');
+  const [selectedLineId, setSelectedLineId] = useState<string>('');
+
   const [formData, setFormData] = useState({
-    sivNumber: `SIV-2026-${Math.floor(1000 + Math.random() * 9000)}`,
+    sivNumber: `SIV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
     date: new Date().toISOString().split('T')[0],
-    issuedTo: 'CUTTING_FLOOR' as 'CUTTING_FLOOR' | 'SEWING_LINE' | 'FINISHING_DEPT' | 'SAMPLE_SECTION',
-    departmentDetail: 'Cutting Spreading Table 01',
-    poNumber: 'PO-HM-99201',
-    styleNumber: 'STY-HM-2026-01',
+    issuedTo: 'SEWING_LINE' as 'CUTTING_FLOOR' | 'SEWING_LINE' | 'FINISHING_DEPT' | 'SAMPLE_SECTION',
+    departmentDetail: '',
+    poNumber: '',
+    styleNumber: '',
+    buyerName: '',
     requisitionNumber: `REQ-${Math.floor(1000 + Math.random() * 9000)}`,
     issuedQty: 100,
-    issuedBy: 'Rafiqul Islam (Store Head)',
-    receivedByFloor: 'Kamal Hossain (Cutting Master)',
-    purpose: 'Bulk production cut lay spreading',
+    issuedBy: user?.name || 'Store Officer',
+    receivedByFloor: '',
+    purpose: 'Bulk production material requisition',
     notes: '',
   });
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Initialize or update selected item
+  // Live sync Sections & Lines from Production & Quality store + MySQL backend
   useEffect(() => {
-    if (preselectedItem) {
-      setSelectedItemId(preselectedItem.id);
-      setSelectedItem(preselectedItem);
+    const refreshFromLocal = () => {
+      setSections(getProductionSections().filter((s) => s.status !== 'INACTIVE'));
+      setLines(getProductionLines().filter((l) => l.status !== 'INACTIVE'));
+    };
+
+    refreshFromLocal();
+    window.addEventListener('erp_production_management_updated', refreshFromLocal);
+
+    if (isOpen) {
+      const headers = getClientAuthHeaders();
+      Promise.all([
+        fetch('/api/modules/production_sections', { headers }).then((r) => (r.ok ? r.json() : null)),
+        fetch('/api/modules/production_lines', { headers }).then((r) => (r.ok ? r.json() : null)),
+      ])
+        .then(([secRes, lineRes]) => {
+          if (Array.isArray(secRes?.data) && secRes.data.length > 0) {
+            setSections(secRes.data.filter((s: ProductionSection) => s.status !== 'INACTIVE'));
+            try {
+              localStorage.setItem('erp_module_production_sections', JSON.stringify(secRes.data));
+            } catch {}
+          }
+          if (Array.isArray(lineRes?.data) && lineRes.data.length > 0) {
+            setLines(lineRes.data.filter((l: ProductionLine) => l.status !== 'INACTIVE'));
+            try {
+              localStorage.setItem('erp_module_production_lines', JSON.stringify(lineRes.data));
+            } catch {}
+          }
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      window.removeEventListener('erp_production_management_updated', refreshFromLocal);
+    };
+  }, [isOpen]);
+
+  const activeSection = sections.find((s) => s.id === selectedSectionId) || sections[0] || null;
+  const linesForSection = activeSection
+    ? lines.filter(
+        (l) =>
+          l.sectionId === activeSection.id ||
+          (l.sectionName && l.sectionName.toLowerCase() === activeSection.name.toLowerCase())
+      )
+    : [];
+
+  // Keep section/line selection aligned with live Production Management data
+  useEffect(() => {
+    if (!isOpen) return;
+    const chosenSection = sections.find((s) => s.id === selectedSectionId) || sections[0];
+    if (!chosenSection) return;
+    if (chosenSection.id !== selectedSectionId) {
+      setSelectedSectionId(chosenSection.id);
+    }
+    const matchingLines = lines.filter(
+      (l) =>
+        l.sectionId === chosenSection.id ||
+        (l.sectionName && l.sectionName.toLowerCase() === chosenSection.name.toLowerCase())
+    );
+    const chosenLine = matchingLines.find((l) => l.id === selectedLineId) || matchingLines[0] || null;
+    if ((chosenLine?.id || '') !== selectedLineId) {
+      setSelectedLineId(chosenLine?.id || '');
+    }
+    const detailLabel = chosenLine
+      ? `${chosenLine.name} (${chosenSection.name}${chosenLine.unitName ? ` • ${chosenLine.unitName}` : ''})`
+      : `${chosenSection.name}${chosenSection.unitName ? ` (${chosenSection.unitName})` : ''}`;
+    const floorReceiver = chosenLine?.lineChief || chosenSection.inchargeName || 'Floor Supervisor';
+
+    setFormData((prev) => ({
+      ...prev,
+      issuedTo: inferIssuedToType(chosenSection.name),
+      departmentDetail: detailLabel,
+      receivedByFloor: prev.receivedByFloor || floorReceiver,
+    }));
+  }, [isOpen, sections, lines, selectedSectionId, selectedLineId]);
+
+  // Initialize or update selected item whenever modal opens
+  useEffect(() => {
+    if (!isOpen) return;
+    const target = preselectedItem || items[0] || null;
+    if (target) {
+      setSelectedItemId(target.id);
+      setSelectedItem(target);
+      const linkedOrd = orders.find(
+        (o) =>
+          o.id === target.buyerOrderId ||
+          (target.poNumber && o.orderNumber === target.poNumber) ||
+          (target.styleNumber && o.styleNumber === target.styleNumber)
+      );
       setFormData((prev) => ({
         ...prev,
-        styleNumber: preselectedItem.styleNumber || prev.styleNumber,
+        sivNumber: `SIV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
+        date: new Date().toISOString().split('T')[0],
+        requisitionNumber: `REQ-${Math.floor(1000 + Math.random() * 9000)}`,
+        poNumber: target.poNumber || linkedOrd?.orderNumber || orders[0]?.orderNumber || '',
+        styleNumber: target.styleNumber || linkedOrd?.styleNumber || orders[0]?.styleNumber || '',
+        buyerName: target.buyerName || linkedOrd?.buyerName || orders[0]?.buyerName || '',
+        issuedQty: Math.min(prev.issuedQty || 100, Math.max(1, target.quantityMeters || 1)),
+        issuedBy: user?.name || prev.issuedBy,
       }));
-    } else if (items.length > 0 && !selectedItemId) {
-      setSelectedItemId(items[0].id);
-      setSelectedItem(items[0]);
     }
-  }, [preselectedItem, items, selectedItemId]);
+  }, [isOpen, preselectedItem, items, orders, user?.name]);
 
   useEffect(() => {
     if (selectedItemId) {
       const itm = items.find((i) => i.id === selectedItemId);
       if (itm) {
         setSelectedItem(itm);
-        if (itm.styleNumber) {
-          setFormData((prev) => ({ ...prev, styleNumber: itm.styleNumber }));
-        }
+        const linkedOrd = orders.find(
+          (o) =>
+            o.id === itm.buyerOrderId ||
+            (itm.poNumber && o.orderNumber === itm.poNumber) ||
+            (itm.styleNumber && o.styleNumber === itm.styleNumber)
+        );
+        setFormData((prev) => ({
+          ...prev,
+          poNumber: itm.poNumber || linkedOrd?.orderNumber || prev.poNumber,
+          styleNumber: itm.styleNumber || linkedOrd?.styleNumber || prev.styleNumber,
+          buyerName: itm.buyerName || linkedOrd?.buyerName || prev.buyerName,
+        }));
       }
     }
-  }, [selectedItemId, items]);
+  }, [selectedItemId, items, orders]);
 
   if (!isOpen) return null;
 
   const currentMaxAvailable = selectedItem ? selectedItem.quantityMeters : 0;
   const currentUnit = selectedItem?.unit || 'Meters';
 
-  const handleDeptChange = (deptId: any) => {
-    const dept = DEPARTMENTS.find((d) => d.id === deptId);
+  const handleSectionChange = (sectionId: string) => {
+    setSelectedSectionId(sectionId);
+    const sec = sections.find((s) => s.id === sectionId);
+    if (!sec) return;
+    const matchingLines = lines.filter(
+      (l) =>
+        l.sectionId === sec.id ||
+        (l.sectionName && l.sectionName.toLowerCase() === sec.name.toLowerCase())
+    );
+    const firstLine = matchingLines[0] || null;
+    setSelectedLineId(firstLine?.id || '');
+    const detailLabel = firstLine
+      ? `${firstLine.name} (${sec.name}${firstLine.unitName ? ` • ${firstLine.unitName}` : ''})`
+      : `${sec.name}${sec.unitName ? ` (${sec.unitName})` : ''}`;
+
     setFormData((prev) => ({
       ...prev,
-      issuedTo: deptId,
-      departmentDetail: dept ? dept.defaultDetails[0] : '',
+      issuedTo: inferIssuedToType(sec.name),
+      departmentDetail: detailLabel,
+      receivedByFloor: firstLine?.lineChief || sec.inchargeName || prev.receivedByFloor,
     }));
+  };
+
+  const handleLineChange = (lineId: string) => {
+    setSelectedLineId(lineId);
+    const line = linesForSection.find((l) => l.id === lineId);
+    if (line && activeSection) {
+      setFormData((prev) => ({
+        ...prev,
+        departmentDetail: `${line.name} (${activeSection.name}${line.unitName ? ` • ${line.unitName}` : ''})`,
+        receivedByFloor: line.lineChief || activeSection.inchargeName || prev.receivedByFloor,
+      }));
+    } else if (activeSection) {
+      setFormData((prev) => ({
+        ...prev,
+        departmentDetail: `${activeSection.name}${activeSection.unitName ? ` (${activeSection.unitName})` : ''}`,
+        receivedByFloor: activeSection.inchargeName || prev.receivedByFloor,
+      }));
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -173,6 +291,7 @@ export function IssueMaterialModal({
       departmentDetail: formData.departmentDetail,
       poNumber: formData.poNumber,
       styleNumber: formData.styleNumber,
+      buyerName: formData.buyerName || selectedItem.buyerName,
       requisitionNumber: formData.requisitionNumber,
       issuedQty: qtyToIssue,
       unit: currentUnit,
@@ -183,26 +302,10 @@ export function IssueMaterialModal({
       approvalStatus: 'PENDING',
     };
 
-    // Calculate updated stock item
-    const newQty = selectedItem.quantityMeters - qtyToIssue;
-    const rollsDeducted =
-      selectedItem.category === 'FABRIC' && selectedItem.rollCount > 0
-        ? Math.max(0, Math.round(selectedItem.rollCount * (newQty / (selectedItem.quantityMeters || 1))))
-        : selectedItem.rollCount;
-
-    const updatedItem: InventoryItem = {
-      ...selectedItem,
-      quantityMeters: newQty,
-      rollCount: rollsDeducted,
-      lastUpdatedAt: new Date().toISOString(),
-      updatedBy: formData.issuedBy,
-    };
-
-    onIssue(newSivRecord, updatedItem);
+    // Stock deduction occurs upon formal SIV Approval in InventoryView so Reject/Pending never corrupt balances
+    onIssue(newSivRecord, selectedItem);
     onClose();
   };
-
-  const activeDeptObj = DEPARTMENTS.find((d) => d.id === formData.issuedTo);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
@@ -324,71 +427,130 @@ export function IssueMaterialModal({
             </div>
           </div>
 
-          {/* Row 2: Destination Department & Specific Section / Line */}
+          {/* Row 2: Live Destination Section & Line (Synced from Production & Quality Module) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                Destination Department *
+                Production Section / Department *{' '}
+                <span className="text-[10px] font-medium text-emerald-600">(Live Synced)</span>
               </label>
               <select
-                value={formData.issuedTo}
-                onChange={(e) => handleDeptChange(e.target.value)}
+                value={activeSection?.id || ''}
+                onChange={(e) => handleSectionChange(e.target.value)}
+                required
                 className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 border border-slate-200 focus:ring-2 focus:ring-blue-500 font-semibold text-slate-800"
               >
-                {DEPARTMENTS.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.label}
-                  </option>
-                ))}
+                {sections.length === 0 ? (
+                  <option value="">No active sections configured in Production &amp; Quality</option>
+                ) : (
+                  sections.map((sec) => (
+                    <option key={sec.id} value={sec.id}>
+                      [{sec.sectionCode}] {sec.name} ({sec.unitName}
+                      {sec.floor ? ` • ${sec.floor}` : ''})
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                Specific Sewing Line / Cutting Table *
+                Specific Production Line *{' '}
+                <span className="text-[10px] font-medium text-slate-500">
+                  ({linesForSection.length} line{linesForSection.length === 1 ? '' : 's'} in section)
+                </span>
               </label>
-              <select
-                value={formData.departmentDetail}
-                onChange={(e) => setFormData({ ...formData, departmentDetail: e.target.value })}
-                className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 border border-slate-200 focus:ring-2 focus:ring-blue-500 font-medium"
-              >
-                {activeDeptObj?.defaultDetails.map((det) => (
-                  <option key={det} value={det}>
-                    {det}
-                  </option>
-                ))}
-              </select>
+              {linesForSection.length > 0 ? (
+                <select
+                  value={selectedLineId}
+                  onChange={(e) => handleLineChange(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 border border-slate-200 focus:ring-2 focus:ring-blue-500 font-medium text-slate-800"
+                >
+                  {linesForSection.map((line) => (
+                    <option key={line.id} value={line.id}>
+                      {line.name} [{line.lineCode}] — {line.unitName}
+                      {line.lineChief ? ` (Chief: ${line.lineChief})` : ''}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  value={formData.departmentDetail}
+                  onChange={(e) => setFormData({ ...formData, departmentDetail: e.target.value })}
+                  placeholder="Section general floor / enter specific table or line"
+                  required
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 border border-slate-200 focus:ring-2 focus:ring-blue-500 font-medium text-slate-800"
+                />
+              )}
             </div>
           </div>
 
-          {/* Row 3: Target PO Number & Style Reference */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Buyer PO # Reference *
-              </label>
-              <input
-                type="text"
-                value={formData.poNumber}
-                onChange={(e) => setFormData({ ...formData, poNumber: e.target.value })}
-                placeholder="PO-HM-99201"
-                required
-                className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 border border-slate-200 focus:ring-2 focus:ring-blue-500 font-mono"
-              />
-            </div>
+          {/* Row 3: Target PO Number & Style Reference (Linked to Active Buyer Orders) */}
+          <div className="space-y-2.5">
+            {orders.length > 0 && (
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Link to Active Buyer Order
+                </label>
+                <select
+                  value={
+                    orders.find(
+                      (o) =>
+                        o.orderNumber === formData.poNumber && o.styleNumber === formData.styleNumber
+                    )?.id || ''
+                  }
+                  onChange={(e) => {
+                    const ord = orders.find((o) => o.id === e.target.value);
+                    if (ord) {
+                      setFormData((prev) => ({
+                        ...prev,
+                        poNumber: ord.orderNumber,
+                        styleNumber: ord.styleNumber,
+                        buyerName: ord.buyerName,
+                      }));
+                    }
+                  }}
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-blue-50/60 border border-blue-200 focus:ring-2 focus:ring-blue-500 font-semibold text-slate-800"
+                >
+                  <option value="">-- Select Buyer Order (optional) --</option>
+                  {orders.map((ord) => (
+                    <option key={ord.id} value={ord.id}>
+                      {ord.orderNumber} • {ord.styleNumber} ({ord.buyerName})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Target Garment Style # *
-              </label>
-              <input
-                type="text"
-                value={formData.styleNumber}
-                onChange={(e) => setFormData({ ...formData, styleNumber: e.target.value })}
-                placeholder="STY-HM-2026-01"
-                required
-                className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 border border-slate-200 focus:ring-2 focus:ring-blue-500 font-mono"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Buyer PO # Reference *
+                </label>
+                <input
+                  type="text"
+                  value={formData.poNumber}
+                  onChange={(e) => setFormData({ ...formData, poNumber: e.target.value })}
+                  placeholder="Enter or select Buyer PO #"
+                  required
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 border border-slate-200 focus:ring-2 focus:ring-blue-500 font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Target Garment Style # *
+                </label>
+                <input
+                  type="text"
+                  value={formData.styleNumber}
+                  onChange={(e) => setFormData({ ...formData, styleNumber: e.target.value })}
+                  placeholder="Enter or select Style #"
+                  required
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 border border-slate-200 focus:ring-2 focus:ring-blue-500 font-mono"
+                />
+              </div>
             </div>
           </div>
 

@@ -1,4 +1,5 @@
 import { PpmMeetingItem, PpmStatus } from '@/lib/types/modules';
+import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
   loadPdfHeaderSettings,
   renderPdfHeaderHtml,
@@ -134,7 +135,7 @@ export function exportPpmRegisterPdf(
 ): void {
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
-    alert('Please allow pop-ups to generate PDF exports.');
+    erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
     return;
   }
 
@@ -389,7 +390,7 @@ export function exportPpmSinglePdf(
 ): void {
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
-    alert('Please allow pop-ups to generate PDF exports.');
+    erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
     return;
   }
 

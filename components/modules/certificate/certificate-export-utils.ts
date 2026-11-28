@@ -1,4 +1,5 @@
 import { FactoryCertificate } from '@/lib/types/modules';
+import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import { loadPdfHeaderSettings, renderPdfHeaderHtml, getModuleExportConfig } from '@/lib/pdf/pdf-header-store';
 
 /**
@@ -77,7 +78,7 @@ export function exportCertificateRegisterPdf(
 ): void {
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
-    alert('Please allow pop-ups to generate PDF exports.');
+    erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
     return;
   }
 
@@ -493,7 +494,7 @@ export function exportCertificateRegisterCsv(
 export function exportCertificateSinglePdf(cert: FactoryCertificate): void {
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
-    alert('Please allow pop-ups to generate PDF exports.');
+    erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
     return;
   }
 

@@ -33,6 +33,11 @@ import { QualityGoal, GoalPillar, GoalStatus, GoalPriority } from '@/lib/types/m
 import { INITIAL_QUALITY_GOALS, GOAL_PILLAR_CONFIG } from '../modules/quality-goals/quality-goals-data';
 import { useLiveModuleData } from '@/hooks/use-live-module-data';
 import { useModulePermission } from '@/hooks/use-module-permission';
+import {
+  trackEntityCreate,
+  trackEntityUpdate,
+  trackEntityDelete,
+} from '@/lib/services/audit-trail-service';
 import { QualityGoalDetailsPage } from '../modules/quality-goals/QualityGoalDetailsPage';
 import { QualityGoalEntryPage } from '../modules/quality-goals/QualityGoalEntryPage';
 import { DeleteGoalModal } from '../modules/quality-goals/DeleteGoalModal';
@@ -75,28 +80,9 @@ export function QualityGoalsView() {
   const [exportSelectedGoals, setExportSelectedGoals] = useState<QualityGoal[]>([]);
   const [singleExportGoal, setSingleExportGoal] = useState<QualityGoal | null>(null);
 
-  // LocalStorage Persistence
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('erp_quality_goals_v1');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setGoals(parsed);
-        }
-      }
-    } catch {
-      // Ignore
-    }
-  }, []);
-
+  // Persist updates via useLiveModuleData (syncs to localStorage, server API & WebSockets)
   const saveGoals = (updated: QualityGoal[]) => {
     setGoals(updated);
-    try {
-      localStorage.setItem('erp_quality_goals_v1', JSON.stringify(updated));
-    } catch {
-      // Ignore
-    }
   };
 
   const showToast = (msg: string) => {
@@ -156,12 +142,26 @@ export function QualityGoalsView() {
     };
     const updated = [duplicated, ...goals];
     saveGoals(updated);
+    trackEntityCreate('QualityObjectivesGoals', duplicated.id, duplicated.goalCode, duplicated, {
+      userName: duplicated.ownerName || 'Quality Manager',
+      userRole: 'QA_MANAGER',
+      moduleName: 'Quality Objectives & Goals',
+      summary: `Duplicated quality objective ${duplicated.goalCode} (${duplicated.goalTitle})`,
+    });
     showToast(`Created duplicate objective ${duplicated.goalCode}`);
   };
 
   // Delete Handler
   const handleConfirmDelete = () => {
     const idsToDelete = new Set(deleteModalState.goals.map((g) => g.id));
+    for (const g of deleteModalState.goals) {
+      trackEntityDelete('QualityObjectivesGoals', g.id, g.goalCode, g, {
+        userName: g.ownerName || 'Quality Manager',
+        userRole: 'QA_MANAGER',
+        moduleName: 'Quality Objectives & Goals',
+        summary: `Deleted quality objective ${g.goalCode} (${g.goalTitle})`,
+      });
+    }
     const updated = goals.filter((g) => !idsToDelete.has(g.id));
     saveGoals(updated);
     setDeleteModalState({ isOpen: false, goals: [] });
@@ -173,8 +173,17 @@ export function QualityGoalsView() {
 
   // Update Single Goal
   const handleUpdateGoal = (updatedGoal: QualityGoal) => {
+    const existing = goals.find((g) => g.id === updatedGoal.id);
     const updated = goals.map((g) => (g.id === updatedGoal.id ? updatedGoal : g));
     saveGoals(updated);
+    if (existing) {
+      trackEntityUpdate('QualityObjectivesGoals', updatedGoal.id, updatedGoal.goalCode, existing, updatedGoal, {
+        userName: updatedGoal.ownerName || 'Quality Manager',
+        userRole: 'QA_MANAGER',
+        moduleName: 'Quality Objectives & Goals',
+        summary: `Updated quality objective ${updatedGoal.goalCode} (${updatedGoal.goalTitle})`,
+      });
+    }
   };
 
   // Toggle Milestone from Cross-Goal Milestone Roadmap
@@ -437,7 +446,7 @@ export function QualityGoalsView() {
     <div className="space-y-6">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
+        <div className="fixed top-16 sm:top-5 inset-x-3 sm:inset-x-auto sm:right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-400" />
           <span>{toastMessage}</span>
         </div>
@@ -485,6 +494,12 @@ export function QualityGoalsView() {
           onSave={(newGoal) => {
             const updated = [newGoal, ...goals];
             saveGoals(updated);
+            trackEntityCreate('QualityObjectivesGoals', newGoal.id, newGoal.goalCode, newGoal, {
+              userName: newGoal.ownerName || 'Quality Manager',
+              userRole: 'QA_MANAGER',
+              moduleName: 'Quality Objectives & Goals',
+              summary: `Created quality objective ${newGoal.goalCode || newGoal.goalTitle}`,
+            });
             setSubView({ type: 'details', goal: newGoal });
             showToast(`Created quality objective ${newGoal.goalCode || newGoal.goalTitle}`);
           }}

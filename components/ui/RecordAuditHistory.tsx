@@ -27,6 +27,7 @@ import { AuditLog, RecordChangeDiff, RecordViewEntry, RecordViewStats } from '@/
 import {
   trackEntityView,
   getAuditHistoryForEntity,
+  syncEntityAuditLogs,
   getViewStatsForEntity,
   AUDIT_LOGS_UPDATED_EVENT,
   RECORD_VIEWS_UPDATED_EVENT,
@@ -77,9 +78,9 @@ export function RecordAuditHistory({
   const propUpdater = propUpdatedBy || lastUpdatedBy;
   const { user } = useErpAuth();
   const [activeTab, setActiveTab] = useState<'timeline' | 'diffs' | 'views'>('timeline');
-  const [logs, setLogs] = useState<AuditLog[]>(() => getAuditHistoryForEntity(entity, entityId));
+  const [logs, setLogs] = useState<AuditLog[]>(() => getAuditHistoryForEntity(entity, entityId, entityCode));
   const [viewStats, setViewStats] = useState<RecordViewStats>(() => getViewStatsForEntity(entity, entityId));
-  const [isExpanded, setIsExpanded] = useState<boolean>(true);
+  const [isExpanded, setIsExpanded] = useState<boolean>(false);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
 
   // Track view on initial mount and update live stats
@@ -100,11 +101,16 @@ export function RecordAuditHistory({
       },
     });
     setViewStats(stats);
-    setLogs(getAuditHistoryForEntity(entity, entityId));
+    setLogs(getAuditHistoryForEntity(entity, entityId, entityCode));
+
+    // Sync any server-side / MySQL audit logs for this record
+    syncEntityAuditLogs(entity, entityId, entityCode).then((synced) => {
+      setLogs(synced);
+    });
 
     // Listen for live audit updates
     const handleLogsUpdate = () => {
-      setLogs(getAuditHistoryForEntity(entity, entityId));
+      setLogs(getAuditHistoryForEntity(entity, entityId, entityCode));
     };
 
     const handleViewsUpdate = () => {
@@ -122,23 +128,31 @@ export function RecordAuditHistory({
 
   // Derive creation trace
   const creationTrace = useMemo(() => {
-    const createLog = logs.find((l) => l.action === 'CREATE');
+    const createLog = logs.find((l) => l.action === 'CREATE' || l.action.startsWith('CREATE_'));
     return {
-      author: propCreatedBy || createLog?.performedBy || 'System Administrator',
-      role: propCreatedByRole || createLog?.userRole || 'ADMIN',
-      timestamp: propCreatedAt || createLog?.timestamp || '2026-09-01T08:00:00.000Z',
+      author: createLog?.performedBy || propCreatedBy || 'System Administrator',
+      role: createLog?.userRole || propCreatedByRole || 'ADMIN',
+      timestamp: createLog?.timestamp || propCreatedAt || '2026-09-01T08:00:00.000Z',
     };
   }, [logs, propCreatedBy, propCreatedByRole, propCreatedAt]);
 
   // Derive last edit trace
   const editTrace = useMemo(() => {
-    const editLogs = logs.filter((l) => l.action !== 'CREATE' && l.action !== 'VIEW');
+    const editLogs = logs.filter((l) => l.action !== 'CREATE' && !l.action.startsWith('CREATE_') && l.action !== 'VIEW');
     const latestEdit = editLogs[0];
+    if (latestEdit) {
+      return {
+        author: latestEdit.performedBy,
+        role: latestEdit.userRole,
+        timestamp: latestEdit.timestamp,
+        action: latestEdit.action,
+      };
+    }
     return {
-      author: propUpdater || latestEdit?.performedBy || creationTrace.author,
-      role: propUpdatedByRole || latestEdit?.userRole || creationTrace.role,
-      timestamp: propUpdated || latestEdit?.timestamp || creationTrace.timestamp,
-      action: latestEdit?.action || 'Initial Creation',
+      author: propUpdater || creationTrace.author,
+      role: propUpdatedByRole || creationTrace.role,
+      timestamp: propUpdated || creationTrace.timestamp,
+      action: 'Initial Creation',
     };
   }, [logs, propUpdater, propUpdatedByRole, propUpdated, creationTrace]);
 
@@ -533,7 +547,9 @@ export function RecordAuditHistory({
                           </td>
                           <td className="py-2.5 px-3 text-emerald-600 dark:text-emerald-400 font-mono font-bold">
                             <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/60 dark:border-emerald-900/60">
-                              {String(item.diff.newValue)}
+                              {item.diff.newValue !== null && item.diff.newValue !== undefined
+                                ? String(item.diff.newValue)
+                                : 'Cleared / Empty'}
                             </span>
                           </td>
                           <td className="py-2.5 px-3 text-slate-700 dark:text-slate-300">

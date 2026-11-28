@@ -1,4 +1,5 @@
 import { FactoryEventItem, EventStatus } from '@/lib/types/modules';
+import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
   loadPdfHeaderSettings,
   renderPdfHeaderHtml,
@@ -93,7 +94,7 @@ export function exportEventRegisterPdf(
 ): void {
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
-    alert('Please allow pop-ups to generate PDF exports.');
+    erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
     return;
   }
 
@@ -494,7 +495,7 @@ export function exportEventRegisterExcel(events: FactoryEventItem[]): void {
 export function exportSingleEventPdf(event: FactoryEventItem): void {
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
-    alert('Please allow pop-ups to generate PDF exports.');
+    erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
     return;
   }
 

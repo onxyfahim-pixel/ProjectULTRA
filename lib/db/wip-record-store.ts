@@ -6,7 +6,6 @@ import {
   calculateRecordCheckedQty,
   SewingProductionTrackSummary,
 } from '@/lib/db/production-records-store';
-import { INITIAL_INSPECTIONS } from '@/lib/db/mock-data';
 
 export const WIP_RECORDS_UPDATED_EVENT = 'erp_wip_records_updated';
 
@@ -17,20 +16,19 @@ const STORAGE_KEYS = {
 };
 
 /**
- * Get all inspection records from storage with mock fallback
+ * Get all inspection records from storage without injecting fake mock records
  */
 export function getStoredInspections(): InspectionRecord[] {
-  if (typeof window === 'undefined') return INITIAL_INSPECTIONS;
+  if (typeof window === 'undefined') return [];
   try {
     if (localStorage.getItem('erp_zero_state') === 'true') return [];
     const raw = localStorage.getItem(STORAGE_KEYS.INSPECTIONS);
     if (!raw) {
-      localStorage.setItem(STORAGE_KEYS.INSPECTIONS, JSON.stringify(INITIAL_INSPECTIONS));
-      return INITIAL_INSPECTIONS;
+      return [];
     }
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) return parsed;
-    return INITIAL_INSPECTIONS;
+    return [];
   } catch {
     return [];
   }

@@ -2,18 +2,25 @@
 
 import React, { useState } from 'react';
 import {
-  FileSpreadsheet,
-  TrendingUp,
+  Activity,
   ArrowRight,
-  Factory,
   BarChart3,
   CalendarCheck,
+  PackageCheck,
+  ShieldAlert,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
 import { DailyProductionReportPage } from '../modules/reports/DailyProductionReportPage';
+import { RejectStatusReportPage } from '../modules/reports/RejectStatusReportPage';
+import { DhuDefectStatusReportPage } from '../modules/reports/DhuDefectStatusReportPage';
+import { OrderStatusReportPage } from '../modules/reports/OrderStatusReportPage';
 
-export type ReportSubmoduleType = 'none' | 'daily-production';
+export type ReportSubmoduleType =
+  | 'none'
+  | 'daily-production'
+  | 'reject-status'
+  | 'dhu-defect'
+  | 'order-status';
 
 export function ReportAndAnalysisView() {
   const [activeSubmodule, setActiveSubmodule] = useState<ReportSubmoduleType>('none');
@@ -21,6 +28,18 @@ export function ReportAndAnalysisView() {
   // If Daily Production Report is clicked, open the separate dedicated record page
   if (activeSubmodule === 'daily-production') {
     return <DailyProductionReportPage onBack={() => setActiveSubmodule('none')} />;
+  }
+
+  if (activeSubmodule === 'reject-status') {
+    return <RejectStatusReportPage onBack={() => setActiveSubmodule('none')} />;
+  }
+
+  if (activeSubmodule === 'dhu-defect') {
+    return <DhuDefectStatusReportPage onBack={() => setActiveSubmodule('none')} />;
+  }
+
+  if (activeSubmodule === 'order-status') {
+    return <OrderStatusReportPage onBack={() => setActiveSubmodule('none')} />;
   }
 
   return (
@@ -57,7 +76,7 @@ export function ReportAndAnalysisView() {
           <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Available Report Submodules
           </h2>
-          <span className="text-xs text-slate-400 font-semibold">1 Submodule Active</span>
+          <span className="text-xs text-slate-400 font-semibold">4 Submodules Active</span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -95,6 +114,117 @@ export function ReportAndAnalysisView() {
             <div className="pt-6 mt-4 border-t border-slate-100 dark:border-slate-700/60 flex items-center justify-between text-xs font-bold text-blue-600 dark:text-blue-400">
               <span className="group-hover:underline">Open Record Page</span>
               <div className="w-8 h-8 rounded-full bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center group-hover:translate-x-1 transition-transform">
+                <ArrowRight className="w-4 h-4" />
+              </div>
+            </div>
+          </div>
+
+          {/* Reject Status Report Card */}
+          <div
+            onClick={() => setActiveSubmodule('reject-status')}
+            className="group relative p-6 rounded-2xl bg-white dark:bg-slate-800/90 border-2 border-slate-200/80 dark:border-slate-700/80 hover:border-rose-500 dark:hover:border-rose-500 shadow-sm hover:shadow-xl hover:shadow-rose-500/10 transition-all duration-200 cursor-pointer flex flex-col justify-between overflow-hidden"
+          >
+            <div className="absolute -right-12 -top-12 w-32 h-32 rounded-full bg-rose-500/10 group-hover:bg-rose-500/20 blur-2xl transition-all duration-300 pointer-events-none" />
+
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-rose-500 to-orange-600 text-white flex items-center justify-center shadow-md shadow-rose-500/30 group-hover:scale-110 group-hover:rotate-1 transition-all duration-200">
+                  <ShieldAlert className="w-7 h-7" />
+                </div>
+
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  Live Sync
+                </span>
+              </div>
+
+              <div>
+                <h3 className="text-lg font-black text-slate-900 dark:text-white group-hover:text-rose-600 dark:group-hover:text-rose-400 transition-colors">
+                  Reject Status Report
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
+                  Unrecoverable scrap rejects, DHU defects, rework recovery, top defect reasons, and 1st &ndash; 15th hour reject ledger synced live from Production &amp; Quality records.
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-6 mt-4 border-t border-slate-100 dark:border-slate-700/60 flex items-center justify-between text-xs font-bold text-rose-600 dark:text-rose-400">
+              <span className="group-hover:underline">Open Reject Report</span>
+              <div className="w-8 h-8 rounded-full bg-rose-50 dark:bg-rose-950/60 flex items-center justify-center group-hover:translate-x-1 transition-transform">
+                <ArrowRight className="w-4 h-4" />
+              </div>
+            </div>
+          </div>
+
+          {/* DHU & Defect Status Report Card */}
+          <div
+            onClick={() => setActiveSubmodule('dhu-defect')}
+            className="group relative p-6 rounded-2xl bg-white dark:bg-slate-800/90 border-2 border-slate-200/80 dark:border-slate-700/80 hover:border-amber-500 dark:hover:border-amber-500 shadow-sm hover:shadow-xl hover:shadow-amber-500/10 transition-all duration-200 cursor-pointer flex flex-col justify-between overflow-hidden"
+          >
+            <div className="absolute -right-12 -top-12 w-32 h-32 rounded-full bg-amber-500/10 group-hover:bg-amber-500/20 blur-2xl transition-all duration-300 pointer-events-none" />
+
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center shadow-md shadow-amber-500/30 group-hover:scale-110 group-hover:rotate-1 transition-all duration-200">
+                  <Activity className="w-7 h-7" />
+                </div>
+
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  Live Sync
+                </span>
+              </div>
+
+              <div>
+                <h3 className="text-lg font-black text-slate-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+                  DHU &amp; Defect Status Report
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
+                  Line-by-line DHU%, RFT%, defect Pareto reasons, rework recovery, and 1st &ndash; 15th hour defect ledger synced live from Production &amp; Quality records.
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-6 mt-4 border-t border-slate-100 dark:border-slate-700/60 flex items-center justify-between text-xs font-bold text-amber-600 dark:text-amber-400">
+              <span className="group-hover:underline">Open DHU &amp; Defect Report</span>
+              <div className="w-8 h-8 rounded-full bg-amber-50 dark:bg-amber-950/60 flex items-center justify-center group-hover:translate-x-1 transition-transform">
+                <ArrowRight className="w-4 h-4" />
+              </div>
+            </div>
+          </div>
+
+          {/* Order Status Report Card */}
+          <div
+            onClick={() => setActiveSubmodule('order-status')}
+            className="group relative p-6 rounded-2xl bg-white dark:bg-slate-800/90 border-2 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 dark:hover:border-emerald-500 shadow-sm hover:shadow-xl hover:shadow-emerald-500/10 transition-all duration-200 cursor-pointer flex flex-col justify-between overflow-hidden"
+          >
+            <div className="absolute -right-12 -top-12 w-32 h-32 rounded-full bg-emerald-500/10 group-hover:bg-emerald-500/20 blur-2xl transition-all duration-300 pointer-events-none" />
+
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-md shadow-emerald-500/30 group-hover:scale-110 group-hover:rotate-1 transition-all duration-200">
+                  <PackageCheck className="w-7 h-7" />
+                </div>
+
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  Live Sync
+                </span>
+              </div>
+
+              <div>
+                <h3 className="text-lg font-black text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                  Order Status Report
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
+                  Buyer Order PO progress, FOB contract value, Cutting-to-Shipment WIP stages, BOM readiness, and delivery risk synced live from Buyer &amp; Order module.
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-6 mt-4 border-t border-slate-100 dark:border-slate-700/60 flex items-center justify-between text-xs font-bold text-emerald-600 dark:text-emerald-400">
+              <span className="group-hover:underline">Open Order Status Report</span>
+              <div className="w-8 h-8 rounded-full bg-emerald-50 dark:bg-emerald-950/60 flex items-center justify-center group-hover:translate-x-1 transition-transform">
                 <ArrowRight className="w-4 h-4" />
               </div>
             </div>

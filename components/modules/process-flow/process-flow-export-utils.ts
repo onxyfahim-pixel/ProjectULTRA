@@ -1,4 +1,5 @@
 import { ProcessFlowChart, ProcessFlowStatus } from '@/lib/types/modules';
+import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
   loadPdfHeaderSettings,
   renderPdfHeaderHtml,
@@ -85,7 +86,7 @@ export function exportProcessFlowRegisterPdf(
 ): void {
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
-    alert('Please allow pop-ups to generate PDF exports.');
+    erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
     return;
   }
 
@@ -505,7 +506,7 @@ export function exportProcessFlowRegisterCsv(
 export function exportProcessFlowSinglePdf(flow: ProcessFlowChart): void {
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
-    alert('Please allow pop-ups to generate PDF exports.');
+    erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
     return;
   }
 

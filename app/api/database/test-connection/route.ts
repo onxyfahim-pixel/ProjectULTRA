@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { mysqlManager } from '@/lib/db/mysql-client';
+import { requireAdmin } from '@/lib/auth/server-auth';
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = requireAdmin(req);
+    if (auth.errorResponse) return auth.errorResponse;
     const body = await req.json();
     const { host = 'localhost', port = 3306, user = 'root', password = '', database = 'garments_erp' } = body;
 

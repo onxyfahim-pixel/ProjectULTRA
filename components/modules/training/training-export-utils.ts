@@ -1,4 +1,5 @@
 import { TrainingMatrixItem } from '@/lib/types/modules';
+import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
   loadPdfHeaderSettings,
   renderPdfHeaderHtml,
@@ -76,7 +77,7 @@ export function exportTrainingMatrixPdf(
 ): void {
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
-    alert('Please allow pop-ups to generate PDF exports.');
+    erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
     return;
   }
 
@@ -300,20 +301,20 @@ export function exportTrainingMatrixPdf(
         </table>
 
         ${renderPdfFooterSignaturesHtml(pdfSettings, {
-          signatureMode: options?.signatureMode,
-          slot1Override: {
-            title: 'Prepared By',
-            designation: 'Training Coordinator / HR Officer',
-          },
-          slot2Override: {
-            title: 'Reviewed By',
-            designation: 'Quality Assurance Manager',
-          },
-          slot3Override: {
-            title: 'Approved By',
-            designation: 'General Manager / Operations Head',
-          },
-        })}
+    signatureMode: options?.signatureMode,
+    slot1Override: {
+      title: 'Prepared By',
+      designation: 'Training Coordinator / HR Officer',
+    },
+    slot2Override: {
+      title: 'Reviewed By',
+      designation: 'Quality Assurance Manager',
+    },
+    slot3Override: {
+      title: 'Approved By',
+      designation: 'General Manager / Operations Head',
+    },
+  })}
 
         <script>
           window.onload = function() {
@@ -356,9 +357,8 @@ export function exportTrainingMatrixExcel(
       <td>${c.trainerName}</td>
       <td>${c.frequency}</td>
       <td style="text-align: center; font-weight: bold;">${c.trainedCount || 0}</td>
-      <td style="text-align: center; font-weight: bold; ${
-        (c.passRatePercent || 0) >= 80 ? 'color: #15803d;' : 'color: #be123c;'
-      }">${c.passRatePercent || 0}%</td>
+      <td style="text-align: center; font-weight: bold; ${(c.passRatePercent || 0) >= 80 ? 'color: #15803d;' : 'color: #be123c;'
+        }">${c.passRatePercent || 0}%</td>
       <td>${c.nextScheduledDate || ''}</td>
       <td>${c.venue || ''}</td>
       <td>${c.durationHours || 0} hrs</td>
@@ -456,7 +456,7 @@ export function exportSingleTrainingPdf(
 ): void {
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
-    alert('Please allow pop-ups to generate PDF exports.');
+    erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
     return;
   }
 
@@ -711,9 +711,8 @@ export function exportSingleTrainingPdf(
         </div>
 
         <div class="section-title">3. Sample Candidate Attendance & Competency Evaluation (Recent Cohort)</div>
-        ${
-          course.attendees && course.attendees.length > 0
-            ? `
+        ${course.attendees && course.attendees.length > 0
+      ? `
           <table>
             <thead>
               <tr>
@@ -731,25 +730,22 @@ export function exportSingleTrainingPdf(
             </tbody>
           </table>
         `
-            : `
+      : `
           <div class="card-box" style="text-align: center; color: #64748b; font-style: italic;">
             Active curriculum scheduled for execution. Complete trainee roster recorded in QMS database.
           </div>
         `
-        }
+    }
 
-        ${
-          options?.includeImages !== false &&
-          (course.imageUrl || (course.evidenceImages && course.evidenceImages.length > 0))
-            ? `
+        ${options?.includeImages !== false &&
+      (course.imageUrl || (course.evidenceImages && course.evidenceImages.length > 0))
+      ? `
           <div class="section-title">4. Official Training Photographic Evidence & Session Media</div>
           <div style="page-break-inside: avoid; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; background: #f8fafc; margin-bottom: 14px;">
-            ${
-              course.imageUrl
-                ? `
-              <div style="text-align: center; margin-bottom: ${
-                course.evidenceImages && course.evidenceImages.length > 0 ? '12px' : '0'
-              };">
+            ${course.imageUrl
+        ? `
+              <div style="text-align: center; margin-bottom: ${course.evidenceImages && course.evidenceImages.length > 0 ? '12px' : '0'
+        };">
                 <img
                   src="${course.imageUrl}"
                   alt="Training Session Photo"
@@ -759,29 +755,25 @@ export function exportSingleTrainingPdf(
                   Primary Training Session Demonstration Record: ${course.title}
                 </div>
                 <div style="font-size: 9px; color: #64748b; font-family: monospace; margin-top: 2px;">
-                  Lead Instructor: ${course.trainerName} • Venue: ${
-                    course.venue || 'Training Facility'
-                  } • Session Date: ${course.nextScheduledDate || 'Certified'}
+                  Lead Instructor: ${course.trainerName} • Venue: ${course.venue || 'Training Facility'
+        } • Session Date: ${course.nextScheduledDate || 'Certified'}
                 </div>
               </div>
             `
-                : ''
-            }
-            ${
-              course.evidenceImages && course.evidenceImages.length > 0
-                ? `
-              <div style="border-top: ${
-                course.imageUrl ? '1px dashed #cbd5e1; padding-top: 10px;' : 'none;'
-              }">
+        : ''
+      }
+            ${course.evidenceImages && course.evidenceImages.length > 0
+        ? `
+              <div style="border-top: ${course.imageUrl ? '1px dashed #cbd5e1; padding-top: 10px;' : 'none;'
+        }">
                 <div style="font-size: 10px; font-weight: 700; color: #334155; margin-bottom: 6px;">
-                  Classroom Practical Activity & Demonstration Evidence (${
-                    course.evidenceImages.length
-                  } Photo${course.evidenceImages.length > 1 ? 's' : ''}):
+                  Classroom Practical Activity & Demonstration Evidence (${course.evidenceImages.length
+        } Photo${course.evidenceImages.length > 1 ? 's' : ''}):
                 </div>
                 <div style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-start;">
                   ${course.evidenceImages
-                    .map(
-                      (imgUrl, idx) => `
+          .map(
+            (imgUrl, idx) => `
                     <div style="border: 1px solid #cbd5e1; border-radius: 6px; overflow: hidden; background: #ffffff; padding: 3px; box-shadow: 0 1px 2px rgba(0,0,0,0.05);">
                       <img
                         src="${imgUrl}"
@@ -793,33 +785,33 @@ export function exportSingleTrainingPdf(
                       </div>
                     </div>
                   `
-                    )
-                    .join('')}
+          )
+          .join('')}
                 </div>
               </div>
             `
-                : ''
-            }
+        : ''
+      }
           </div>
         `
-            : ''
-        }
+      : ''
+    }
 
         ${renderPdfFooterSignaturesHtml(pdfSettings, {
-          signatureMode: options?.signatureMode,
-          slot1Override: {
-            title: 'Lead Instructor',
-            designation: 'Curriculum Delivery',
-          },
-          slot2Override: {
-            title: 'Head of HR & Training',
-            designation: 'Competency Endorsement',
-          },
-          slot3Override: {
-            title: 'Quality Assurance Manager',
-            designation: 'Operational Sign-off',
-          },
-        })}
+      signatureMode: options?.signatureMode,
+      slot1Override: {
+        title: 'Lead Instructor',
+        designation: 'Curriculum Delivery',
+      },
+      slot2Override: {
+        title: 'Head of HR & Training',
+        designation: 'Competency Endorsement',
+      },
+      slot3Override: {
+        title: 'Quality Assurance Manager',
+        designation: 'Operational Sign-off',
+      },
+    })}
 
         <script>
           window.onload = function() {

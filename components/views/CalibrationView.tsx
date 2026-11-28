@@ -487,7 +487,7 @@ export function CalibrationView() {
     <div className="space-y-6">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
+        <div className="fixed top-16 sm:top-5 inset-x-3 sm:inset-x-auto sm:right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-400" />
           <span>{toastMessage}</span>
         </div>
@@ -722,8 +722,6 @@ export function CalibrationView() {
               <DataTable
                 id="calibration-devices-table"
                 dense={true}
-                tableLayout="fixed"
-                minTableWidth="1050px"
                 data={filteredDevices}
                 columns={columns}
                 searchPlaceholder="Search equipment by tag, brand, serial, location, or certificate..."

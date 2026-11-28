@@ -88,7 +88,10 @@ export function PpmMeetingEntryPage({
       }
     } catch {}
     // Fetch from API
-    fetch('/api/buyer-orders')
+    const storedToken = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
+    fetch('/api/buyer-orders', {
+      headers: storedToken ? { Authorization: `Bearer ${storedToken}` } : {},
+    })
       .then((res) => res.json())
       .then((data) => {
         if (data.success && Array.isArray(data.orders)) {

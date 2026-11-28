@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "dev:server": "tsx --no-deprecation server.ts",
+    "start:server": "tsx --no-deprecation server.ts --prod",
     "db:migrate-mysql": "tsx scripts/migrate-store-to-mysql.ts",
     "build": "next build",
     "start": "next start",

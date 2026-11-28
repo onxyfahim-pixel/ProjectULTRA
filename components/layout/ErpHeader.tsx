@@ -32,21 +32,20 @@ import {
   SlidersHorizontal,
   Sparkles,
   Filter,
-  QrCode,
-  Building2,
-  Globe,
+  Download,
+  Smartphone,
 } from 'lucide-react';
 import { useErpAuth } from '@/hooks/use-erp-auth';
+import { openGlobalCommandPalette } from './command-palette-events';
 import {
   NotificationService,
   ErpNotificationItem,
 } from '@/lib/notifications/notification-service';
 
-const SEARCHABLE_MODULES = [
+export const SEARCHABLE_MODULES = [
   { id: 'dashboard', label: 'Dashboard — Factory Command Center', category: 'MAIN' },
   { id: 'buyer_order', label: 'Buyer & Order Management', category: 'MAIN' },
   { id: 'inventory', label: 'All Inventory', category: 'MAIN' },
-  { id: 'planning_ie', label: 'Planning & IE (Line Balancing, SMV & Scheduling)', category: 'MAIN' },
   { id: 'production', label: 'Production & Quality Management', category: 'MAIN' },
   { id: 'machine_maintenance', label: 'Machine Maintenance & Breakdown', category: 'Production' },
   { id: 'kpi_management', label: 'KPI Management & DHU Analysis', category: 'MAIN' },
@@ -93,7 +92,6 @@ interface ErpHeaderProps {
   activeBuyerScope?: string;
   onBuyerScopeChange?: (buyer: string) => void;
   availableBuyers?: string[];
-  onOpenScanner?: () => void;
 }
 
 export function ErpHeader({
@@ -108,25 +106,19 @@ export function ErpHeader({
   activeBuyerScope = 'ALL',
   onBuyerScopeChange,
   availableBuyers = [],
-  onOpenScanner,
 }: ErpHeaderProps) {
   const { user, logout, can } = useErpAuth();
   const isSuperAdmin = Boolean(
     user?.isSuperAdmin ||
-      user?.role === 'Super Admin' ||
-      user?.role === 'ADMIN' ||
-      (user?.role as string) === 'super_admin'
+    user?.role === 'Super Admin' ||
+    user?.role === 'ADMIN' ||
+    (user?.role as string) === 'super_admin'
   );
   const canViewSettings = can('settings', 'view');
   const canManageSystemSettings = canViewSettings && (isSuperAdmin || can('settings', 'edit'));
-  const canUseScanner =
-    can('inventory', 'view') ||
-    can('buyer_order', 'view') ||
-    can('production', 'view') ||
-    can('inspections', 'view');
   const canViewEvents = can('events', 'view');
   const canViewBuyerNotifs = can('buyer_order', 'view');
-  const canViewProdNotifs = can('production', 'view') || can('planning_ie', 'view');
+  const canViewProdNotifs = can('production', 'view');
   const canViewQualityNotifs =
     can('inspections', 'view') ||
     can('defects_library', 'view') ||
@@ -171,7 +163,7 @@ export function ErpHeader({
     if (notifFilter === 'unread') return userNotifications.filter((n) => !n.read);
     if (notifFilter === 'buyer') return userNotifications.filter((n) => n.module === 'buyer_order');
     if (notifFilter === 'production') {
-      return userNotifications.filter((n) => n.module === 'production' || n.module === 'planning_ie');
+      return userNotifications.filter((n) => n.module === 'production');
     }
     if (notifFilter === 'quality') {
       return userNotifications.filter(
@@ -297,25 +289,31 @@ export function ErpHeader({
 
   const matchedModules = globalSearch.trim()
     ? SEARCHABLE_MODULES.filter((m) => {
-        if (!can(m.id, 'view')) return false;
-        return (
-          m.label.toLowerCase().includes(globalSearch.toLowerCase()) ||
-          m.category.toLowerCase().includes(globalSearch.toLowerCase())
-        );
-      })
+      if (m.id !== 'settings' && !can(m.id, 'view')) return false;
+      return (
+        m.label.toLowerCase().includes(globalSearch.toLowerCase()) ||
+        m.category.toLowerCase().includes(globalSearch.toLowerCase())
+      );
+    })
     : [];
 
   const { appearance, updateAppearance } = useAppearance();
 
-  let headerBg = 'bg-white text-slate-800 border-b border-slate-200/80 sticky top-0 z-30 shadow-2xs transition-colors shrink-0';
+  const activeModuleTitle = React.useMemo(() => {
+    const found = SEARCHABLE_MODULES.find((m) => m.id === activeTab);
+    if (!found) return 'QMS ERP';
+    return found.label.split('—')[0].split('(')[0].trim();
+  }, [activeTab]);
+
+  let headerBg = 'bg-white text-slate-800 border-b border-slate-200/80 sticky top-0 z-30 shadow-2xs transition-colors shrink-0 pt-[env(safe-area-inset-top)]';
   if (appearance.topbarStyle === 'glassmorphic') {
-    headerBg = 'bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl text-slate-800 dark:text-slate-100 border-b border-white/40 dark:border-slate-800/60 sticky top-0 z-30 shadow-xs transition-colors shrink-0';
+    headerBg = 'bg-white/85 dark:bg-slate-900/85 backdrop-blur-xl text-slate-800 dark:text-slate-100 border-b border-white/40 dark:border-slate-800/60 sticky top-0 z-30 shadow-xs transition-colors shrink-0 pt-[env(safe-area-inset-top)]';
   } else if (appearance.topbarStyle === 'dark_contrast') {
-    headerBg = 'bg-slate-950 text-white border-b border-slate-800 sticky top-0 z-30 shadow-md transition-colors shrink-0';
+    headerBg = 'bg-slate-950 text-white border-b border-slate-800 sticky top-0 z-30 shadow-md transition-colors shrink-0 pt-[env(safe-area-inset-top)]';
   } else if (appearance.topbarStyle === 'accent_tint') {
-    headerBg = 'bg-blue-50/90 dark:bg-blue-950/70 backdrop-blur-md text-slate-900 dark:text-white border-b border-blue-200/80 dark:border-blue-900/60 sticky top-0 z-30 shadow-2xs transition-colors shrink-0';
+    headerBg = 'bg-blue-50/90 dark:bg-blue-950/70 backdrop-blur-md text-slate-900 dark:text-white border-b border-blue-200/80 dark:border-blue-900/60 sticky top-0 z-30 shadow-2xs transition-colors shrink-0 pt-[env(safe-area-inset-top)]';
   } else {
-    headerBg = 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border-b border-slate-200/80 dark:border-slate-800 sticky top-0 z-30 shadow-2xs transition-colors shrink-0';
+    headerBg = 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border-b border-slate-200/80 dark:border-slate-800 sticky top-0 z-30 shadow-2xs transition-colors shrink-0 pt-[env(safe-area-inset-top)]';
   }
 
   return (
@@ -414,645 +412,537 @@ export function ErpHeader({
               <button
                 type="button"
                 id="mobile-search-toggle-btn"
-                onClick={() => setIsMobileSearchOpen(true)}
-                title="Search anything (Orders, PO, Styles, QC...)"
-                aria-label="Open search"
-                className="sm:hidden p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition-colors cursor-pointer border border-slate-200 dark:border-slate-700 shadow-2xs shrink-0"
+                onClick={() => openGlobalCommandPalette()}
+                title="Search permitted modules & records (Ctrl+K)"
+                aria-label="Open command palette search"
+                className="sm:hidden p-2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition-colors cursor-pointer border border-slate-200 dark:border-slate-700 shadow-2xs shrink-0"
               >
                 <Search className="w-4 h-4" />
               </button>
 
-              {/* Desktop/Tablet Universal Search Bar (Hidden on mobile < sm) */}
-              <div className="hidden sm:block relative flex-1 max-w-md lg:max-w-xl">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={globalSearch}
-                  onChange={(e) => setGlobalSearch(e.target.value)}
-                  onFocus={() => setIsSearchFocused(true)}
-                  placeholder="Search anything... (Orders, PO, Style, Buyer, Inspection, Defects, CAPA, Audit, Documents, Reports)"
-                  className="w-full bg-slate-50/70 hover:bg-slate-50 focus:bg-white dark:bg-slate-800/80 dark:focus:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs pl-10 pr-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 placeholder-slate-400 transition-all shadow-2xs"
-                />
-
-                {/* Quick Search Results Dropdown */}
-                {isSearchFocused && matchedModules.length > 0 && (
-                  <div className="absolute left-0 right-0 top-full mt-1.5 bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 py-2 z-50 animate-in fade-in zoom-in-95 max-h-72 overflow-y-auto">
-                    <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Matching Modules ({matchedModules.length})
-                    </div>
-                    {matchedModules.map((m) => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => {
-                          if (onNavigateTab) onNavigateTab(m.id);
-                          setGlobalSearch('');
-                          setIsSearchFocused(false);
-                        }}
-                        className="w-full text-left px-3 py-2 text-xs flex items-center justify-between hover:bg-blue-50 dark:hover:bg-blue-950/40 text-slate-700 dark:text-slate-200 hover:text-blue-700 dark:hover:text-blue-400 transition-colors cursor-pointer"
-                      >
-                        <span className="font-medium truncate">{m.label}</span>
-                        <span className="text-[10px] font-mono text-slate-400 shrink-0 ml-2">{m.category}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+              {/* Mobile Active Module Context Label */}
+              <div className="sm:hidden min-w-0 flex-1 px-0.5">
+                <div className="text-[9px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 leading-none">
+                  QMS ERP
+                </div>
+                <div className="text-xs font-bold text-slate-900 dark:text-white truncate leading-tight mt-0.5">
+                  {activeModuleTitle}
+                </div>
               </div>
+
+              {/* Desktop/Tablet Universal Command Palette Search Bar (Hidden on mobile < sm) */}
+              <button
+                type="button"
+                onClick={() => openGlobalCommandPalette()}
+                className="hidden sm:flex items-center justify-between gap-3 flex-1 max-w-md lg:max-w-xl bg-slate-50/70 hover:bg-white dark:bg-slate-800/80 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 text-xs px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-blue-400 dark:hover:border-blue-500/60 transition-all shadow-2xs cursor-pointer group"
+              >
+                <span className="flex items-center gap-2.5 min-w-0 truncate">
+                  <Search className="w-4 h-4 text-slate-400 group-hover:text-blue-500 transition-colors shrink-0" />
+                  <span className="truncate">
+                    {(() => {
+                      const items: string[] = [];
+                      if (can('buyer_order', 'view')) items.push('POs', 'Styles', 'Buyers');
+                      else if (can('inspections', 'view') || can('inventory', 'view')) items.push('Styles');
+                      if (can('defects_library', 'view')) items.push('Defect Codes');
+                      items.push('Modules');
+                      return `Search ${items.join(', ')}...`;
+                    })()}
+                  </span>
+                </span>
+                <kbd className="hidden md:inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-mono font-semibold text-slate-500 dark:text-slate-300 shrink-0 shadow-2xs">
+                  Ctrl K
+                </kbd>
+              </button>
             </div>
 
-            {/* Right Section: Notification, Calendar, Fullscreen, Theme, User Profile */}
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {/* Quick MySQL Database Status & Launcher Button (Admin / System Settings Editors Only) */}
-          {canManageSystemSettings && (
-            <button
-              type="button"
-              id="topbar-mysql-status-btn"
-              onClick={() => {
-                if (onNavigateTab) {
-                  onNavigateTab('settings');
-                  if (typeof window !== 'undefined') {
-                    localStorage.setItem('settings_active_tab', 'database_backup');
-                    window.dispatchEvent(new CustomEvent('navigate-settings-subtab', { detail: 'database_backup' }));
-                  }
-                }
-              }}
-              title="MySQL Enterprise Database Manager & Setup Wizard"
-              className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-blue-300 dark:hover:border-blue-700 hover:bg-blue-50/50 dark:hover:bg-blue-950/30 transition-all text-xs font-bold shadow-2xs cursor-pointer group"
-            >
-              <Database className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 group-hover:scale-110 transition-transform" />
-              <span className="font-mono text-[11px] text-slate-700 dark:text-slate-300">MySQL Setup</span>
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" title="Database Connected / Ready"></span>
-            </button>
-          )}
-
-          {/* Notifications Button & Dropdown with Role-Aware Filtering */}
-          <div className="relative">
-            <button
-              type="button"
-              id="topbar-notifications-btn"
-              onClick={() => {
-                setIsNotificationOpen(!isNotificationOpen);
-                setIsUserMenuOpen(false);
-              }}
-              title="Quality & Plant Alerts"
-              aria-label="Quality & Plant Alerts"
-              className="relative p-2 rounded-xl text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer shadow-2xs shrink-0"
-            >
-              <Bell className="w-4 h-4" />
-              {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-rose-500 text-[10px] font-extrabold text-white shadow-xs animate-pulse">
-                  {unreadCount}
-                </span>
-              )}
-            </button>
-
-            {/* Role-Based Notification Panel Dropdown */}
-            {isNotificationOpen && (
-              <div className="fixed sm:absolute inset-x-2 sm:inset-x-auto top-14 sm:top-full sm:right-0 mt-1 sm:mt-2 w-auto sm:w-96 md:w-[420px] max-w-[calc(100vw-1rem)] bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 z-50 animate-in fade-in zoom-in-95 duration-100 overflow-hidden flex flex-col max-h-[85vh]">
-                {/* Header */}
-                <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 shrink-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="font-black text-xs uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                        <Bell className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                        Alert Center
-                      </span>
-                      {unreadCount > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300">
-                          {unreadCount} new
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      {unreadCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={handleMarkAllRead}
-                          className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-                        >
-                          Mark all read
-                        </button>
-                      )}
-                      {userNotifications.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={handleClearAll}
-                          className="text-[11px] font-semibold text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
-                          title="Clear all alerts"
-                        >
-                          Clear
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Role Targeting Banner */}
-                  <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-1.5 border-t border-slate-200/60 dark:border-slate-800/60">
-                    <span className="truncate">
-                      Role Access: <span className="font-bold text-slate-800 dark:text-slate-200">{user.role || 'Super Admin'}</span>
+            {/* Right Section: Notification, Fullscreen, Theme, User Profile */}
+            <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+              {/* Notifications Button & Dropdown with Role-Aware Filtering */}
+              <div className="relative">
+                <button
+                  type="button"
+                  id="topbar-notifications-btn"
+                  onClick={() => {
+                    setIsNotificationOpen(!isNotificationOpen);
+                    setIsUserMenuOpen(false);
+                  }}
+                  title="Quality & Plant Alerts"
+                  aria-label="Quality & Plant Alerts"
+                  className="relative p-2 rounded-xl text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer shadow-2xs shrink-0"
+                >
+                  <Bell className="w-4 h-4" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1 -right-1 flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-rose-500 text-[10px] font-extrabold text-white shadow-xs animate-pulse">
+                      {unreadCount}
                     </span>
-                    <span className="font-mono text-[10px] text-slate-400 shrink-0">
-                      {userNotifications.length} permitted {userNotifications.length === 1 ? 'alert' : 'alerts'}
-                    </span>
-                  </div>
+                  )}
+                </button>
 
-                  {/* Category Filter Pills (Only Permitted Modules Shown) */}
-                  <div className="flex items-center gap-1 mt-2.5 overflow-x-auto no-scrollbar pb-0.5 text-[11px]">
-                    {[
-                      { id: 'all', label: `All (${userNotifications.length})`, visible: true },
-                      { id: 'unread', label: `Unread (${unreadCount})`, visible: true },
-                      { id: 'buyer', label: 'Orders', visible: canViewBuyerNotifs },
-                      { id: 'production', label: 'Production', visible: canViewProdNotifs },
-                      { id: 'quality', label: 'Quality & QC', visible: canViewQualityNotifs },
-                    ]
-                      .filter((tab) => tab.visible)
-                      .map((tab) => (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          onClick={() => setNotifFilter(tab.id as any)}
-                          className={`px-2.5 py-1 rounded-lg font-semibold shrink-0 transition-colors cursor-pointer ${
-                            notifFilter === tab.id
-                              ? 'bg-blue-600 text-white shadow-2xs'
-                              : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60 border border-slate-200/80 dark:border-slate-700/80'
-                          }`}
-                        >
-                          {tab.label}
-                        </button>
-                      ))}
-                  </div>
-                </div>
-
-                {/* Notifications Scrollable List */}
-                <div className="overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80 flex-1 px-1 py-1 min-h-[160px] max-h-[380px]">
-                  {displayedNotifications.length === 0 ? (
-                    <div className="py-12 px-6 text-center text-slate-400 dark:text-slate-500 space-y-2">
-                      <div className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto text-slate-400">
-                        <Check className="w-5 h-5" />
-                      </div>
-                      <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                        No notifications in this view
-                      </p>
-                      <p className="text-[11px] leading-relaxed max-w-xs mx-auto">
-                        Alerts are filtered in real-time according to permissions for <span className="font-semibold text-slate-800 dark:text-slate-200">"{user.role || 'Viewer'}"</span>.
-                      </p>
-                    </div>
-                  ) : (
-                    displayedNotifications.map((notif) => {
-                      const iconColor =
-                        notif.severity === 'urgent'
-                          ? 'text-rose-600 bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-900/60'
-                          : notif.severity === 'warning'
-                          ? 'text-amber-600 bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-900/60'
-                          : notif.severity === 'success'
-                          ? 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800/60'
-                          : 'text-blue-600 bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-900/60';
-
-                      const moduleBadge = notif.module
-                        ? notif.module.replace(/_/g, ' ').toUpperCase()
-                        : 'SYSTEM';
-
-                      return (
-                        <div
-                          key={notif.id}
-                          onClick={() => handleNotificationClick(notif)}
-                          className={`p-3 rounded-xl transition-all cursor-pointer flex items-start gap-3 group relative ${
-                            !notif.read
-                              ? 'bg-blue-50/60 dark:bg-blue-950/30 hover:bg-blue-50 dark:hover:bg-blue-950/50'
-                              : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                          }`}
-                        >
-                          <div className={`p-2 rounded-xl shrink-0 border shadow-2xs ${iconColor}`}>
-                            {notif.severity === 'urgent' && <AlertCircle className="w-4 h-4" />}
-                            {notif.severity === 'warning' && <AlertTriangle className="w-4 h-4" />}
-                            {notif.severity === 'success' && <CheckCircle2 className="w-4 h-4" />}
-                            {notif.severity === 'info' && <Info className="w-4 h-4" />}
-                          </div>
-
-                          <div className="flex-1 min-w-0 pr-4">
-                            <div className="flex items-center gap-1.5 mb-0.5">
-                              <span className="px-1.5 py-0.2 rounded text-[9px] font-extrabold uppercase bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                                {moduleBadge}
-                              </span>
-                              <span className="text-[10px] text-slate-400 font-mono">
-                                • {notif.timestamp}
-                              </span>
-                            </div>
-
-                            <div className="text-xs font-bold text-slate-900 dark:text-white leading-tight">
-                              {notif.title}
-                            </div>
-
-                            <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2 mt-1 leading-snug">
-                              {notif.message}
-                            </p>
-
-                            <div className="mt-1.5 flex items-center gap-1 text-[10px] font-semibold text-blue-600 dark:text-blue-400 opacity-0 group-hover:opacity-100 transition-opacity">
-                              <span>Open module view</span>
-                              <ExternalLink className="w-2.5 h-2.5" />
-                            </div>
-                          </div>
-
-                          {/* Delete single notification button */}
-                          <button
-                            type="button"
-                            onClick={(e) => handleDeleteNotification(e, notif.id)}
-                            className="p-1 rounded-md text-slate-300 dark:text-slate-600 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800 opacity-0 group-hover:opacity-100 transition-opacity absolute top-2.5 right-2 cursor-pointer"
-                            title="Dismiss alert"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-
-                          {!notif.read && (
-                            <div className="w-2 h-2 rounded-full bg-blue-600 shrink-0 mt-2 absolute top-2 right-2.5 group-hover:opacity-0 transition-opacity" />
+                {/* Role-Based Notification Panel Dropdown */}
+                {isNotificationOpen && (
+                  <div className="fixed sm:absolute inset-x-2 sm:inset-x-auto top-14 sm:top-full sm:right-0 mt-1 sm:mt-2 w-auto sm:w-96 md:w-[420px] max-w-[calc(100vw-1rem)] bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 z-50 animate-in fade-in zoom-in-95 duration-100 overflow-hidden flex flex-col max-h-[85vh]">
+                    {/* Header */}
+                    <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 shrink-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-black text-xs uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                            <Bell className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                            Alert Center
+                          </span>
+                          {unreadCount > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300">
+                              {unreadCount} new
+                            </span>
                           )}
                         </div>
-                      );
-                    })
-                  )}
-                </div>
 
-                {/* Footer Link to Notification Settings (Only Shown When Permitted) */}
-                {canManageSystemSettings && (
-                  <div className="p-2.5 px-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between text-xs shrink-0">
-                    <button
-                      type="button"
-                      onClick={handleOpenNotificationSettings}
-                      className="inline-flex items-center gap-1.5 font-bold text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer"
-                    >
-                      <SlidersHorizontal className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                      <span>Notification Settings &amp; Role Matrix</span>
-                    </button>
+                        <div className="flex items-center gap-2">
+                          {unreadCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={handleMarkAllRead}
+                              className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                            >
+                              Mark all read
+                            </button>
+                          )}
+                          {userNotifications.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={handleClearAll}
+                              className="text-[11px] font-semibold text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
+                              title="Clear all alerts"
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </div>
+                      </div>
 
-                    <span className="text-[10px] text-slate-400">
-                      Auto-synced
-                    </span>
+                      {/* Role Targeting Banner */}
+                      <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-1.5 border-t border-slate-200/60 dark:border-slate-800/60">
+                        <span className="truncate">
+                          Role Access: <span className="font-bold text-slate-800 dark:text-slate-200">{user.role || 'Super Admin'}</span>
+                        </span>
+                        <span className="font-mono text-[10px] text-slate-400 shrink-0">
+                          {userNotifications.length} permitted {userNotifications.length === 1 ? 'alert' : 'alerts'}
+                        </span>
+                      </div>
+
+                      {/* Category Filter Pills (Only Permitted Modules Shown) */}
+                      <div className="flex items-center gap-1 mt-2.5 overflow-x-auto no-scrollbar pb-0.5 text-[11px]">
+                        {[
+                          { id: 'all', label: `All (${userNotifications.length})`, visible: true },
+                          { id: 'unread', label: `Unread (${unreadCount})`, visible: true },
+                          { id: 'buyer', label: 'Orders', visible: canViewBuyerNotifs },
+                          { id: 'production', label: 'Production', visible: canViewProdNotifs },
+                          { id: 'quality', label: 'Quality & QC', visible: canViewQualityNotifs },
+                        ]
+                          .filter((tab) => tab.visible)
+                          .map((tab) => (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              onClick={() => setNotifFilter(tab.id as any)}
+                              className={`px-2.5 py-1 rounded-lg font-semibold shrink-0 transition-colors cursor-pointer ${notifFilter === tab.id
+                                ? 'bg-blue-600 text-white shadow-2xs'
+                                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60 border border-slate-200/80 dark:border-slate-700/80'
+                                }`}
+                            >
+                              {tab.label}
+                            </button>
+                          ))}
+                      </div>
+                    </div>
+
+                    {/* Notifications Scrollable List */}
+                    <div className="overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80 flex-1 px-1 py-1 min-h-[160px] max-h-[380px]">
+                      {displayedNotifications.length === 0 ? (
+                        <div className="py-12 px-6 text-center text-slate-400 dark:text-slate-500 space-y-2">
+                          <div className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto text-slate-400">
+                            <Check className="w-5 h-5" />
+                          </div>
+                          <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                            No notifications in this view
+                          </p>
+                          <p className="text-[11px] leading-relaxed max-w-xs mx-auto">
+                            Alerts are filtered in real-time according to permissions for <span className="font-semibold text-slate-800 dark:text-slate-200">"{user.role || 'Viewer'}"</span>.
+                          </p>
+                        </div>
+                      ) : (
+                        displayedNotifications.map((notif) => {
+                          const iconColor =
+                            notif.severity === 'urgent'
+                              ? 'text-rose-600 bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-900/60'
+                              : notif.severity === 'warning'
+                                ? 'text-amber-600 bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-900/60'
+                                : notif.severity === 'success'
+                                  ? 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800/60'
+                                  : 'text-blue-600 bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-900/60';
+
+                          const moduleBadge = notif.module
+                            ? notif.module.replace(/_/g, ' ').toUpperCase()
+                            : 'SYSTEM';
+
+                          return (
+                            <div
+                              key={notif.id}
+                              onClick={() => handleNotificationClick(notif)}
+                              className={`p-3 rounded-xl transition-all cursor-pointer flex items-start gap-3 group relative ${!notif.read
+                                ? 'bg-blue-50/60 dark:bg-blue-950/30 hover:bg-blue-50 dark:hover:bg-blue-950/50'
+                                : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                                }`}
+                            >
+                              <div className={`p-2 rounded-xl shrink-0 border shadow-2xs ${iconColor}`}>
+                                {notif.severity === 'urgent' && <AlertCircle className="w-4 h-4" />}
+                                {notif.severity === 'warning' && <AlertTriangle className="w-4 h-4" />}
+                                {notif.severity === 'success' && <CheckCircle2 className="w-4 h-4" />}
+                                {notif.severity === 'info' && <Info className="w-4 h-4" />}
+                              </div>
+
+                              <div className="flex-1 min-w-0 pr-4">
+                                <div className="flex items-center gap-1.5 mb-0.5">
+                                  <span className="px-1.5 py-0.2 rounded text-[9px] font-extrabold uppercase bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                                    {moduleBadge}
+                                  </span>
+                                  <span className="text-[10px] text-slate-400 font-mono">
+                                    • {notif.timestamp}
+                                  </span>
+                                </div>
+
+                                <div className="text-xs font-bold text-slate-900 dark:text-white leading-tight">
+                                  {notif.title}
+                                </div>
+
+                                <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2 mt-1 leading-snug">
+                                  {notif.message}
+                                </p>
+
+                                <div className="mt-1.5 flex items-center gap-1 text-[10px] font-semibold text-blue-600 dark:text-blue-400 opacity-0 group-hover:opacity-100 transition-opacity">
+                                  <span>Open module view</span>
+                                  <ExternalLink className="w-2.5 h-2.5" />
+                                </div>
+                              </div>
+
+                              {/* Delete single notification button */}
+                              <button
+                                type="button"
+                                onClick={(e) => handleDeleteNotification(e, notif.id)}
+                                className="p-1 rounded-md text-slate-300 dark:text-slate-600 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800 opacity-0 group-hover:opacity-100 transition-opacity absolute top-2.5 right-2 cursor-pointer"
+                                title="Dismiss alert"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+
+                              {!notif.read && (
+                                <div className="w-2 h-2 rounded-full bg-blue-600 shrink-0 mt-2 absolute top-2 right-2.5 group-hover:opacity-0 transition-opacity" />
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    {/* Footer Link to Notification Settings (Only Shown When Permitted) */}
+                    {canManageSystemSettings && (
+                      <div className="p-2.5 px-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between text-xs shrink-0">
+                        <button
+                          type="button"
+                          onClick={handleOpenNotificationSettings}
+                          className="inline-flex items-center gap-1.5 font-bold text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer"
+                        >
+                          <SlidersHorizontal className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                          <span>Notification Settings &amp; Role Matrix</span>
+                        </button>
+
+                        <span className="text-[10px] text-slate-400">
+                          Auto-synced
+                        </span>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
-            )}
-          </div>
 
-          {/* Multi-Plant Factory Unit Scope Selector */}
-          {onPlantScopeChange && !user.assignedBuyer && (
-            <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs shrink-0">
-              <Building2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-              <select
-                aria-label="Factory Plant Scope"
-                value={activePlantScope}
-                onChange={(e) => onPlantScopeChange(e.target.value)}
-                className="bg-transparent text-[11px] font-bold text-slate-700 dark:text-slate-200 focus:outline-hidden cursor-pointer pr-1"
+              {/* Fullscreen Button (Visible on Desktop / Medium screens) */}
+              <button
+                type="button"
+                id="topbar-fullscreen-toggle-btn"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  toggleFullscreen();
+                }}
+                title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen (F11)'}
+                aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                className={`hidden md:flex p-2 rounded-xl transition-all cursor-pointer shadow-2xs border shrink-0 ${isFullscreen
+                  ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800'
+                  : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700'
+                  }`}
               >
-                <option value="ALL">All Plants (HQ)</option>
-                <option value="Unit 01">Unit 01 — Gazipur</option>
-                <option value="Unit 02">Unit 02 — Ashulia</option>
-                <option value="Unit 03">Unit 03 — CEPZ</option>
-              </select>
-            </div>
-          )}
+                {isFullscreen ? <Minimize className="w-4 h-4 text-blue-600 dark:text-blue-400" /> : <Maximize className="w-4 h-4" />}
+              </button>
 
-          {/* Buyer Portal Scope Badge or Selector */}
-          {user.assignedBuyer ? (
-            <div
-              title={`Buyer Portal Mode locked to ${user.assignedBuyer}`}
-              className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold shrink-0"
-            >
-              <Globe className="w-3.5 h-3.5 shrink-0" />
-              <span>Buyer Portal: {user.assignedBuyer}</span>
-            </div>
-          ) : (
-            onBuyerScopeChange &&
-            availableBuyers.length > 0 &&
-            (can('buyer_order', 'view') || can('production', 'view') || can('inspections', 'view')) && (
-              <div className="hidden 2xl:flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs shrink-0">
-                <Globe className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <select
-                  aria-label="Buyer Scope Filter"
-                  value={activeBuyerScope}
-                  onChange={(e) => onBuyerScopeChange(e.target.value)}
-                  className="bg-transparent text-[11px] font-bold text-slate-700 dark:text-slate-200 focus:outline-hidden cursor-pointer pr-1 max-w-[130px]"
+              {/* Theme Mode Toggle synchronized with Appearance */}
+              <button
+                type="button"
+                onClick={() => {
+                  const next = appearance.theme === 'dark' ? 'light' : 'dark';
+                  updateAppearance({ theme: next });
+                }}
+                title="Toggle Light/Dark Theme"
+                className="p-2 rounded-xl text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer shadow-2xs shrink-0"
+              >
+                {appearance.theme === 'dark' ? <Moon className="w-4 h-4 text-indigo-400" /> : <Sun className="w-4 h-4 text-amber-500" />}
+              </button>
+
+              {/* User Profile: Responsive Avatar Button */}
+              <div className="relative shrink-0">
+                <button
+                  id="user-profile-menu-btn"
+                  onClick={() => {
+                    setIsUserMenuOpen(!isUserMenuOpen);
+                    setIsNotificationOpen(false);
+                  }}
+                  className="flex items-center gap-2 p-1 md:pl-2 md:pr-3 md:py-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-all text-left text-xs cursor-pointer border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
                 >
-                  <option value="ALL">All Buyers</option>
-                  {availableBuyers.map((buyer) => (
-                    <option key={buyer} value={buyer}>
-                      {buyer}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )
-          )}
-
-          {/* QR / Roll Barcode Scanner Quick Action (Only Shown When User Has Scannable Module Access) */}
-          {onOpenScanner && canUseScanner && (
-            <button
-              type="button"
-              onClick={onOpenScanner}
-              title="Scan Roll / Bundle / PO QR Code (Alt+S)"
-              className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-indigo-600 dark:text-indigo-400 bg-indigo-50/80 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 transition-colors cursor-pointer shadow-2xs shrink-0 text-xs font-bold"
-            >
-              <QrCode className="w-4 h-4" />
-              <span className="hidden lg:inline">Scan QR</span>
-            </button>
-          )}
-
-          {/* Calendar Quick Action (Only Shown When Events Module Permitted) */}
-          {canViewEvents && (
-            <button
-              type="button"
-              onClick={() => onNavigateTab && onNavigateTab('events')}
-              title="Quality Calendar &amp; Buyer Schedules"
-              className="hidden sm:flex p-2 rounded-xl text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer shadow-2xs shrink-0"
-            >
-              <Calendar className="w-4 h-4" />
-            </button>
-          )}
-
-          {/* Fullscreen Button (Visible on Desktop / Medium screens) */}
-          <button
-            type="button"
-            id="topbar-fullscreen-toggle-btn"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              toggleFullscreen();
-            }}
-            title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen (F11)'}
-            aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
-            className={`hidden md:flex p-2 rounded-xl transition-all cursor-pointer shadow-2xs border shrink-0 ${
-              isFullscreen
-                ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800'
-                : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700'
-            }`}
-          >
-            {isFullscreen ? <Minimize className="w-4 h-4 text-blue-600 dark:text-blue-400" /> : <Maximize className="w-4 h-4" />}
-          </button>
-
-          {/* Theme Mode Toggle synchronized with Appearance */}
-          <button
-            type="button"
-            onClick={() => {
-              const next = appearance.theme === 'dark' ? 'light' : 'dark';
-              updateAppearance({ theme: next });
-            }}
-            title="Toggle Light/Dark Theme"
-            className="p-2 rounded-xl text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer shadow-2xs shrink-0"
-          >
-            {appearance.theme === 'dark' ? <Moon className="w-4 h-4 text-indigo-400" /> : <Sun className="w-4 h-4 text-amber-500" />}
-          </button>
-
-          {/* User Profile: Responsive Avatar Button */}
-          <div className="relative shrink-0">
-            <button
-              id="user-profile-menu-btn"
-              onClick={() => {
-                setIsUserMenuOpen(!isUserMenuOpen);
-                setIsNotificationOpen(false);
-              }}
-              className="flex items-center gap-2 p-1 md:pl-2 md:pr-3 md:py-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-all text-left text-xs cursor-pointer border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
-            >
-              {user.avatarUrl ? (
-                <img
-                  src={user.avatarUrl}
-                  alt={user.name}
-                  className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0"
-                />
-              ) : (
-                <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-xs font-bold text-white shrink-0 shadow-2xs">
-                  {user.name ? user.name.charAt(0) : 'F'}
-                </div>
-              )}
-              <div className="hidden md:block text-left">
-                <div className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-tight">
-                  {user.name || 'Fahim'}
-                </div>
-                <div className="text-[10px] text-slate-400 font-medium leading-tight truncate max-w-[120px]">
-                  {user.designation || (user.role === 'ADMIN' ? 'QMS Executive' : (user.role as string).replace('_', ' '))}
-                </div>
-              </div>
-              <ChevronDown className={`hidden md:block w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${isUserMenuOpen ? 'rotate-180 text-blue-600' : ''}`} />
-            </button>
-
-            {/* User Dropdown Menu */}
-            {isUserMenuOpen && (
-              <div className="fixed sm:absolute right-2 sm:right-0 top-14 sm:top-full mt-1 sm:mt-2 w-[calc(100vw-1rem)] sm:w-72 max-w-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-2 z-50 animate-in fade-in zoom-in-95 duration-100">
-                {/* User Summary Header */}
-                <div className="px-3 py-2.5 mb-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 flex items-center gap-3">
                   {user.avatarUrl ? (
                     <img
                       src={user.avatarUrl}
                       alt={user.name}
-                      className="w-10 h-10 rounded-xl object-cover border border-slate-200 dark:border-slate-700 shrink-0 shadow-xs"
+                      className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0"
                     />
                   ) : (
-                    <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-sm font-bold text-white shrink-0 shadow-xs">
+                    <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-xs font-bold text-white shrink-0 shadow-2xs">
                       {user.name ? user.name.charAt(0) : 'F'}
                     </div>
                   )}
-                  <div className="min-w-0 flex-1">
-                    <div className="font-bold text-xs text-slate-900 dark:text-white truncate flex items-center justify-between">
-                      <span>{user.name}</span>
-                      <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                        {user.role || 'Super Admin'}
-                      </span>
+                  <div className="hidden md:block text-left">
+                    <div className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-tight">
+                      {user.name || 'Fahim'}
                     </div>
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                    <div className="text-[10px] text-slate-400 font-medium leading-tight truncate max-w-[120px]">
                       {user.designation || (user.role === 'ADMIN' ? 'QMS Executive' : (user.role as string).replace('_', ' '))}
                     </div>
-                    <div className="text-[10px] text-slate-400 dark:text-slate-500 font-mono truncate mt-0.5">
-                      {user.email}
+                  </div>
+                  <ChevronDown className={`hidden md:block w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${isUserMenuOpen ? 'rotate-180 text-blue-600' : ''}`} />
+                </button>
+
+                {/* User Dropdown Menu */}
+                {isUserMenuOpen && (
+                  <div className="fixed sm:absolute right-2 sm:right-0 top-14 sm:top-full mt-1 sm:mt-2 w-[calc(100vw-1rem)] sm:w-72 max-w-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-2 z-50 animate-in fade-in zoom-in-95 duration-100">
+                    {/* User Summary Header */}
+                    <div className="px-3 py-2.5 mb-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 flex items-center gap-3">
+                      {user.avatarUrl ? (
+                        <img
+                          src={user.avatarUrl}
+                          alt={user.name}
+                          className="w-10 h-10 rounded-xl object-cover border border-slate-200 dark:border-slate-700 shrink-0 shadow-xs"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-sm font-bold text-white shrink-0 shadow-xs">
+                          {user.name ? user.name.charAt(0) : 'F'}
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="font-bold text-xs text-slate-900 dark:text-white truncate flex items-center justify-between">
+                          <span>{user.name}</span>
+                          <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                            {user.role || 'Super Admin'}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                          {user.designation || (user.role === 'ADMIN' ? 'QMS Executive' : (user.role as string).replace('_', ' '))}
+                        </div>
+                        <div className="text-[10px] text-slate-400 dark:text-slate-500 font-mono truncate mt-0.5">
+                          {user.email}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Actions: Personal Profile & Appearance always available; Admin actions gated by RBAC */}
+                    <div className="space-y-1">
+                      <button
+                        type="button"
+                        id="header-user-profile-btn"
+                        onClick={() => {
+                          if (typeof window !== 'undefined') {
+                            localStorage.setItem('settings_active_tab', 'user_profile');
+                            window.dispatchEvent(new CustomEvent('navigate-settings-subtab', { detail: 'user_profile' }));
+                          }
+                          if (onNavigateTab) {
+                            onNavigateTab('settings');
+                          }
+                          setIsUserMenuOpen(false);
+                        }}
+                        className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-all cursor-pointer group"
+                      >
+                        <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center text-blue-600 dark:text-blue-400 group-hover:scale-105 transition-transform border border-blue-200/60 dark:border-blue-900/60 shrink-0">
+                          <User className="w-4 h-4" />
+                        </div>
+                        <div className="flex-1 text-left min-w-0">
+                          <div className="font-bold text-xs leading-tight">User Profile</div>
+                          <div className="text-[10px] text-slate-400 dark:text-slate-500 font-normal leading-tight truncate">
+                            Personal info, plant &amp; credentials
+                          </div>
+                        </div>
+                        <ArrowRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 group-hover:text-blue-500 group-hover:translate-x-0.5 transition-all" />
+                      </button>
+
+                      <button
+                        type="button"
+                        id="header-appearance-btn"
+                        onClick={() => {
+                          if (typeof window !== 'undefined') {
+                            localStorage.setItem('settings_active_tab', 'appearance');
+                            window.dispatchEvent(new CustomEvent('navigate-settings-subtab', { detail: 'appearance' }));
+                          }
+                          if (onNavigateTab) {
+                            onNavigateTab('settings');
+                          }
+                          setIsUserMenuOpen(false);
+                        }}
+                        className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-950/40 transition-all cursor-pointer group"
+                      >
+                        <div className="w-8 h-8 rounded-lg bg-purple-50 dark:bg-purple-950/60 flex items-center justify-center text-purple-600 dark:text-purple-400 group-hover:scale-105 transition-transform border border-purple-200/60 dark:border-purple-900/60 shrink-0">
+                          <Palette className="w-4 h-4" />
+                        </div>
+                        <div className="flex-1 text-left min-w-0">
+                          <div className="font-bold text-xs leading-tight">Appearance Setting</div>
+                          <div className="text-[10px] text-slate-400 dark:text-slate-500 font-normal leading-tight truncate">
+                            Visual themes, colors &amp; display styles
+                          </div>
+                        </div>
+                        <ArrowRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 group-hover:text-purple-500 group-hover:translate-x-0.5 transition-all" />
+                      </button>
+
+                      {/* Quick Access to MySQL Setup & Database Backup (Admin / System Settings Editors Only) */}
+                      {canManageSystemSettings && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (typeof window !== 'undefined') {
+                              localStorage.setItem('settings_active_tab', 'database_backup');
+                              window.dispatchEvent(new CustomEvent('navigate-settings-subtab', { detail: 'database_backup' }));
+                            }
+                            if (onNavigateTab) {
+                              onNavigateTab('settings');
+                            }
+                            setIsUserMenuOpen(false);
+                          }}
+                          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-all cursor-pointer group"
+                        >
+                          <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 flex items-center justify-center text-emerald-600 dark:text-emerald-400 group-hover:scale-105 transition-transform border border-emerald-200/60 dark:border-emerald-900/60 shrink-0">
+                            <Database className="w-4 h-4" />
+                          </div>
+                          <div className="flex-1 text-left min-w-0">
+                            <div className="font-bold text-xs leading-tight flex items-center gap-1.5">
+                              <span>MySQL &amp; Database Backup</span>
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                            </div>
+                            <div className="text-[10px] text-slate-400 dark:text-slate-500 font-normal leading-tight truncate">
+                              Enterprise sync, dumps &amp; connection wizard
+                            </div>
+                          </div>
+                          <ArrowRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 group-hover:text-emerald-500 group-hover:translate-x-0.5 transition-all" />
+                        </button>
+                      )}
+
+                      {/* Quick Access to Quality Calendar */}
+                      {canViewEvents && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (onNavigateTab) {
+                              onNavigateTab('events');
+                            }
+                            setIsUserMenuOpen(false);
+                          }}
+                          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-all cursor-pointer group"
+                        >
+                          <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center text-blue-600 dark:text-blue-400 group-hover:scale-105 transition-transform border border-blue-200/60 dark:border-blue-900/60 shrink-0">
+                            <Calendar className="w-4 h-4" />
+                          </div>
+                          <div className="flex-1 text-left min-w-0">
+                            <div className="font-bold text-xs leading-tight">Quality Calendar</div>
+                            <div className="text-[10px] text-slate-400 dark:text-slate-500 font-normal leading-tight truncate">
+                              Buyer visits, inspection milestones &amp; audits
+                            </div>
+                          </div>
+                          <ArrowRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 group-hover:text-blue-500 group-hover:translate-x-0.5 transition-all" />
+                        </button>
+                      )}
+
+                      {canViewSettings && isSuperAdmin && (
+                        <button
+                          type="button"
+                          id="header-users-rbac-btn"
+                          onClick={() => {
+                            if (typeof window !== 'undefined') {
+                              localStorage.setItem('settings_active_tab', 'users_rbac');
+                              window.dispatchEvent(new CustomEvent('navigate-settings-subtab', { detail: 'users_rbac' }));
+                            }
+                            if (onNavigateTab) {
+                              onNavigateTab('settings');
+                            }
+                            setIsUserMenuOpen(false);
+                          }}
+                          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-all cursor-pointer group"
+                        >
+                          <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400 group-hover:scale-105 transition-transform border border-indigo-200/60 dark:border-indigo-900/60 shrink-0">
+                            <Shield className="w-4 h-4" />
+                          </div>
+                          <div className="flex-1 text-left min-w-0">
+                            <div className="font-bold text-xs leading-tight">Users &amp; Roles</div>
+                            <div className="text-[10px] text-slate-400 dark:text-slate-500 font-normal leading-tight truncate">
+                              RBAC permissions &amp; access control matrix
+                            </div>
+                          </div>
+                          <ArrowRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 group-hover:text-indigo-500 group-hover:translate-x-0.5 transition-all" />
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        id="header-logout-btn"
+                        onClick={() => {
+                          setIsUserMenuOpen(false);
+                          logout();
+                        }}
+                        className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-all cursor-pointer group"
+                      >
+                        <div className="w-8 h-8 rounded-lg bg-rose-50 dark:bg-rose-950/60 flex items-center justify-center text-rose-600 dark:text-rose-400 group-hover:scale-105 transition-transform border border-rose-200/60 dark:border-rose-900/60 shrink-0">
+                          <LogOut className="w-4 h-4" />
+                        </div>
+                        <div className="flex-1 text-left min-w-0">
+                          <div className="font-bold text-xs leading-tight">Logout</div>
+                          <div className="text-[10px] text-rose-400/80 dark:text-rose-400/60 font-normal leading-tight">
+                            Sign out of active host session
+                          </div>
+                        </div>
+                        <ArrowRight className="w-3.5 h-3.5 text-rose-300 dark:text-rose-700 group-hover:text-rose-500 group-hover:translate-x-0.5 transition-all" />
+                      </button>
                     </div>
                   </div>
-                </div>
-
-                {/* Actions: Strictly Gated by Role Module Permissions */}
-                <div className="space-y-1">
-                  {canViewSettings && (
-                    <button
-                      type="button"
-                      id="header-user-profile-btn"
-                      onClick={() => {
-                        if (typeof window !== 'undefined') {
-                          localStorage.setItem('settings_active_tab', 'user_profile');
-                          window.dispatchEvent(new CustomEvent('navigate-settings-subtab', { detail: 'user_profile' }));
-                        }
-                        if (onNavigateTab) {
-                          onNavigateTab('settings');
-                        }
-                        setIsUserMenuOpen(false);
-                      }}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-all cursor-pointer group"
-                    >
-                      <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center text-blue-600 dark:text-blue-400 group-hover:scale-105 transition-transform border border-blue-200/60 dark:border-blue-900/60 shrink-0">
-                        <User className="w-4 h-4" />
-                      </div>
-                      <div className="flex-1 text-left min-w-0">
-                        <div className="font-bold text-xs leading-tight">User Profile</div>
-                        <div className="text-[10px] text-slate-400 dark:text-slate-500 font-normal leading-tight truncate">
-                          Personal info, plant &amp; credentials
-                        </div>
-                      </div>
-                      <ArrowRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 group-hover:text-blue-500 group-hover:translate-x-0.5 transition-all" />
-                    </button>
-                  )}
-
-                  {canViewSettings && (
-                    <button
-                      type="button"
-                      id="header-appearance-btn"
-                      onClick={() => {
-                        if (typeof window !== 'undefined') {
-                          localStorage.setItem('settings_active_tab', 'appearance');
-                          window.dispatchEvent(new CustomEvent('navigate-settings-subtab', { detail: 'appearance' }));
-                        }
-                        if (onNavigateTab) {
-                          onNavigateTab('settings');
-                        }
-                        setIsUserMenuOpen(false);
-                      }}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-950/40 transition-all cursor-pointer group"
-                    >
-                      <div className="w-8 h-8 rounded-lg bg-purple-50 dark:bg-purple-950/60 flex items-center justify-center text-purple-600 dark:text-purple-400 group-hover:scale-105 transition-transform border border-purple-200/60 dark:border-purple-900/60 shrink-0">
-                        <Palette className="w-4 h-4" />
-                      </div>
-                      <div className="flex-1 text-left min-w-0">
-                        <div className="font-bold text-xs leading-tight">Appearance Setting</div>
-                        <div className="text-[10px] text-slate-400 dark:text-slate-500 font-normal leading-tight truncate">
-                          Visual themes, colors &amp; display styles
-                        </div>
-                      </div>
-                      <ArrowRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 group-hover:text-purple-500 group-hover:translate-x-0.5 transition-all" />
-                    </button>
-                  )}
-
-                  {/* Quick Access to MySQL Setup & Database Backup (Admin / System Settings Editors Only) */}
-                  {canManageSystemSettings && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (typeof window !== 'undefined') {
-                          localStorage.setItem('settings_active_tab', 'database_backup');
-                          window.dispatchEvent(new CustomEvent('navigate-settings-subtab', { detail: 'database_backup' }));
-                        }
-                        if (onNavigateTab) {
-                          onNavigateTab('settings');
-                        }
-                        setIsUserMenuOpen(false);
-                      }}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-all cursor-pointer group"
-                    >
-                      <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 flex items-center justify-center text-emerald-600 dark:text-emerald-400 group-hover:scale-105 transition-transform border border-emerald-200/60 dark:border-emerald-900/60 shrink-0">
-                        <Database className="w-4 h-4" />
-                      </div>
-                      <div className="flex-1 text-left min-w-0">
-                        <div className="font-bold text-xs leading-tight flex items-center gap-1.5">
-                          <span>MySQL &amp; Database Backup</span>
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        </div>
-                        <div className="text-[10px] text-slate-400 dark:text-slate-500 font-normal leading-tight truncate">
-                          Enterprise sync, dumps &amp; connection wizard
-                        </div>
-                      </div>
-                      <ArrowRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 group-hover:text-emerald-500 group-hover:translate-x-0.5 transition-all" />
-                    </button>
-                  )}
-
-                  {/* Quick Access to Quality Calendar */}
-                  {canViewEvents && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (onNavigateTab) {
-                          onNavigateTab('events');
-                        }
-                        setIsUserMenuOpen(false);
-                      }}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-all cursor-pointer group"
-                    >
-                      <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center text-blue-600 dark:text-blue-400 group-hover:scale-105 transition-transform border border-blue-200/60 dark:border-blue-900/60 shrink-0">
-                        <Calendar className="w-4 h-4" />
-                      </div>
-                      <div className="flex-1 text-left min-w-0">
-                        <div className="font-bold text-xs leading-tight">Quality Calendar</div>
-                        <div className="text-[10px] text-slate-400 dark:text-slate-500 font-normal leading-tight truncate">
-                          Buyer visits, inspection milestones &amp; audits
-                        </div>
-                      </div>
-                      <ArrowRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 group-hover:text-blue-500 group-hover:translate-x-0.5 transition-all" />
-                    </button>
-                  )}
-
-                  {canViewSettings && isSuperAdmin && (
-                    <button
-                      type="button"
-                      id="header-users-rbac-btn"
-                      onClick={() => {
-                        if (typeof window !== 'undefined') {
-                          localStorage.setItem('settings_active_tab', 'users_rbac');
-                          window.dispatchEvent(new CustomEvent('navigate-settings-subtab', { detail: 'users_rbac' }));
-                        }
-                        if (onNavigateTab) {
-                          onNavigateTab('settings');
-                        }
-                        setIsUserMenuOpen(false);
-                      }}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-all cursor-pointer group"
-                    >
-                      <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400 group-hover:scale-105 transition-transform border border-indigo-200/60 dark:border-indigo-900/60 shrink-0">
-                        <Shield className="w-4 h-4" />
-                      </div>
-                      <div className="flex-1 text-left min-w-0">
-                        <div className="font-bold text-xs leading-tight">Users &amp; Roles</div>
-                        <div className="text-[10px] text-slate-400 dark:text-slate-500 font-normal leading-tight truncate">
-                          RBAC permissions &amp; access control matrix
-                        </div>
-                      </div>
-                      <ArrowRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 group-hover:text-indigo-500 group-hover:translate-x-0.5 transition-all" />
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    id="header-logout-btn"
-                    onClick={() => {
-                      setIsUserMenuOpen(false);
-                      logout();
-                    }}
-                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-all cursor-pointer group"
-                  >
-                    <div className="w-8 h-8 rounded-lg bg-rose-50 dark:bg-rose-950/60 flex items-center justify-center text-rose-600 dark:text-rose-400 group-hover:scale-105 transition-transform border border-rose-200/60 dark:border-rose-900/60 shrink-0">
-                      <LogOut className="w-4 h-4" />
-                    </div>
-                    <div className="flex-1 text-left min-w-0">
-                      <div className="font-bold text-xs leading-tight">Logout</div>
-                      <div className="text-[10px] text-rose-400/80 dark:text-rose-400/60 font-normal leading-tight">
-                        Sign out of active host session
-                      </div>
-                    </div>
-                    <ArrowRight className="w-3.5 h-3.5 text-rose-300 dark:text-rose-700 group-hover:text-rose-500 group-hover:translate-x-0.5 transition-all" />
-                  </button>
-                </div>
+                )}
               </div>
-            )}
-          </div>
-        </div>
-      </>
-    )}
-  </div>
+            </div>
+          </>
+        )}
+      </div>
 
-  {/* Backdrop for open dropdown menus */}
-  {(isUserMenuOpen || isNotificationOpen || isSearchFocused || isMobileSearchOpen) && (
-    <div
-      className="fixed inset-0 z-40 bg-black/20 dark:bg-black/40 backdrop-blur-2xs sm:bg-transparent"
-      onClick={() => {
-        setIsUserMenuOpen(false);
-        setIsNotificationOpen(false);
-        setIsSearchFocused(false);
-        setIsMobileSearchOpen(false);
-      }}
-    />
-  )}
-</header>
-);
+      {/* Backdrop for open dropdown menus */}
+      {(isUserMenuOpen || isNotificationOpen || isSearchFocused || isMobileSearchOpen) && (
+        <div
+          className="fixed inset-0 z-40 bg-black/20 dark:bg-black/40 backdrop-blur-2xs sm:bg-transparent"
+          onClick={() => {
+            setIsUserMenuOpen(false);
+            setIsNotificationOpen(false);
+            setIsSearchFocused(false);
+            setIsMobileSearchOpen(false);
+          }}
+        />
+      )}
+    </header>
+  );
 }

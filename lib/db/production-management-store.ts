@@ -641,9 +641,13 @@ export function saveProductionUnits(units: ProductionUnit[]): void {
     localStorage.setItem(STORAGE_KEYS.UNITS, JSON.stringify(units));
     localStorage.setItem('erp_module_production_units', JSON.stringify(units));
     notifyManagementUpdate();
+    const storedToken = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
     fetch('/api/modules/production_units', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
+      },
       body: JSON.stringify({ data: units }),
     }).catch(() => { });
   } catch (err) {
@@ -675,9 +679,13 @@ export function saveProductionSections(sections: ProductionSection[]): void {
     localStorage.setItem(STORAGE_KEYS.SECTIONS, JSON.stringify(sections));
     localStorage.setItem('erp_module_production_sections', JSON.stringify(sections));
     notifyManagementUpdate();
+    const storedToken = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
     fetch('/api/modules/production_sections', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
+      },
       body: JSON.stringify({ data: sections }),
     }).catch(() => { });
   } catch (err) {
@@ -709,9 +717,13 @@ export function saveProductionLines(lines: ProductionLine[]): void {
     localStorage.setItem(STORAGE_KEYS.LINES, JSON.stringify(lines));
     localStorage.setItem('erp_module_production_lines', JSON.stringify(lines));
     notifyManagementUpdate();
+    const storedToken = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
     fetch('/api/modules/production_lines', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
+      },
       body: JSON.stringify({ data: lines }),
     }).catch(() => { });
   } catch (err) {
@@ -743,9 +755,13 @@ export function saveProductionFloors(floors: ProductionFloor[]): void {
     localStorage.setItem(STORAGE_KEYS.FLOORS, JSON.stringify(floors));
     localStorage.setItem('erp_module_production_floors', JSON.stringify(floors));
     notifyManagementUpdate();
+    const storedToken = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
     fetch('/api/modules/production_floors', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
+      },
       body: JSON.stringify({ data: floors }),
     }).catch(() => { });
   } catch (err) {

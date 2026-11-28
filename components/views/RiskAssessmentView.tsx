@@ -35,6 +35,11 @@ import { StatCard } from '@/components/ui/StatCard';
 import { ModuleHeader, SwitchToListBanner, ModuleViewMode } from '@/components/ui/ModuleHeader';
 import { RiskFmeaItem, RiskAssessmentType, RiskLevel, RiskSectionType } from '@/lib/types/modules';
 import { MOCK_RISK_FMEAS } from '@/lib/db/modules-mock-data';
+import {
+  trackEntityCreate,
+  trackEntityUpdate,
+  trackEntityDelete,
+} from '@/lib/services/audit-trail-service';
 
 // Subcomponents
 import { RiskAssessmentEntryPage } from '../modules/risk-assessment/RiskAssessmentEntryPage';
@@ -133,12 +138,24 @@ export function RiskAssessmentView() {
 
   // CRUD Handlers
   const handleSaveRecord = (recordToSave: RiskFmeaItem) => {
-    const exists = records.some((r) => r.id === recordToSave.id);
+    const existing = records.find((r) => r.id === recordToSave.id);
     let updated: RiskFmeaItem[];
-    if (exists) {
+    if (existing) {
       updated = records.map((r) => (r.id === recordToSave.id ? recordToSave : r));
+      trackEntityUpdate('StyleRiskAssessment', recordToSave.id, recordToSave.fmeaCode, existing, recordToSave, {
+        userName: (recordToSave as any).ownerName || recordToSave.department || 'Risk Assessor',
+        userRole: 'QA_MANAGER',
+        moduleName: 'Style Risk Assessment',
+        summary: `Updated Risk FMEA ${recordToSave.fmeaCode} (RPN: ${recordToSave.rpn})`,
+      });
     } else {
       updated = [recordToSave, ...records];
+      trackEntityCreate('StyleRiskAssessment', recordToSave.id, recordToSave.fmeaCode, recordToSave, {
+        userName: (recordToSave as any).ownerName || recordToSave.department || 'Risk Assessor',
+        userRole: 'QA_MANAGER',
+        moduleName: 'Style Risk Assessment',
+        summary: `Created Risk FMEA ${recordToSave.fmeaCode} (RPN: ${recordToSave.rpn})`,
+      });
     }
     persistRecords(updated);
     setSubView({ type: 'details', record: recordToSave });
@@ -154,6 +171,14 @@ export function RiskAssessmentView() {
   const confirmDelete = () => {
     if (!deleteModal || deleteModal.records.length === 0) return;
     const idsToDelete = new Set(deleteModal.records.map((r) => r.id));
+    for (const r of deleteModal.records) {
+      trackEntityDelete('StyleRiskAssessment', r.id, r.fmeaCode, r, {
+        userName: (r as any).ownerName || r.department || 'Risk Assessor',
+        userRole: 'QA_MANAGER',
+        moduleName: 'Style Risk Assessment',
+        summary: `Deleted Risk FMEA ${r.fmeaCode}`,
+      });
+    }
     const updated = records.filter((r) => !idsToDelete.has(r.id));
     persistRecords(updated);
 

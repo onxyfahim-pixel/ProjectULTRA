@@ -34,6 +34,11 @@ import { SopItem } from '@/lib/types/modules';
 import { MOCK_SOPS } from '@/lib/db/modules-mock-data';
 import { useLiveModuleData } from '@/hooks/use-live-module-data';
 import { useModulePermission } from '@/hooks/use-module-permission';
+import {
+  trackEntityCreate,
+  trackEntityUpdate,
+  trackEntityDelete,
+} from '@/lib/services/audit-trail-service';
 
 // Subcomponents
 import { SopDetailsPage } from '../modules/sop/SopDetailsPage';
@@ -152,11 +157,23 @@ export function SopManagementView() {
 
   // CRUD Handlers
   const handleSaveSop = (sopToSave: SopItem) => {
-    const exists = sops.some((s) => s.id === sopToSave.id);
-    if (exists) {
+    const existing = sops.find((s) => s.id === sopToSave.id);
+    if (existing) {
       setSops((prev) => prev.map((s) => (s.id === sopToSave.id ? sopToSave : s)));
+      trackEntityUpdate('StandardOperatingProcedures', sopToSave.id, sopToSave.sopNumber, existing, sopToSave, {
+        userName: sopToSave.preparedBy || 'SOP Owner',
+        userRole: 'QA_MANAGER',
+        moduleName: 'Standard Operating Procedures',
+        summary: `Updated SOP ${sopToSave.sopNumber} (${sopToSave.title})`,
+      });
     } else {
       setSops((prev) => [sopToSave, ...prev]);
+      trackEntityCreate('StandardOperatingProcedures', sopToSave.id, sopToSave.sopNumber, sopToSave, {
+        userName: sopToSave.preparedBy || 'SOP Owner',
+        userRole: 'QA_MANAGER',
+        moduleName: 'Standard Operating Procedures',
+        summary: `Created SOP ${sopToSave.sopNumber} (${sopToSave.title})`,
+      });
     }
     setSubView({ type: 'details', sop: sopToSave });
   };
@@ -171,6 +188,14 @@ export function SopManagementView() {
   const confirmDelete = () => {
     if (!deleteModal || deleteModal.sops.length === 0) return;
     const idsToDelete = new Set(deleteModal.sops.map((s) => s.id));
+    for (const s of deleteModal.sops) {
+      trackEntityDelete('StandardOperatingProcedures', s.id, s.sopNumber, s, {
+        userName: s.preparedBy || 'SOP Owner',
+        userRole: 'QA_MANAGER',
+        moduleName: 'Standard Operating Procedures',
+        summary: `Deleted SOP ${s.sopNumber} (${s.title})`,
+      });
+    }
     setSops((prev) => prev.filter((s) => !idsToDelete.has(s.id)));
 
     if (subView.type === 'details' && idsToDelete.has(subView.sop.id)) {

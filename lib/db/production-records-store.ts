@@ -361,7 +361,7 @@ export function saveProductionRecords(orders: ProductionOrder[]): void {
         const parsed = JSON.parse(prevRaw);
         if (Array.isArray(parsed)) prevOrders = parsed;
       }
-    } catch {}
+    } catch { }
 
     const { upserts, deletes } = computeProductionDelta(prevOrders, orders);
 
@@ -390,9 +390,13 @@ export function saveProductionRecords(orders: ProductionOrder[]): void {
         ? { action: 'DELTA', upserts, deletes, data: orders }
         : { data: orders };
 
+    const storedToken = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
     fetch('/api/modules/production_records', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
+      },
       body: JSON.stringify(payload),
     }).catch((err) => console.warn('[Production Store] Server sync warning:', err));
   } catch (err) {
@@ -402,8 +406,10 @@ export function saveProductionRecords(orders: ProductionOrder[]): void {
 
 export async function deleteProductionRecordFromBackend(id: string): Promise<boolean> {
   try {
+    const storedToken = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
     const res = await fetch(`/api/production-records?id=${encodeURIComponent(id)}`, {
       method: 'DELETE',
+      headers: storedToken ? { Authorization: `Bearer ${storedToken}` } : {},
     });
     return res.ok;
   } catch (err) {
@@ -535,6 +541,230 @@ export function getSewingProductionTrackForPO(
 }
 
 /**
+ * Pure helper computing Buyer Orders updated with aggregated Cutting / Sewing / Finishing / Packing
+ * quantities and WIP metrics from a list of ProductionOrder records.
+ */
+export function computeSyncedBuyerOrders(
+  buyerOrders: BuyerOrder[],
+  productionRecords: ProductionOrder[],
+  options?: { filterPoNumbers?: string[]; savedRecord?: ProductionOrder; resetZeroIfEmpty?: boolean }
+): { buyerOrders: BuyerOrder[]; updatedCount: number; updatedPoNumbers: string[] } {
+  const filterSet = options?.filterPoNumbers?.map((p) => p.trim().toLowerCase()).filter(Boolean) || [];
+  let updatedCount = 0;
+  const updatedPoNumbers: string[] = [];
+
+  const nextBuyerOrders = buyerOrders.map((bo) => {
+    const boPO = (bo.orderNumber || '').trim().toLowerCase();
+    if (!boPO) return bo;
+
+    if (
+      filterSet.length > 0 &&
+      !filterSet.some((f) => f === boPO || f.includes(boPO) || boPO.includes(f))
+    ) {
+      return bo;
+    }
+
+    const matchingRecords = productionRecords.filter((rec) => {
+      const recPO = (rec.orderNumber || '').trim().toLowerCase();
+      if (!recPO) return false;
+      return recPO === boPO || boPO.includes(recPO) || recPO.includes(boPO);
+    });
+
+    if (matchingRecords.length === 0 && !options?.resetZeroIfEmpty) {
+      return bo;
+    }
+
+    const sewingRecords = matchingRecords.filter((r) => isSewingSectionRecord(r));
+    const totalSewingQty = sewingRecords.reduce((s, r) => s + calculateRecordCheckedQty(r), 0);
+    const sewingLines = Array.from(
+      new Set(sewingRecords.map((r) => r.section || r.sewingLine || r.lineId || '').filter(Boolean))
+    );
+    const sewingInspectors = Array.from(
+      new Set(sewingRecords.map((r) => r.qualityInspector || '').filter(Boolean))
+    );
+
+    const cuttingRecords = matchingRecords.filter((r) => isCuttingSectionRecord(r));
+    const totalCuttingQty = cuttingRecords.reduce((s, r) => s + calculateRecordCheckedQty(r), 0);
+
+    const finishingRecords = matchingRecords.filter((r) => isFinishingSectionRecord(r));
+    const totalFinishingQty = finishingRecords.reduce((s, r) => s + calculateRecordCheckedQty(r), 0);
+
+    const packingRecords = matchingRecords.filter((r) => isPackingSectionRecord(r));
+    const totalPackingQty = packingRecords.reduce((s, r) => s + calculateRecordCheckedQty(r), 0);
+
+    const currentStages = bo.productionTracking?.stages || [];
+    const updatedStages = [...currentStages];
+    const defaultDate =
+      options?.savedRecord?.recordDate ||
+      matchingRecords[0]?.recordDate ||
+      new Date().toISOString().split('T')[0];
+
+    // 1. UPDATE OR INSERT SEWING STAGE
+    const sewingIndex = updatedStages.findIndex((st) => st.stage === 'SEWING');
+    const effectiveSewingQty =
+      totalSewingQty > 0
+        ? totalSewingQty
+        : options?.resetZeroIfEmpty
+          ? 0
+          : updatedStages[sewingIndex]?.actualPcs || 0;
+    if (sewingIndex >= 0) {
+      if (totalSewingQty > 0 || options?.resetZeroIfEmpty) {
+        updatedStages[sewingIndex] = {
+          ...updatedStages[sewingIndex],
+          actualPcs: effectiveSewingQty,
+          status:
+            effectiveSewingQty >= (updatedStages[sewingIndex].plannedPcs || bo.orderQuantity)
+              ? 'COMPLETED'
+              : effectiveSewingQty > 0
+                ? 'IN_PROGRESS'
+                : 'PENDING',
+          assignedLines:
+            sewingLines.length > 0 ? sewingLines : updatedStages[sewingIndex].assignedLines,
+          inspector:
+            options?.savedRecord?.qualityInspector ||
+            sewingInspectors[0] ||
+            updatedStages[sewingIndex].inspector,
+          notes: `Auto-linked from sewing records (${effectiveSewingQty.toLocaleString()} pcs checked)`,
+        };
+      }
+    } else if (totalSewingQty > 0) {
+      updatedStages.push({
+        stage: 'SEWING',
+        startDate: defaultDate,
+        plannedPcs: bo.orderQuantity,
+        actualPcs: totalSewingQty,
+        status: totalSewingQty >= bo.orderQuantity ? 'COMPLETED' : 'IN_PROGRESS',
+        assignedLines: sewingLines,
+        inspector: options?.savedRecord?.qualityInspector || sewingInspectors[0],
+        notes: `Auto-linked from sewing records (${totalSewingQty.toLocaleString()} pcs checked)`,
+      });
+    }
+
+    // 2. UPDATE OR INSERT CUTTING STAGE
+    const cuttingIndex = updatedStages.findIndex((st) => st.stage === 'CUTTING');
+    const effectiveCuttingQty =
+      totalCuttingQty > 0
+        ? totalCuttingQty
+        : options?.resetZeroIfEmpty
+          ? 0
+          : updatedStages[cuttingIndex]?.actualPcs || 0;
+    if (cuttingIndex >= 0) {
+      if (totalCuttingQty > 0 || options?.resetZeroIfEmpty) {
+        updatedStages[cuttingIndex] = {
+          ...updatedStages[cuttingIndex],
+          actualPcs: effectiveCuttingQty,
+          status:
+            effectiveCuttingQty >= (updatedStages[cuttingIndex].plannedPcs || bo.orderQuantity)
+              ? 'COMPLETED'
+              : effectiveCuttingQty > 0
+                ? 'IN_PROGRESS'
+                : 'PENDING',
+          notes: `Auto-linked from cutting records (${effectiveCuttingQty.toLocaleString()} pcs cut)`,
+        };
+      }
+    } else if (totalCuttingQty > 0) {
+      updatedStages.push({
+        stage: 'CUTTING',
+        startDate: defaultDate,
+        plannedPcs: bo.orderQuantity,
+        actualPcs: totalCuttingQty,
+        status: totalCuttingQty >= bo.orderQuantity ? 'COMPLETED' : 'IN_PROGRESS',
+        notes: `Auto-linked from cutting records (${totalCuttingQty.toLocaleString()} pcs cut)`,
+      });
+    }
+
+    // 3. UPDATE OR INSERT PACKING / FINISHING STAGE
+    const packingIndex = updatedStages.findIndex((st) => st.stage === 'PACKING');
+    const effectivePackingQty = Math.max(totalFinishingQty, totalPackingQty);
+    if (packingIndex >= 0) {
+      if (effectivePackingQty > 0 || options?.resetZeroIfEmpty) {
+        updatedStages[packingIndex] = {
+          ...updatedStages[packingIndex],
+          actualPcs: effectivePackingQty,
+          status:
+            effectivePackingQty >= (updatedStages[packingIndex].plannedPcs || bo.orderQuantity)
+              ? 'COMPLETED'
+              : effectivePackingQty > 0
+                ? 'IN_PROGRESS'
+                : 'PENDING',
+          notes: `Auto-linked from finishing/packing records (${effectivePackingQty.toLocaleString()} pcs)`,
+        };
+      }
+    } else if (effectivePackingQty > 0) {
+      updatedStages.push({
+        stage: 'PACKING',
+        startDate: defaultDate,
+        plannedPcs: bo.orderQuantity,
+        actualPcs: effectivePackingQty,
+        status: effectivePackingQty >= bo.orderQuantity ? 'COMPLETED' : 'IN_PROGRESS',
+        notes: `Auto-linked from finishing/packing records (${effectivePackingQty.toLocaleString()} pcs)`,
+      });
+    }
+
+    // 4. UPDATE WIP RECORD
+    const prevWip = bo.wipRecord || {
+      orderNumber: bo.orderNumber,
+      buyerName: bo.buyerName,
+      styleNumber: bo.styleNumber,
+      orderQuantity: bo.orderQuantity,
+      cuttingPlanned: Math.round(bo.orderQuantity * 1.01),
+      cuttingActual: 0,
+      sewingInput: bo.orderQuantity,
+      sewingComplete: 0,
+      washApplicable: false,
+      washSent: 0,
+      washReceived: 0,
+      finishingQuantity: 0,
+      packedQuantity: 0,
+      inspectionCompletedQuantity: 0,
+      shippedQuantity: 0,
+      lastUpdated: new Date().toISOString(),
+    };
+
+    const updatedWip = {
+      ...prevWip,
+      cuttingActual: totalCuttingQty > 0 || options?.resetZeroIfEmpty ? totalCuttingQty : prevWip.cuttingActual,
+      sewingComplete: totalSewingQty > 0 || options?.resetZeroIfEmpty ? totalSewingQty : prevWip.sewingComplete,
+      finishingQuantity:
+        totalFinishingQty > 0 || options?.resetZeroIfEmpty ? totalFinishingQty : prevWip.finishingQuantity,
+      packedQuantity: totalPackingQty > 0 || options?.resetZeroIfEmpty ? totalPackingQty : prevWip.packedQuantity,
+      lastUpdated: new Date().toISOString(),
+    };
+
+    let activeStageName: any = bo.productionTracking?.currentStage || 'SEWING';
+    if (totalPackingQty >= bo.orderQuantity * 0.9) activeStageName = 'READY_AUDIT';
+    else if (totalFinishingQty > 0 || totalPackingQty > 0) activeStageName = 'PACKING';
+    else if (totalSewingQty > 0) activeStageName = 'SEWING';
+    else if (totalCuttingQty > 0) activeStageName = 'CUTTING';
+    else if (options?.resetZeroIfEmpty) activeStageName = 'CUTTING';
+
+    const leadQty = Math.max(
+      updatedWip.packedQuantity || 0,
+      updatedWip.finishingQuantity || 0,
+      updatedWip.sewingComplete || 0,
+      updatedWip.cuttingActual || 0
+    );
+
+    const overallProgress = Math.min(100, Math.round((leadQty / (bo.orderQuantity || 1)) * 100));
+
+    updatedCount += 1;
+    updatedPoNumbers.push(bo.orderNumber);
+
+    return {
+      ...bo,
+      wipRecord: updatedWip,
+      productionTracking: {
+        currentStage: activeStageName,
+        overallProgressPercent: overallProgress,
+        stages: updatedStages,
+      },
+    };
+  });
+
+  return { buyerOrders: nextBuyerOrders, updatedCount, updatedPoNumbers };
+}
+
+/**
  * Automatically syncs an uploaded production section record (Sewing, Finishing, Cutting, Packing)
  * to the corresponding Buyer Order's stages and WIP record in Buyer & Order module
  */
@@ -550,36 +780,18 @@ export function syncProductionRecordToBuyerOrders(savedRecord: ProductionOrder):
   // Ensure production records store has this record saved
   const currentRecords = getProductionRecords();
   const exists = currentRecords.findIndex((r) => r.id === savedRecord.id);
-  let updatedRecords: ProductionOrder[];
-  if (exists >= 0) {
-    updatedRecords = currentRecords.map((r) => (r.id === savedRecord.id ? savedRecord : r));
-  } else {
-    updatedRecords = [savedRecord, ...currentRecords];
-  }
+  const updatedRecords =
+    exists >= 0
+      ? currentRecords.map((r) => (r.id === savedRecord.id ? savedRecord : r))
+      : [savedRecord, ...currentRecords];
   saveProductionRecords(updatedRecords);
 
   const cleanPO = savedRecord.orderNumber.trim().toLowerCase();
-
-  // Aggregate quantities for this PO across all sections
-  const matchingRecords = updatedRecords.filter((rec) => {
+  const sewingRecords = updatedRecords.filter((rec) => {
     const recPO = (rec.orderNumber || '').trim().toLowerCase();
-    return recPO === cleanPO || cleanPO.includes(recPO) || recPO.includes(cleanPO);
+    return (recPO === cleanPO || cleanPO.includes(recPO) || recPO.includes(cleanPO)) && isSewingSectionRecord(rec);
   });
-
-  const sewingRecords = matchingRecords.filter((r) => isSewingSectionRecord(r));
   const totalSewingQty = sewingRecords.reduce((s, r) => s + calculateRecordCheckedQty(r), 0);
-
-  const cuttingRecords = matchingRecords.filter((r) => isCuttingSectionRecord(r));
-  const totalCuttingQty = cuttingRecords.reduce((s, r) => s + calculateRecordCheckedQty(r), 0);
-
-  const finishingRecords = matchingRecords.filter((r) => isFinishingSectionRecord(r));
-  const totalFinishingQty = finishingRecords.reduce((s, r) => s + calculateRecordCheckedQty(r), 0);
-
-  const packingRecords = matchingRecords.filter((r) => isPackingSectionRecord(r));
-  const totalPackingQty = packingRecords.reduce((s, r) => s + calculateRecordCheckedQty(r), 0);
-
-  const currentSection = getRecordSectionCategory(savedRecord);
-  const sewingTrack = getSewingProductionTrackForPO(savedRecord.orderNumber);
 
   if (typeof window === 'undefined') {
     return {
@@ -590,9 +802,8 @@ export function syncProductionRecordToBuyerOrders(savedRecord: ProductionOrder):
   }
 
   try {
-    // Load existing buyer orders strictly from storage (zero mock fallback)
     let buyerOrders: BuyerOrder[] = [];
-    if (typeof window !== 'undefined' && localStorage.getItem('erp_zero_state') !== 'true') {
+    if (localStorage.getItem('erp_zero_state') !== 'true') {
       const rawBO =
         localStorage.getItem(STORAGE_KEYS.BUYER_ORDERS) ||
         localStorage.getItem(STORAGE_KEYS.BUYER_ORDERS_LEGACY);
@@ -600,165 +811,17 @@ export function syncProductionRecordToBuyerOrders(savedRecord: ProductionOrder):
         try {
           const parsed = JSON.parse(rawBO);
           if (Array.isArray(parsed) && parsed.length > 0) buyerOrders = parsed;
-        } catch {
-          // ignore
-        }
+        } catch { }
       }
     }
 
-    let orderFound = false;
+    const { buyerOrders: updatedBuyerOrders, updatedCount } = computeSyncedBuyerOrders(
+      buyerOrders,
+      updatedRecords,
+      { filterPoNumbers: [savedRecord.orderNumber], savedRecord }
+    );
 
-    const updatedBuyerOrders = buyerOrders.map((bo) => {
-      const boPO = bo.orderNumber.trim().toLowerCase();
-      const isMatch = boPO === cleanPO || cleanPO.includes(boPO) || boPO.includes(cleanPO);
-
-      if (isMatch) {
-        orderFound = true;
-        const currentStages = bo.productionTracking?.stages || [];
-        let updatedStages = [...currentStages];
-
-        // 1. UPDATE OR INSERT SEWING STAGE
-        const sewingIndex = updatedStages.findIndex((st) => st.stage === 'SEWING');
-        const effectiveSewingQty = totalSewingQty > 0 ? totalSewingQty : (updatedStages[sewingIndex]?.actualPcs || 0);
-        if (sewingIndex >= 0) {
-          updatedStages[sewingIndex] = {
-            ...updatedStages[sewingIndex],
-            actualPcs: effectiveSewingQty,
-            status:
-              effectiveSewingQty >= (updatedStages[sewingIndex].plannedPcs || bo.orderQuantity)
-                ? 'COMPLETED'
-                : effectiveSewingQty > 0
-                  ? 'IN_PROGRESS'
-                  : updatedStages[sewingIndex].status,
-            assignedLines: sewingTrack.lines.length > 0 ? sewingTrack.lines : updatedStages[sewingIndex].assignedLines,
-            inspector: savedRecord.qualityInspector || updatedStages[sewingIndex].inspector,
-            notes: `Auto-linked from sewing records (${effectiveSewingQty.toLocaleString()} pcs checked)`,
-          };
-        } else if (totalSewingQty > 0) {
-          updatedStages.push({
-            stage: 'SEWING',
-            startDate: savedRecord.recordDate || new Date().toISOString().split('T')[0],
-            plannedPcs: bo.orderQuantity,
-            actualPcs: totalSewingQty,
-            status: totalSewingQty >= bo.orderQuantity ? 'COMPLETED' : 'IN_PROGRESS',
-            assignedLines: sewingTrack.lines,
-            inspector: savedRecord.qualityInspector || sewingTrack.inspectors[0],
-            notes: `Auto-linked from sewing records (${totalSewingQty.toLocaleString()} pcs checked)`,
-          });
-        }
-
-        // 2. UPDATE OR INSERT CUTTING STAGE
-        const cuttingIndex = updatedStages.findIndex((st) => st.stage === 'CUTTING');
-        const effectiveCuttingQty = totalCuttingQty > 0 ? totalCuttingQty : (updatedStages[cuttingIndex]?.actualPcs || 0);
-        if (cuttingIndex >= 0) {
-          if (totalCuttingQty > 0) {
-            updatedStages[cuttingIndex] = {
-              ...updatedStages[cuttingIndex],
-              actualPcs: effectiveCuttingQty,
-              status:
-                effectiveCuttingQty >= (updatedStages[cuttingIndex].plannedPcs || bo.orderQuantity)
-                  ? 'COMPLETED'
-                  : 'IN_PROGRESS',
-              notes: `Auto-linked from cutting records (${effectiveCuttingQty.toLocaleString()} pcs cut)`,
-            };
-          }
-        } else if (totalCuttingQty > 0) {
-          updatedStages.push({
-            stage: 'CUTTING',
-            startDate: savedRecord.recordDate || new Date().toISOString().split('T')[0],
-            plannedPcs: bo.orderQuantity,
-            actualPcs: totalCuttingQty,
-            status: totalCuttingQty >= bo.orderQuantity ? 'COMPLETED' : 'IN_PROGRESS',
-            notes: `Auto-linked from cutting records (${totalCuttingQty.toLocaleString()} pcs cut)`,
-          });
-        }
-
-        // 3. UPDATE OR INSERT PACKING / FINISHING STAGE
-        const packingIndex = updatedStages.findIndex((st) => st.stage === 'PACKING');
-        const effectivePackingQty = Math.max(totalFinishingQty, totalPackingQty);
-        if (packingIndex >= 0) {
-          if (effectivePackingQty > 0) {
-            updatedStages[packingIndex] = {
-              ...updatedStages[packingIndex],
-              actualPcs: effectivePackingQty,
-              status:
-                effectivePackingQty >= (updatedStages[packingIndex].plannedPcs || bo.orderQuantity)
-                  ? 'COMPLETED'
-                  : 'IN_PROGRESS',
-              notes: `Auto-linked from finishing/packing records (${effectivePackingQty.toLocaleString()} pcs)`,
-            };
-          }
-        } else if (effectivePackingQty > 0) {
-          updatedStages.push({
-            stage: 'PACKING',
-            startDate: savedRecord.recordDate || new Date().toISOString().split('T')[0],
-            plannedPcs: bo.orderQuantity,
-            actualPcs: effectivePackingQty,
-            status: effectivePackingQty >= bo.orderQuantity ? 'COMPLETED' : 'IN_PROGRESS',
-            notes: `Auto-linked from finishing/packing records (${effectivePackingQty.toLocaleString()} pcs)`,
-          });
-        }
-
-        // 4. UPDATE WIP RECORD
-        const prevWip = bo.wipRecord || {
-          orderNumber: bo.orderNumber,
-          buyerName: bo.buyerName,
-          styleNumber: bo.styleNumber,
-          orderQuantity: bo.orderQuantity,
-          cuttingPlanned: Math.round(bo.orderQuantity * 1.01),
-          cuttingActual: 0,
-          sewingInput: bo.orderQuantity,
-          sewingComplete: 0,
-          finishingQuantity: 0,
-          packedQuantity: 0,
-          inspectionCompletedQuantity: 0,
-          shippedQuantity: 0,
-          lastUpdated: new Date().toISOString(),
-        };
-
-        const updatedWip = {
-          ...prevWip,
-          cuttingActual: totalCuttingQty > 0 ? totalCuttingQty : prevWip.cuttingActual,
-          sewingComplete: totalSewingQty > 0 ? totalSewingQty : prevWip.sewingComplete,
-          finishingQuantity: totalFinishingQty > 0 ? totalFinishingQty : prevWip.finishingQuantity,
-          packedQuantity: totalPackingQty > 0 ? totalPackingQty : prevWip.packedQuantity,
-          lastUpdated: new Date().toISOString(),
-        };
-
-        // Determine current production stage
-        let activeStageName: any = bo.productionTracking?.currentStage || 'SEWING';
-        if (totalPackingQty >= bo.orderQuantity * 0.9) activeStageName = 'READY_AUDIT';
-        else if (totalFinishingQty > 0 || totalPackingQty > 0) activeStageName = 'PACKING';
-        else if (totalSewingQty > 0) activeStageName = 'SEWING';
-        else if (totalCuttingQty > 0) activeStageName = 'CUTTING';
-
-        const leadQty = Math.max(
-          updatedWip.packedQuantity || 0,
-          updatedWip.finishingQuantity || 0,
-          updatedWip.sewingComplete || 0,
-          updatedWip.cuttingActual || 0
-        );
-
-        const overallProgress = Math.min(
-          100,
-          Math.round((leadQty / (bo.orderQuantity || 1)) * 100)
-        );
-
-        return {
-          ...bo,
-          wipRecord: updatedWip,
-          productionTracking: {
-            currentStage: activeStageName,
-            overallProgressPercent: overallProgress,
-            stages: updatedStages,
-          },
-        };
-      }
-
-      return bo;
-    });
-
-    if (orderFound) {
+    if (updatedCount > 0) {
       localStorage.setItem(STORAGE_KEYS.BUYER_ORDERS, JSON.stringify(updatedBuyerOrders));
       localStorage.setItem(STORAGE_KEYS.BUYER_ORDERS_LEGACY, JSON.stringify(updatedBuyerOrders));
 
@@ -777,7 +840,7 @@ export function syncProductionRecordToBuyerOrders(savedRecord: ProductionOrder):
     }
 
     return {
-      synced: orderFound,
+      synced: updatedCount > 0,
       poNumber: savedRecord.orderNumber,
       totalCheckedQty: totalSewingQty || calculateRecordCheckedQty(savedRecord),
     };

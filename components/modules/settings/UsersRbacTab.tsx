@@ -63,6 +63,7 @@ import {
 } from 'lucide-react';
 import { AppUser, Role } from '@/lib/types/erp';
 import { useErpAuth } from '@/hooks/use-erp-auth';
+import { erpToast, useErpFeedback } from '@/components/ui/ErpFeedbackProvider';
 import {
   RoleDefinition,
   ModulePermission,
@@ -107,23 +108,35 @@ const MODULE_ICON_MAP: Record<string, React.ComponentType<{ className?: string }
   kpi_management: BarChart3,
   quality_goals: Target,
   report_analysis: FileBarChart,
-  planning_ie: Sliders,
   settings: Settings,
 };
 
 export function UsersRbacTab() {
-  const { user: currentUser, roles, refreshRoles, switchUser, switchRole } = useErpAuth();
+  const { user: currentUser, token, roles, refreshRoles, switchUser, switchRole } = useErpAuth();
+  const { confirmAction } = useErpFeedback();
+
+  const getAuthHeaders = (includeJson = false): Record<string, string> => {
+    const headers: Record<string, string> = {};
+    if (includeJson) headers['Content-Type'] = 'application/json';
+    const activeToken = token || (typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null);
+    if (activeToken) {
+      headers['Authorization'] = `Bearer ${activeToken}`;
+    }
+    return headers;
+  };
 
   // Top tab: 'users' or 'roles'
   const [activeSubTab, setActiveSubTab] = useState<'roles' | 'users'>('roles');
 
   // Users State
   const [users, setUsers] = useState<AppUser[]>([]);
+  const [activeSessions, setActiveSessions] = useState<Record<string, { lastActiveAt: string; device?: string; ipAddress?: string }>>({});
   const [loadingUsers, setLoadingUsers] = useState(true);
   const [userSearchQuery, setUserSearchQuery] = useState('');
   const [revealedPasswords, setRevealedPasswords] = useState<Record<string, boolean>>({});
   const [copiedUserId, setCopiedUserId] = useState<string | null>(null);
   const [showModalPassword, setShowModalPassword] = useState(false);
+  const [liveSyncNotice, setLiveSyncNotice] = useState<string | null>(null);
 
   // Add / Edit User Modal State
   const [isAddUserModalOpen, setIsAddUserModalOpen] = useState(false);
@@ -167,17 +180,39 @@ export function UsersRbacTab() {
 
   // Action notifications
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [userFormError, setUserFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  // Fetch registered users
+  // Fetch registered users + active live sessions
   const fetchUsers = async () => {
     setLoadingUsers(true);
     try {
-      const res = await fetch('/api/auth/users');
-      if (res.ok) {
-        const data = await res.json();
+      const [usersRes, sessionsRes] = await Promise.all([
+        fetch('/api/auth/users', { headers: getAuthHeaders() }),
+        fetch('/api/auth/sessions', { headers: getAuthHeaders() }),
+      ]);
+      if (usersRes.ok) {
+        const data = await usersRes.json();
         if (data.users && Array.isArray(data.users)) {
           setUsers(data.users);
+        }
+      }
+      if (sessionsRes.ok) {
+        const sData = await sessionsRes.json();
+        if (Array.isArray(sData.sessions)) {
+          const map: Record<string, { lastActiveAt: string; device?: string; ipAddress?: string }> = {};
+          for (const s of sData.sessions) {
+            if (s.revoked) continue;
+            const prev = map[s.userId];
+            if (!prev || new Date(s.lastActiveAt).getTime() > new Date(prev.lastActiveAt).getTime()) {
+              map[s.userId] = {
+                lastActiveAt: s.lastActiveAt || s.loginTime,
+                device: s.device,
+                ipAddress: s.ipAddress,
+              };
+            }
+          }
+          setActiveSessions(map);
         }
       }
     } catch (err) {
@@ -192,14 +227,34 @@ export function UsersRbacTab() {
     refreshRoles();
 
     const handleUsersUpdate = () => fetchUsers();
+    const handleLiveActivity = (evt: Event) => {
+      const detail = (evt as CustomEvent).detail;
+      fetchUsers();
+      if (detail?.type === 'USER_PROFILE_UPDATED' && detail?.user) {
+        setLiveSyncNotice(
+          `Live Update: @${detail.user.username} (${detail.user.name}) updated their profile / photo.`
+        );
+        setTimeout(() => setLiveSyncNotice(null), 6000);
+      } else if (detail?.type === 'USER_PASSWORD_CHANGED') {
+        setLiveSyncNotice(
+          `Live Security Update: @${detail.username || 'user'} (${detail.name || 'User'}) changed their password.`
+        );
+        setTimeout(() => setLiveSyncNotice(null), 6000);
+      }
+    };
     const handleRolesUpdate = () => refreshRoles();
 
     window.addEventListener('erp_module_erp_users_list_updated', handleUsersUpdate);
+    window.addEventListener('erp_user_live_activity', handleLiveActivity);
     window.addEventListener('erp_module_erp_roles_matrix_updated', handleRolesUpdate);
+
+    const pollTimer = setInterval(fetchUsers, 15000);
 
     return () => {
       window.removeEventListener('erp_module_erp_users_list_updated', handleUsersUpdate);
+      window.removeEventListener('erp_user_live_activity', handleLiveActivity);
       window.removeEventListener('erp_module_erp_roles_matrix_updated', handleRolesUpdate);
+      clearInterval(pollTimer);
     };
   }, [refreshRoles]);
 
@@ -311,7 +366,7 @@ export function UsersRbacTab() {
   const handleSaveRole = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!roleForm.name.trim()) {
-      alert('Please enter a role name.');
+      erpToast('Please enter a role name.', 'warning');
       return;
     }
 
@@ -327,7 +382,7 @@ export function UsersRbacTab() {
 
       const res = await fetch('/api/auth/roles', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(true),
         body: JSON.stringify(payload),
       });
 
@@ -341,30 +396,39 @@ export function UsersRbacTab() {
         });
         setTimeout(() => setNotification(null), 4000);
       } else {
-        alert(data.error || 'Failed to save role');
+        erpToast(data.error || 'Failed to save role', 'error');
       }
     } catch (err: any) {
-      alert(err.message || 'Network error saving role');
+      erpToast(err.message || 'Network error saving role', 'error');
     } finally {
       setIsSaving(false);
     }
   };
 
   const handleDeleteRole = async (roleId: string, roleName: string) => {
-    if (!confirm(`Are you sure you want to delete role "${roleName}"?`)) return;
+    const confirmed = await confirmAction({
+      title: 'Delete Role',
+      message: `Are you sure you want to delete role "${roleName}"? Users currently assigned to this role may lose access until reassigned.`,
+      confirmLabel: 'Delete Role',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
 
     try {
-      const res = await fetch(`/api/auth/roles?id=${roleId}`, { method: 'DELETE' });
+      const res = await fetch(`/api/auth/roles?id=${roleId}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
       const data = await res.json();
       if (res.ok && data.success) {
         refreshRoles();
         setNotification({ type: 'success', text: `Role "${roleName}" deleted successfully.` });
         setTimeout(() => setNotification(null), 4000);
       } else {
-        alert(data.error || 'Failed to delete role');
+        erpToast(data.error || 'Failed to delete role', 'error');
       }
     } catch (err: any) {
-      alert(err.message || 'Network error deleting role');
+      erpToast(err.message || 'Network error deleting role', 'error');
     }
   };
 
@@ -387,6 +451,7 @@ export function UsersRbacTab() {
 
   const handleOpenAddUser = () => {
     setEditingUser(null);
+    setUserFormError(null);
     setShowModalPassword(true);
     setUserForm({
       username: '',
@@ -403,12 +468,13 @@ export function UsersRbacTab() {
 
   const handleOpenEditUser = (user: AppUser) => {
     setEditingUser(user);
+    setUserFormError(null);
     setShowModalPassword(false);
     setUserForm({
       username: user.username || user.email.split('@')[0],
       name: user.name,
       email: user.email,
-      password: user.password || '',
+      password: '',
       role: user.role || 'Inspector',
       department: user.department || 'Operations',
       avatarUrl: user.avatarUrl || '',
@@ -419,6 +485,17 @@ export function UsersRbacTab() {
 
   const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
+    setUserFormError(null);
+
+    if (!userForm.username.trim() || !userForm.name.trim() || !userForm.email.trim()) {
+      setUserFormError('Username, display name, and email address are required.');
+      return;
+    }
+    if (!editingUser && !userForm.password.trim()) {
+      setUserFormError('Please set a password for the new user.');
+      return;
+    }
+
     setIsSaving(true);
 
     try {
@@ -443,18 +520,18 @@ export function UsersRbacTab() {
 
         const res = await fetch('/api/auth/users', {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getAuthHeaders(true),
           body: JSON.stringify(payload),
         });
 
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (res.ok && data.success) {
           setIsAddUserModalOpen(false);
           fetchUsers();
           setNotification({ type: 'success', text: `User "${data.user.name}" updated successfully!` });
           setTimeout(() => setNotification(null), 4000);
         } else {
-          alert(data.error || 'Failed to update user');
+          setUserFormError(data.error || `Failed to update user (HTTP ${res.status})`);
         }
       } else {
         // Create user
@@ -463,6 +540,7 @@ export function UsersRbacTab() {
           username: userForm.username.trim(),
           name: userForm.name.trim(),
           email: userForm.email.trim(),
+          password: userForm.password.trim(),
           department: userForm.department.trim(),
           isSuperAdmin: isSuper,
           avatarUrl: userForm.avatarUrl.trim() || undefined,
@@ -470,11 +548,11 @@ export function UsersRbacTab() {
 
         const res = await fetch('/api/auth/users', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getAuthHeaders(true),
           body: JSON.stringify(payload),
         });
 
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (res.ok && data.success) {
           setIsAddUserModalOpen(false);
           fetchUsers();
@@ -484,11 +562,11 @@ export function UsersRbacTab() {
           });
           setTimeout(() => setNotification(null), 4000);
         } else {
-          alert(data.error || 'Failed to create user');
+          setUserFormError(data.error || `Failed to create user (HTTP ${res.status})`);
         }
       }
     } catch (err: any) {
-      alert(err.message || 'Network error saving user');
+      setUserFormError(err.message || 'Network error saving user');
     } finally {
       setIsSaving(false);
     }
@@ -496,31 +574,61 @@ export function UsersRbacTab() {
 
   const handleDeleteUser = async (user: AppUser) => {
     if (user.id === 'usr_admin') {
-      alert('The primary root Super Admin account cannot be deleted.');
+      erpToast('The primary root Super Admin account cannot be deleted.', 'error');
       return;
     }
 
-    if (!confirm(`Are you sure you want to delete user account "${user.name}" (@${user.username})?`)) {
+    const confirmed = await confirmAction({
+      title: 'Delete User Account',
+      message: `Are you sure you want to delete user account "${user.name}" (@${user.username})? This immediately revokes all active sessions.`,
+      confirmLabel: 'Delete Account',
+      tone: 'danger',
+    });
+    if (!confirmed) {
       return;
     }
 
     try {
-      const res = await fetch(`/api/auth/users?id=${user.id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/auth/users?id=${user.id}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
       const data = await res.json();
       if (res.ok && data.success) {
         fetchUsers();
         setNotification({ type: 'success', text: `User "${user.name}" deleted successfully.` });
         setTimeout(() => setNotification(null), 4000);
       } else {
-        alert(data.error || 'Failed to delete user');
+        erpToast(data.error || 'Failed to delete user', 'error');
       }
     } catch (err: any) {
-      alert(err.message || 'Network error deleting user');
+      erpToast(err.message || 'Network error deleting user', 'error');
     }
   };
 
   const handleQuickSwitchUser = async (user: AppUser) => {
-    await switchUser(user.id);
+    if (user.isActive === false) {
+      erpToast('Cannot switch to a suspended user account. Activate the user first.', 'warning');
+      return;
+    }
+
+    const result = await switchUser(user.id);
+    if (result && !result.success) {
+      const msg = result.error || 'Unable to switch user session.';
+      erpToast(msg, 'error', 'Switch Failed');
+      setNotification({
+        type: 'error',
+        text: msg,
+      });
+      setTimeout(() => setNotification(null), 5000);
+      return;
+    }
+
+    erpToast(
+      `Switched active session to ${user.name} (${user.role}).`,
+      'success',
+      'Session Switched'
+    );
     setNotification({
       type: 'success',
       text: `Switched active session to ${user.name} (${user.role}). Testing live module permissions!`,
@@ -717,6 +825,12 @@ export function UsersRbacTab() {
       {/* ========================================================================= */}
       {activeSubTab === 'users' && (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-xs space-y-4 animate-in fade-in duration-150">
+          {liveSyncNotice && (
+            <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-semibold flex items-center gap-2 animate-in fade-in">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping shrink-0" />
+              <span>{liveSyncNotice}</span>
+            </div>
+          )}
           {/* Search bar + Add User button */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             <div className="relative w-full sm:max-w-md">
@@ -825,32 +939,28 @@ export function UsersRbacTab() {
                           </span>
                         </td>
 
-                        {/* Password: Super Admin Viewable with Toggle Eye & Copy */}
+                        {/* Password: Encrypted with bcrypt; Reset via Edit User */}
                         <td className="py-3.5 px-4 font-mono text-xs">
-                          <div className="inline-flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200/90 dark:border-slate-700/80 px-2.5 py-1 rounded-lg">
-                            <span className="font-mono text-xs tracking-wider text-slate-800 dark:text-slate-200 select-all min-w-[70px]">
-                              {revealedPasswords[u.id] ? (u.password || '••••••••') : '••••••••'}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => togglePasswordReveal(u.id)}
-                              className="p-1 rounded text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer"
-                              title={revealedPasswords[u.id] ? "Hide password" : "Show password"}
-                            >
-                              {revealedPasswords[u.id] ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => copyPassword(u.id, u.password)}
-                              className="p-1 rounded text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer relative"
-                              title="Copy password to clipboard"
-                            >
-                              {copiedUserId === u.id ? (
-                                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                              ) : (
-                                <Copy className="w-3.5 h-3.5" />
-                              )}
-                            </button>
+                          <div className="flex flex-col gap-1 items-start">
+                            <div className="inline-flex items-center gap-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200/90 dark:border-slate-700/80 px-2.5 py-1 rounded-lg">
+                              <Lock className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                              <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                                Encrypted
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditUser(u)}
+                                className="text-[10px] font-sans font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                                title="Set a new password for this user"
+                              >
+                                Reset
+                              </button>
+                            </div>
+                            {(u as any).passwordUpdatedAt && (
+                              <span className="text-[10px] font-sans text-emerald-600 dark:text-emerald-400 font-medium">
+                                Changed {new Date((u as any).passwordUpdatedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                              </span>
+                            )}
                           </div>
                         </td>
 
@@ -869,9 +979,49 @@ export function UsersRbacTab() {
                           )}
                         </td>
 
-                        {/* Last Active */}
+                        {/* Last Active (Real Timestamp + Live Session Status) */}
                         <td className="py-3.5 px-4 text-slate-500 dark:text-slate-400 text-xs">
-                          {u.lastLoginAt ? 'Just now' : 'Just now'}
+                          {(() => {
+                            const sessionInfo = activeSessions[u.id];
+                            const ts =
+                              sessionInfo?.lastActiveAt ||
+                              (u as any).lastActiveAt ||
+                              u.lastLoginAt ||
+                              (u as any).profileUpdatedAt;
+                            if (!ts) {
+                              return <span className="text-slate-400 italic">Never logged in</span>;
+                            }
+                            const dateObj = new Date(ts);
+                            if (isNaN(dateObj.getTime())) {
+                              return <span className="text-slate-400 italic">Unknown</span>;
+                            }
+                            const diffSec = Math.max(0, Math.floor((Date.now() - dateObj.getTime()) / 1000));
+                            let rel = '';
+                            if (diffSec < 60) rel = 'Just now';
+                            else if (diffSec < 3600) rel = `${Math.floor(diffSec / 60)}m ago`;
+                            else if (diffSec < 86400) rel = `${Math.floor(diffSec / 3600)}h ago`;
+                            else rel = `${Math.floor(diffSec / 86400)}d ago`;
+
+                            const isOnline = Boolean(sessionInfo) || diffSec < 300;
+                            return (
+                              <div
+                                className="flex flex-col"
+                                title={`${dateObj.toLocaleString()}${sessionInfo?.device ? ` • ${sessionInfo.device}` : ''}`}
+                              >
+                                <span
+                                  className={`font-semibold inline-flex items-center gap-1.5 ${
+                                    isOnline ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-300'
+                                  }`}
+                                >
+                                  {isOnline && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />}
+                                  {sessionInfo ? `Live • ${rel}` : rel}
+                                </span>
+                                <span className="text-[10px] font-mono text-slate-400">
+                                  {dateObj.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                </span>
+                              </div>
+                            );
+                          })()}
                         </td>
 
                         {/* Actions: Edit + Delete + Switch User */}
@@ -881,9 +1031,18 @@ export function UsersRbacTab() {
                             {!isCurrentUser && (
                               <button
                                 type="button"
+                                disabled={u.isActive === false}
                                 onClick={() => handleQuickSwitchUser(u)}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors cursor-pointer"
-                                title={`Switch to ${u.name} session to test ${u.role} access`}
+                                className={`p-1.5 rounded-lg transition-colors ${
+                                  u.isActive === false
+                                    ? 'text-slate-300 dark:text-slate-600 cursor-not-allowed'
+                                    : 'text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 cursor-pointer'
+                                }`}
+                                title={
+                                  u.isActive === false
+                                    ? 'Suspended account cannot be switched into'
+                                    : `Switch to ${u.name} session to test ${u.role} access`
+                                }
                               >
                                 <LogIn className="w-4 h-4" />
                               </button>
@@ -1247,6 +1406,13 @@ export function UsersRbacTab() {
             </div>
 
             <form onSubmit={handleSaveUser} className="space-y-4">
+              {userFormError && (
+                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{userFormError}</span>
+                </div>
+              )}
+
               {/* Profile Photo / Avatar URL with Live Preview */}
               <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 flex items-center gap-3.5">
                 <div className="relative w-14 h-14 rounded-full overflow-hidden bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-bold flex items-center justify-center text-lg shrink-0 border-2 border-indigo-200 dark:border-indigo-800 shadow-sm">
@@ -1291,7 +1457,7 @@ export function UsersRbacTab() {
                     </button>
                   </div>
                   <input
-                    type="url"
+                    type="text"
                     placeholder="https://images.unsplash.com/photo-..."
                     value={userForm.avatarUrl}
                     onChange={(e) => setUserForm({ ...userForm, avatarUrl: e.target.value })}
@@ -1310,7 +1476,7 @@ export function UsersRbacTab() {
                     type="text"
                     placeholder="e.g. javed_qc"
                     value={userForm.username}
-                    onChange={(e) => setUserForm({ ...userForm, username: e.target.value.toLowerCase().trim() })}
+                    onChange={(e) => setUserForm({ ...userForm, username: e.target.value.toLowerCase().replace(/\s+/g, '') })}
                     className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500"
                     required
                   />
@@ -1333,7 +1499,7 @@ export function UsersRbacTab() {
                   <div className="relative">
                     <input
                       type={showModalPassword ? 'text' : 'password'}
-                      placeholder={editingUser ? 'Password' : 'Set password'}
+                      placeholder={editingUser ? 'Leave blank to keep current password' : 'Set password'}
                       value={userForm.password}
                       onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
                       className="w-full px-3 py-2 pr-9 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono outline-none focus:ring-2 focus:ring-indigo-500"

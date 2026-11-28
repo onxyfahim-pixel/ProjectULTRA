@@ -35,6 +35,10 @@ import { CreatePostModal } from '../modules/texpedia/CreatePostModal';
 import { PostDetailsModal } from '../modules/texpedia/PostDetailsModal';
 import { useLiveModuleData } from '@/hooks/use-live-module-data';
 import { useModulePermission } from '@/hooks/use-module-permission';
+import {
+  trackEntityCreate,
+  trackEntityUpdate,
+} from '@/lib/services/audit-trail-service';
 
 const STORAGE_KEY = 'erp_texpedia_posts_v1';
 
@@ -76,6 +80,12 @@ export function TexpediaView() {
   // Handle Create Post
   const handleCreatePost = (newPost: TexpediaPost) => {
     setPosts([newPost, ...posts]);
+    trackEntityCreate('TexpediaKnowledgeBase', newPost.id, newPost.title, newPost, {
+      userName: newPost.author?.name || 'Garments Engineer',
+      userRole: newPost.author?.role || 'ENGINEER',
+      moduleName: 'Texpedia Knowledge Base',
+      summary: `Published Texpedia post "${newPost.title}"`,
+    });
     showToast(`Published "${newPost.title}" with ${newPost.images.length} captioned photo(s)!`);
   };
 
@@ -112,6 +122,7 @@ export function TexpediaView() {
 
   // Handle Add Comment
   const handleAddComment = (postId: string, comment: TexpediaComment) => {
+    const targetPost = posts.find((p) => p.id === postId);
     setPosts((prev) =>
       prev.map((p) => {
         if (p.id === postId) {
@@ -123,6 +134,21 @@ export function TexpediaView() {
         return p;
       })
     );
+    if (targetPost) {
+      trackEntityUpdate(
+        'TexpediaKnowledgeBase',
+        targetPost.id,
+        targetPost.title,
+        targetPost,
+        { ...targetPost, comments: [...targetPost.comments, comment] },
+        {
+          userName: comment.authorName || 'Garments Engineer',
+          userRole: comment.authorRole || 'ENGINEER',
+          moduleName: 'Texpedia Knowledge Base',
+          summary: `Added comment on "${targetPost.title}"`,
+        }
+      );
+    }
   };
 
   // KPI Calculations
@@ -161,7 +187,7 @@ export function TexpediaView() {
     <div className="space-y-6">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
+        <div className="fixed top-16 sm:top-5 inset-x-3 sm:inset-x-auto sm:right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-400" />
           <span>{toastMessage}</span>
         </div>

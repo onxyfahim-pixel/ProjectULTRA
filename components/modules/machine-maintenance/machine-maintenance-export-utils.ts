@@ -1,3 +1,4 @@
+import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
   MachineMasterRecord,
   PreventiveMaintenanceRecord,
@@ -254,7 +255,7 @@ export function printMachineMasterReport(
 
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
-    alert('Please allow pop-ups to open the PDF print document.');
+    erpToast('Please allow pop-ups to open the PDF print document.', 'warning', 'Popups Blocked');
     return;
   }
 

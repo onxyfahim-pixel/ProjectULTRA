@@ -32,6 +32,12 @@ import { MeetingMinutesItem, MeetingStatus, MeetingType } from '@/lib/types/modu
 import { INITIAL_MEETING_MINUTES, MEETING_TYPE_LABELS } from '../modules/meeting-minutes/meeting-minutes-data';
 import { useLiveModuleData } from '@/hooks/use-live-module-data';
 import { useModulePermission } from '@/hooks/use-module-permission';
+import { useErpAuth } from '@/hooks/use-erp-auth';
+import {
+  trackEntityCreate,
+  trackEntityUpdate,
+  trackEntityDelete,
+} from '@/lib/services/audit-trail-service';
 import { MeetingMinutesDetailsPage } from '../modules/meeting-minutes/MeetingMinutesDetailsPage';
 import { MeetingMinutesEntryPage } from '../modules/meeting-minutes/MeetingMinutesEntryPage';
 import { DeleteMeetingModal } from '../modules/meeting-minutes/DeleteMeetingModal';
@@ -135,12 +141,26 @@ export function MeetingMinutesView() {
     };
     const updated = [duplicated, ...meetings];
     saveMeetings(updated);
+    trackEntityCreate('MeetingMinutes', duplicated.id, duplicated.meetingCode, duplicated, {
+      userName: duplicated.chairperson || 'Meeting Secretary',
+      userRole: 'QA_MANAGER',
+      moduleName: 'Meeting Minutes',
+      summary: `Duplicated meeting minutes ${duplicated.meetingCode} (${duplicated.title})`,
+    });
     showToast(`Created duplicate template ${duplicated.meetingCode}`);
   };
 
   // Delete Handlers
   const handleConfirmDelete = () => {
     const idsToDelete = new Set(deleteModalState.meetings.map((m) => m.id));
+    for (const m of deleteModalState.meetings) {
+      trackEntityDelete('MeetingMinutes', m.id, m.meetingCode, m, {
+        userName: m.chairperson || 'Meeting Secretary',
+        userRole: 'QA_MANAGER',
+        moduleName: 'Meeting Minutes',
+        summary: `Deleted meeting minutes ${m.meetingCode} (${m.title})`,
+      });
+    }
     const updated = meetings.filter((m) => !idsToDelete.has(m.id));
     saveMeetings(updated);
     setDeleteModalState({ isOpen: false, meetings: [] });
@@ -152,8 +172,17 @@ export function MeetingMinutesView() {
 
   // Update single meeting
   const handleUpdateMeeting = (updatedMeeting: MeetingMinutesItem) => {
+    const existing = meetings.find((m) => m.id === updatedMeeting.id);
     const updatedList = meetings.map((m) => (m.id === updatedMeeting.id ? updatedMeeting : m));
     saveMeetings(updatedList);
+    if (existing) {
+      trackEntityUpdate('MeetingMinutes', updatedMeeting.id, updatedMeeting.meetingCode, existing, updatedMeeting, {
+        userName: updatedMeeting.chairperson || 'Meeting Secretary',
+        userRole: 'QA_MANAGER',
+        moduleName: 'Meeting Minutes',
+        summary: `Updated meeting minutes ${updatedMeeting.meetingCode} (${updatedMeeting.title})`,
+      });
+    }
   };
 
   // Toggle Action item from Cross-Meeting Action Tracker
@@ -434,7 +463,7 @@ export function MeetingMinutesView() {
     <div className="space-y-6">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
+        <div className="fixed top-16 sm:top-5 inset-x-3 sm:inset-x-auto sm:right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-400" />
           <span>{toastMessage}</span>
         </div>
@@ -510,6 +539,12 @@ export function MeetingMinutesView() {
           onSave={(newMeeting) => {
             const updated = [newMeeting, ...meetings];
             saveMeetings(updated);
+            trackEntityCreate('MeetingMinutes', newMeeting.id, newMeeting.meetingCode, newMeeting, {
+              userName: newMeeting.chairperson || 'Meeting Secretary',
+              userRole: 'QA_MANAGER',
+              moduleName: 'Meeting Minutes',
+              summary: `Created meeting minutes ${newMeeting.meetingCode} (${newMeeting.title})`,
+            });
             setSubView({ type: 'details', meeting: newMeeting });
             showToast(`Created meeting minutes ${newMeeting.meetingCode}`);
           }}

@@ -1,42 +1,56 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { erpStore } from '@/lib/db/store';
 import { mysqlManager } from '@/lib/db/mysql-client';
-import { verifyToken, DEMO_USERS } from '@/lib/auth/jwt';
+import { requireAuth } from '@/lib/auth/server-auth';
 import { AuditLog } from '@/lib/types/erp';
-
-function getUserFromRequest(req: NextRequest) {
-  const authHeader = req.headers.get('authorization');
-  let token = '';
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    token = authHeader.split(' ')[1];
-  } else {
-    token = req.cookies.get('erp_token')?.value || '';
-  }
-  return (token ? verifyToken(token) : null) || DEMO_USERS[0];
-}
+import { normalizeEntityName } from '@/lib/services/audit-trail-service';
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = requireAuth(req);
+    if (auth.errorResponse) return auth.errorResponse;
     const url = new URL(req.url);
     const entity = url.searchParams.get('entity');
     const entityId = url.searchParams.get('entityId');
+    const entityCode = url.searchParams.get('entityCode');
     const search = url.searchParams.get('search');
     const limitParam = url.searchParams.get('limit');
     const limit = limitParam ? parseInt(limitParam, 10) : 200;
 
-    let logs: AuditLog[] = [];
-    if (mysqlManager.getConnectedStatus()) {
-      logs = await mysqlManager.loadAuditLogs();
+    const mysqlLogs = mysqlManager.getConnectedStatus() ? await mysqlManager.loadAuditLogs() : [];
+    const storeLogs = erpStore.getAuditLogs();
+
+    // Merge MySQL and Central Store logs by ID, preferring whichever has richer changes/metadata
+    const mergedMap = new Map<string, AuditLog>();
+    for (const l of mysqlLogs) {
+      mergedMap.set(l.id, l);
     }
-    if (!logs || logs.length === 0) {
-      logs = erpStore.getAuditLogs();
+    for (const l of storeLogs) {
+      const existing = mergedMap.get(l.id);
+      if (!existing || (!existing.changes?.length && l.changes?.length)) {
+        mergedMap.set(l.id, l);
+      }
     }
 
+    let logs = Array.from(mergedMap.values()).sort(
+      (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+    );
+
     if (entity) {
-      logs = logs.filter((l) => l.entity.toLowerCase() === entity.toLowerCase());
+      const targetNorm = normalizeEntityName(entity);
+      logs = logs.filter((l) => normalizeEntityName(l.entity) === targetNorm);
     }
-    if (entityId) {
-      logs = logs.filter((l) => l.entityId === entityId || (l.entityCode && l.entityCode === entityId));
+    if (entityId || entityCode) {
+      const idLower = (entityId || '').toLowerCase();
+      const codeLower = (entityCode || '').toLowerCase();
+      logs = logs.filter((l) => {
+        const lId = (l.entityId || '').toLowerCase();
+        const lCode = (l.entityCode || '').toLowerCase();
+        return (
+          (idLower && (lId === idLower || lCode === idLower)) ||
+          (codeLower && (lId === codeLower || lCode === codeLower))
+        );
+      });
     }
     if (search) {
       const q = search.toLowerCase();
@@ -45,6 +59,8 @@ export async function GET(req: NextRequest) {
           l.action.toLowerCase().includes(q) ||
           l.entity.toLowerCase().includes(q) ||
           l.performedBy.toLowerCase().includes(q) ||
+          (l.entityCode && l.entityCode.toLowerCase().includes(q)) ||
+          (l.moduleName && l.moduleName.toLowerCase().includes(q)) ||
           (l.details && l.details.toLowerCase().includes(q))
       );
     }
@@ -62,11 +78,15 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const user = getUserFromRequest(req);
+    const auth = requireAuth(req);
+    if (auth.errorResponse) return auth.errorResponse;
+    const user = auth.user;
     const body = await req.json();
     const logData = body.log || body;
 
     const saved = erpStore.addAuditLog({
+      id: logData.id,
+      timestamp: logData.timestamp,
       action: logData.action || 'UPDATE',
       entity: logData.entity || 'GeneralEntity',
       entityId: logData.entityId || 'general',
@@ -74,6 +94,7 @@ export async function POST(req: NextRequest) {
       moduleName: logData.moduleName,
       performedBy: logData.performedBy || user.name,
       userRole: logData.userRole || user.role,
+      userId: logData.userId || user.id,
       details: logData.details || 'User operation registered.',
       changes: logData.changes,
       metadata: logData.metadata,

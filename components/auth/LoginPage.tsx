@@ -22,6 +22,7 @@ import {
   Layers,
   KeyRound,
   Check,
+  Download,
 } from 'lucide-react';
 import { useErpAuth } from '@/hooks/use-erp-auth';
 import { Role } from '@/lib/types/erp';
@@ -133,6 +134,8 @@ export function LoginPage() {
   const [lang, setLang] = useState<'en' | 'bn'>('en');
   const [identifier, setIdentifier] = useState('admin');
   const [password, setPassword] = useState('admin');
+  const [totpCode, setTotpCode] = useState('');
+  const [requires2Fa, setRequires2Fa] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -361,8 +364,11 @@ export function LoginPage() {
     setErrorMsg(null);
     setIsSubmitting(true);
 
-    const result = await login(identifier, password);
+    const result = await login(identifier, password, requires2Fa ? totpCode : undefined);
     if (!result.success) {
+      if (result.requires2Fa) {
+        setRequires2Fa(true);
+      }
       setErrorMsg(result.error || 'Invalid credentials. Please verify username and password.');
       setIsSubmitting(false);
     }
@@ -413,7 +419,7 @@ export function LoginPage() {
         {/* ========================================================= */}
         {/* LEFT PANEL: BRAND SHOWCASE & GARMENT QA INSPECTION SCENE */}
         {/* ========================================================= */}
-        <div className="relative p-5 sm:p-8 lg:p-10 flex flex-col justify-between overflow-hidden bg-slate-100 min-h-[260px] sm:min-h-[320px] lg:min-h-[600px]">
+        <div className="relative p-4 sm:p-8 lg:p-10 flex flex-col justify-between overflow-hidden bg-slate-100 min-h-[200px] sm:min-h-[300px] lg:min-h-[600px]">
           {/* Background High-End Garment QA Image */}
           <div
             className="absolute inset-0 bg-cover bg-center transition-transform duration-700 hover:scale-105"
@@ -503,9 +509,9 @@ export function LoginPage() {
         {/* ========================================================= */}
         {/* RIGHT PANEL: AUTHENTICATION FORM CARD                      */}
         {/* ========================================================= */}
-        <div className="p-6 sm:p-10 flex flex-col justify-between bg-white relative z-20">
+        <div className="p-5 sm:p-10 flex flex-col justify-between bg-white relative z-20">
           {/* Top Row: Language Toggle Switcher (EN / বাংলা) */}
-          <div className="flex items-center justify-end pb-2">
+          <div className="flex items-center justify-end gap-2 pb-2">
             <div className="p-1 rounded-full bg-slate-100 border border-slate-200 flex items-center gap-1">
               <button
                 type="button"
@@ -575,8 +581,11 @@ export function LoginPage() {
                 onClick={async () => {
                   setErrorMsg(null);
                   setIsSubmitting(true);
-                  const result = await login('admin', 'admin');
+                  const result = await login('admin', 'admin', requires2Fa ? totpCode : undefined);
                   if (!result.success) {
+                    if (result.requires2Fa) {
+                      setRequires2Fa(true);
+                    }
                     setErrorMsg(result.error || 'Failed to start demo.');
                     setIsSubmitting(false);
                   }
@@ -636,6 +645,24 @@ export function LoginPage() {
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
+
+              {requires2Fa && (
+                <div className="relative animate-in fade-in slide-in-from-top-1">
+                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-blue-600">
+                    <KeyRound className="w-4 h-4" />
+                  </div>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    required
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ''))}
+                    placeholder="Enter 6-digit Authenticator (2FA) code"
+                    className="w-full pl-10 pr-4 py-2.5 text-sm font-mono tracking-widest rounded-xl border border-blue-300 bg-blue-50/40 text-slate-900 placeholder:text-slate-400 placeholder:tracking-normal focus:outline-hidden focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all font-bold"
+                  />
+                </div>
+              )}
 
               {/* Remember Me & Forgot Password */}
               <div className="flex items-center justify-between text-xs pt-0.5">
@@ -699,7 +726,7 @@ export function LoginPage() {
               </button>
 
               {isQuickOpen && (
-                <div className="grid grid-cols-2 gap-2 pt-2 animate-in fade-in slide-in-from-top-1">
+                <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2 pt-2 animate-in fade-in slide-in-from-top-1">
                   {QUICK_ACCOUNTS.map((acc) => (
                     <button
                       key={acc.username}

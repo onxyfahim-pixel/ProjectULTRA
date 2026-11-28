@@ -15,6 +15,8 @@ import {
   ChevronLeft,
   ChevronRight,
   SlidersHorizontal,
+  LayoutGrid,
+  Table2,
 } from 'lucide-react';
 import { useErpAuth } from '@/hooks/use-erp-auth';
 
@@ -61,7 +63,11 @@ interface DataTableProps<T extends { id: string }> {
   batchActions?: BatchAction<T>[];
   primaryAction?: React.ReactNode;
   secondaryAction?: React.ReactNode;
+  emptyTitle?: string;
   emptyMessage?: string;
+  emptyActionLabel?: string;
+  onEmptyAction?: () => void;
+  emptyIcon?: React.ReactNode;
   isLoading?: boolean;
   defaultSortKey?: string;
   defaultSortDirection?: SortDirection;
@@ -86,7 +92,11 @@ export function DataTable<T extends { id: string }>({
   batchActions = [],
   primaryAction,
   secondaryAction,
+  emptyTitle,
   emptyMessage = 'No records found matching criteria',
+  emptyActionLabel,
+  onEmptyAction,
+  emptyIcon,
   isLoading = false,
   defaultSortKey,
   defaultSortDirection = null,
@@ -119,6 +129,8 @@ export function DataTable<T extends { id: string }>({
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  // Mobile presentation mode ('cards' by default on < md screens, switchable to 'table')
+  const [mobileViewMode, setMobileViewMode] = useState<'cards' | 'table'>('cards');
 
   // Toggle sorting
   const handleSort = (key: string) => {
@@ -301,25 +313,82 @@ export function DataTable<T extends { id: string }>({
   const activeFiltersCount =
     Object.keys(columnFilters).length + (searchQuery.trim() ? 1 : 0) + (sortKey ? 1 : 0);
 
+  const renderColumnValue = (col: ColumnDef<T>, item: T, rowIdx: number) => {
+    const colKey = col.key || col.accessorKey || '';
+    if (col.render) return col.render(item, rowIdx);
+    if (col.cell) return col.cell(item, rowIdx);
+    if (col.accessor) return col.accessor(item);
+    return colKey ? (item as any)[colKey] : '';
+  };
+
+  const actionColumn = useMemo(
+    () =>
+      columns.find(
+        (c) =>
+          (c.key || '').toLowerCase() === 'actions' ||
+          c.header.trim().toLowerCase() === 'actions'
+      ),
+    [columns]
+  );
+
+  const dataColumns = useMemo(
+    () => columns.filter((c) => c !== actionColumn),
+    [columns, actionColumn]
+  );
+
+  const primaryMobileCol = dataColumns[0];
+  const badgeMobileCol = useMemo(
+    () =>
+      dataColumns
+        .slice(1)
+        .find((c) =>
+          /status|grade|severity|stage|rating|verdict|result|tier|priority/i.test(
+            `${c.key || ''} ${c.accessorKey || ''} ${c.header}`
+          )
+        ),
+    [dataColumns]
+  );
+  const detailMobileCols = useMemo(
+    () => dataColumns.slice(1).filter((c) => c !== badgeMobileCol),
+    [dataColumns, badgeMobileCol]
+  );
+
+  const filterableColumns = useMemo(
+    () => columns.filter((c) => c.filterOptions && c.filterOptions.length > 0),
+    [columns]
+  );
+  const sortableColumns = useMemo(
+    () => columns.filter((c) => c.sortable),
+    [columns]
+  );
+
+  const visiblePageNumbers = useMemo(() => {
+    if (totalPages <= 5) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    const start = Math.max(1, Math.min(currentPage - 2, totalPages - 4));
+    return Array.from({ length: 5 }, (_, i) => start + i);
+  }, [currentPage, totalPages]);
+
   return (
-    <div id={id} className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+    <div id={id} className="erp-table bg-white dark:bg-slate-900 rounded-xl border border-[#e6e8ec] dark:border-slate-800 shadow-2xs overflow-hidden">
       {/* Header & Controls Bar */}
-      <div className="p-3.5 sm:p-4 border-b border-slate-200">
+      <div className="p-3 sm:p-4 border-b border-slate-200 dark:border-slate-800">
         {/* Optional Title Bar (if title or subtitle exists) */}
         {(title || subtitle) && (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 pb-2.5 border-b border-slate-100">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 pb-2.5 border-b border-slate-100 dark:border-slate-800">
             <div>
-              {title && <h2 className="text-base font-bold text-slate-900">{title}</h2>}
-              {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+              {title && <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{title}</h2>}
+              {subtitle && <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{subtitle}</p>}
             </div>
           </div>
         )}
 
         {/* Horizontally Aligned Search & Filter Options Toolbar */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3">
           {/* Left / Center: Search Input + Filters / Secondary Action */}
           <div className="flex flex-wrap items-center gap-2 flex-1">
-            <div className="relative flex-1 min-w-[180px] max-w-sm">
+            <div className="relative w-full sm:flex-1 sm:min-w-[180px] sm:max-w-sm">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 id={`${id}-search-input`}
@@ -330,10 +399,11 @@ export function DataTable<T extends { id: string }>({
                   setCurrentPage(1);
                 }}
                 placeholder={searchPlaceholder}
-                className="w-full pl-9 pr-8 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 bg-slate-50 border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all"
+                className="w-full pl-9 pr-8 py-2 sm:py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-900 transition-all"
               />
               {searchQuery && (
                 <button
+                  type="button"
                   onClick={() => setSearchQuery('')}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
@@ -346,6 +416,7 @@ export function DataTable<T extends { id: string }>({
 
             {activeFiltersCount > 0 && (
               <button
+                type="button"
                 id={`${id}-clear-filters-btn`}
                 onClick={handleClearFilters}
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 transition-colors shrink-0 cursor-pointer"
@@ -356,28 +427,140 @@ export function DataTable<T extends { id: string }>({
             )}
           </div>
 
-          {/* Right side: Showing items count, Export CSV, Primary Action */}
-          <div className="flex items-center flex-wrap gap-2 justify-start lg:justify-end">
-            <div className="text-xs text-slate-500 whitespace-nowrap hidden sm:block mr-1">
-              Showing <span className="font-semibold text-slate-800">{sortedData.length}</span> of{' '}
-              <span className="font-semibold text-slate-800">{data.length}</span> items
-            </div>
+          {/* Right side: Mobile Cards/Table toggle, Showing items count, Export CSV, Primary Action */}
+          <div className="flex items-center flex-wrap gap-2 justify-between sm:justify-start lg:justify-end">
+            <div className="flex items-center gap-2 flex-wrap">
+              {/* Mobile View Switcher (Cards vs Table) */}
+              <div className="flex md:hidden items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setMobileViewMode('cards')}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                    mobileViewMode === 'cards'
+                      ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-2xs'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                  title="Mobile Card View"
+                >
+                  <LayoutGrid className="w-3 h-3" />
+                  <span>Cards</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileViewMode('table')}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                    mobileViewMode === 'table'
+                      ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-2xs'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                  title="Horizontal Table View"
+                >
+                  <Table2 className="w-3 h-3" />
+                  <span>Table</span>
+                </button>
+              </div>
 
-            {effectiveCanExport && (
-              <button
-                id={`${id}-export-btn`}
-                onClick={handleExportCsv}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors shrink-0 cursor-pointer"
-                title="Export CSV"
-              >
-                <Download className="w-3.5 h-3.5 text-slate-500" />
-                <span>Export ({selectedItems.length > 0 ? selectedItems.length : sortedData.length})</span>
-              </button>
-            )}
+              <div className="text-xs text-slate-500 whitespace-nowrap hidden sm:block mr-1">
+                Showing <span className="font-semibold text-slate-800 dark:text-slate-200">{sortedData.length}</span> of{' '}
+                <span className="font-semibold text-slate-800 dark:text-slate-200">{data.length}</span> items
+              </div>
+
+              {effectiveCanExport && (
+                <button
+                  type="button"
+                  id={`${id}-export-btn`}
+                  onClick={handleExportCsv}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shrink-0 cursor-pointer"
+                  title="Export CSV"
+                >
+                  <Download className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Export ({selectedItems.length > 0 ? selectedItems.length : sortedData.length})</span>
+                </button>
+              )}
+            </div>
 
             {primaryAction}
           </div>
         </div>
+
+        {/* Mobile Card Mode Quick Sort / Column Filter Strip */}
+        {mobileViewMode === 'cards' && (filterableColumns.length > 0 || sortableColumns.length > 0 || paginatedData.length > 0) && (
+          <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex md:hidden items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {paginatedData.length > 0 && (
+              <button
+                type="button"
+                onClick={toggleSelectAll}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border shrink-0 cursor-pointer ${
+                  allCurrentPageSelected
+                    ? 'bg-blue-50 border-blue-300 text-blue-700 dark:bg-blue-950/60 dark:border-blue-800 dark:text-blue-300'
+                    : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {allCurrentPageSelected ? (
+                  <CheckSquare className="w-3.5 h-3.5 text-blue-600" />
+                ) : (
+                  <Square className="w-3.5 h-3.5 text-slate-400" />
+                )}
+                <span>Select Page</span>
+              </button>
+            )}
+
+            {sortableColumns.length > 0 && (
+              <select
+                aria-label="Sort records"
+                value={sortKey ? `${sortKey}:${sortDirection || 'asc'}` : ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (!val) {
+                    setSortKey(null);
+                    setSortDirection(null);
+                    return;
+                  }
+                  const [k, dir] = val.split(':');
+                  setSortKey(k);
+                  setSortDirection((dir as SortDirection) || 'asc');
+                }}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 shrink-0"
+              >
+                <option value="">Sort: Default</option>
+                {sortableColumns.map((col, idx) => {
+                  const k = col.key || col.accessorKey || `col-${idx}`;
+                  return (
+                    <React.Fragment key={k}>
+                      <option value={`${k}:asc`}>Sort: {col.header} (A-Z / Low-High)</option>
+                      <option value={`${k}:desc`}>Sort: {col.header} (Z-A / High-Low)</option>
+                    </React.Fragment>
+                  );
+                })}
+              </select>
+            )}
+
+            {filterableColumns.map((col, idx) => {
+              const colKey = col.key || col.accessorKey || `col-${idx}`;
+              const currentFilter = columnFilters[colKey] || 'ALL';
+              return (
+                <select
+                  key={colKey}
+                  aria-label={`Filter by ${col.header}`}
+                  value={currentFilter}
+                  onChange={(e) => handleFilterChange(colKey, e.target.value)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border shrink-0 ${
+                    currentFilter !== 'ALL'
+                      ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-300 font-semibold'
+                      : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                  }`}
+                >
+                  <option value="ALL">{col.header}: All</option>
+                  {col.filterOptions?.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {col.header}: {opt.label}
+                    </option>
+                  ))}
+                </select>
+              );
+            })}
+          </div>
+        )}
 
         {/* Selected Batch Actions Bar */}
         {selectedIds.size > 0 && (
@@ -404,25 +587,24 @@ export function DataTable<T extends { id: string }>({
                   return true;
                 })
                 .map((action, idx) => (
-                <button
-                  key={idx}
-                  id={`${id}-batch-action-${idx}`}
-                  disabled={action.disabled}
-                  onClick={() => action.onClick(selectedItems)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-md transition-colors disabled:opacity-50 ${
-                    action.variant === 'primary'
+                  <button
+                    key={idx}
+                    id={`${id}-batch-action-${idx}`}
+                    disabled={action.disabled}
+                    onClick={() => action.onClick(selectedItems)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-md transition-colors disabled:opacity-50 ${action.variant === 'primary'
                       ? 'bg-blue-600 text-white hover:bg-blue-700'
                       : action.variant === 'danger'
-                      ? 'bg-rose-600 text-white hover:bg-rose-700'
-                      : action.variant === 'success'
-                      ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                      : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'
-                  }`}
-                >
-                  {action.icon}
-                  <span>{action.label}</span>
-                </button>
-              ))}
+                        ? 'bg-rose-600 text-white hover:bg-rose-700'
+                        : action.variant === 'success'
+                          ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                          : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'
+                      }`}
+                  >
+                    {action.icon}
+                    <span>{action.label}</span>
+                  </button>
+                ))}
 
               <button
                 onClick={() => setSelectedIds(new Set())}
@@ -435,13 +617,140 @@ export function DataTable<T extends { id: string }>({
         )}
       </div>
 
-      {/* Responsive Table Wrapper */}
-      <div className="overflow-x-auto min-h-[300px] relative">
+      {/* Mobile Card List View (< md when mobileViewMode === 'cards') */}
+      {mobileViewMode === 'cards' && (
+        <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+          {isLoading ? (
+            <div className="px-4 py-12 text-center text-slate-500">
+              <div className="inline-flex items-center gap-2 text-xs">
+                <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+                <span>Synchronizing QMS live dataset...</span>
+              </div>
+            </div>
+          ) : paginatedData.length === 0 ? (
+            <div className="px-4 py-12 text-center text-slate-500">
+              {data.length === 0 ? (
+                <div className="max-w-sm mx-auto flex flex-col items-center space-y-3">
+                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-950/60 dark:to-indigo-950/60 border border-blue-100 dark:border-blue-800/50 flex items-center justify-center text-blue-600 dark:text-blue-400 shadow-xs">
+                    {emptyIcon ?? <SlidersHorizontal className="w-6 h-6" />}
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                      {emptyTitle || emptyMessage}
+                    </p>
+                    {emptyTitle && (
+                      <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                        {emptyMessage}
+                      </p>
+                    )}
+                  </div>
+                  {onEmptyAction && emptyActionLabel && (
+                    <button
+                      type="button"
+                      onClick={onEmptyAction}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
+                    >
+                      <span>+ {emptyActionLabel}</span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="max-w-xs mx-auto space-y-2 text-xs">
+                  <SlidersHorizontal className="w-7 h-7 text-slate-300 mx-auto" />
+                  <p className="font-semibold text-slate-700 dark:text-slate-200">{emptyMessage}</p>
+                  {activeFiltersCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleClearFilters}
+                      className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
+                    >
+                      Reset search filters to see all records
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="p-2.5 space-y-2.5 bg-slate-50/50 dark:bg-slate-950/40">
+              {paginatedData.map((item, rowIdx) => {
+                const isSelected = selectedIds.has(item.id);
+                return (
+                  <div
+                    key={item.id}
+                    className={`rounded-xl border p-3.5 transition-all space-y-3 ${
+                      isSelected
+                        ? 'bg-blue-50/70 dark:bg-blue-950/40 border-blue-300 dark:border-blue-800 shadow-xs'
+                        : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 shadow-2xs'
+                    }`}
+                  >
+                    {/* Card Top Row: Selection Checkbox + Primary Column + Status/Badge Column */}
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                        <button
+                          type="button"
+                          onClick={() => toggleSelectRow(item.id)}
+                          aria-label="Select record"
+                          className="mt-0.5 text-slate-400 hover:text-blue-600 transition-colors cursor-pointer shrink-0"
+                        >
+                          {isSelected ? (
+                            <CheckSquare className="w-4 h-4 text-blue-600" />
+                          ) : (
+                            <Square className="w-4 h-4 text-slate-300 dark:text-slate-600" />
+                          )}
+                        </button>
+
+                        {primaryMobileCol && (
+                          <div className="min-w-0 flex-1 text-xs">
+                            {renderColumnValue(primaryMobileCol, item, rowIdx)}
+                          </div>
+                        )}
+                      </div>
+
+                      {badgeMobileCol && (
+                        <div className="shrink-0 text-right">
+                          {renderColumnValue(badgeMobileCol, item, rowIdx)}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Card Detail Metadata Grid */}
+                    {detailMobileCols.length > 0 && (
+                      <div className="grid grid-cols-2 gap-x-3 gap-y-2 pt-2.5 border-t border-slate-100 dark:border-slate-800/80 text-xs">
+                        {detailMobileCols.map((col, colIdx) => {
+                          const colKey = col.key || col.accessorKey || `mcol-${colIdx}`;
+                          const val = renderColumnValue(col, item, rowIdx);
+                          return (
+                            <div key={colKey} className="min-w-0">
+                              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 truncate mb-0.5">
+                                {col.header}
+                              </div>
+                              <div className="text-xs text-slate-700 dark:text-slate-200 break-words [&>*]:!text-left">
+                                {val === null || val === undefined || val === '' ? '—' : val}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Card Footer Actions */}
+                    {actionColumn && (
+                      <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-1.5 flex-wrap">
+                        {renderColumnValue(actionColumn, item, rowIdx)}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Responsive Table Wrapper (Always visible on md+, optional on mobile via toggle) */}
+      <div className={`${mobileViewMode === 'cards' ? 'hidden md:block' : 'block'} overflow-x-auto min-h-[300px] relative`}>
         <table
-          className={`w-full text-left border-collapse text-xs ${
-            tableLayout === 'fixed' ? 'table-fixed' : ''
-          } ${minTableWidth ? '' : 'min-w-full'}`}
-          style={minTableWidth ? { minWidth: minTableWidth } : undefined}
+          className={`w-full text-left border-collapse text-xs ${tableLayout === 'fixed' ? 'table-fixed' : 'table-auto'}`}
         >
           {tableLayout === 'fixed' && (
             <colgroup>
@@ -480,20 +789,21 @@ export function DataTable<T extends { id: string }>({
                 const colKey = col.key || col.accessorKey || `col-${colIdx}`;
                 const isSorted = sortKey === colKey;
                 const hasActiveFilter = Boolean(columnFilters[colKey]);
-                const isPercent = col.width?.includes('%');
-                const cellMinWidth = col.minWidth || (!isPercent ? col.width : undefined) || '50px';
 
                 return (
                   <th
                     key={colKey}
-                    style={{ width: col.width, minWidth: cellMinWidth, maxWidth: col.maxWidth }}
-                    className={`${dense ? 'px-2 py-2 text-[11px]' : 'px-3 py-3'} font-semibold text-slate-700 whitespace-nowrap ${
-                      col.align === 'center'
-                        ? 'text-center'
-                        : col.align === 'right'
+                    style={{
+                      ...(col.width ? { width: col.width } : {}),
+                      ...(col.minWidth ? { minWidth: col.minWidth } : {}),
+                      ...(col.maxWidth ? { maxWidth: col.maxWidth } : {}),
+                    }}
+                    className={`${dense ? 'px-2 py-2 text-[11px]' : 'px-2.5 py-2.5 text-xs'} font-semibold text-slate-700 leading-snug ${col.align === 'center'
+                      ? 'text-center'
+                      : col.align === 'right'
                         ? 'text-right'
                         : 'text-left'
-                    } ${col.className || ''}`}
+                      } ${col.className || ''}`}
                   >
                     <div className="flex items-center gap-1.5 group relative">
                       {/* Sortable Header Button */}
@@ -501,12 +811,10 @@ export function DataTable<T extends { id: string }>({
                         <button
                           id={`${id}-sort-${colKey}`}
                           onClick={() => handleSort(colKey)}
-                          className={`inline-flex items-center gap-1 hover:text-blue-600 transition-colors focus:outline-hidden ${
-                            isSorted ? 'text-blue-700 font-bold' : ''
-                          }`}
-                          title={`Sort by ${col.header} (${
-                            isSorted ? sortDirection : 'click to sort'
-                          })`}
+                          className={`inline-flex items-center gap-1 hover:text-blue-600 transition-colors focus:outline-hidden ${isSorted ? 'text-blue-700 font-bold' : ''
+                            }`}
+                          title={`Sort by ${col.header} (${isSorted ? sortDirection : 'click to sort'
+                            })`}
                         >
                           <span>{col.header}</span>
                           <span className="shrink-0">
@@ -535,11 +843,10 @@ export function DataTable<T extends { id: string }>({
                                 activeFilterDropdown === colKey ? null : colKey
                               )
                             }
-                            className={`p-1 rounded-sm transition-colors ${
-                              hasActiveFilter
-                                ? 'bg-blue-100 text-blue-700 ring-1 ring-blue-400'
-                                : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200'
-                            }`}
+                            className={`p-1 rounded-sm transition-colors ${hasActiveFilter
+                              ? 'bg-blue-100 text-blue-700 ring-1 ring-blue-400'
+                              : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200'
+                              }`}
                             title={`Filter by ${col.header}`}
                           >
                             <Filter className="w-3 h-3" />
@@ -561,11 +868,10 @@ export function DataTable<T extends { id: string }>({
                               <div className="max-h-56 overflow-y-auto py-1">
                                 <button
                                   onClick={() => handleFilterChange(colKey, 'ALL')}
-                                  className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between hover:bg-slate-50 transition-colors ${
-                                    !hasActiveFilter
-                                      ? 'text-blue-600 font-semibold bg-blue-50/50'
-                                      : 'text-slate-700'
-                                  }`}
+                                  className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between hover:bg-slate-50 transition-colors ${!hasActiveFilter
+                                    ? 'text-blue-600 font-semibold bg-blue-50/50'
+                                    : 'text-slate-700'
+                                    }`}
                                 >
                                   <span>All ({data.length})</span>
                                   {!hasActiveFilter && <span className="text-blue-600">✓</span>}
@@ -584,11 +890,10 @@ export function DataTable<T extends { id: string }>({
                                     <button
                                       key={opt.value}
                                       onClick={() => handleFilterChange(colKey, opt.value)}
-                                      className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between hover:bg-slate-50 transition-colors ${
-                                        isSelected
-                                          ? 'text-blue-600 font-semibold bg-blue-50/50'
-                                          : 'text-slate-700'
-                                      }`}
+                                      className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between hover:bg-slate-50 transition-colors ${isSelected
+                                        ? 'text-blue-600 font-semibold bg-blue-50/50'
+                                        : 'text-slate-700'
+                                        }`}
                                     >
                                       <span className="truncate mr-2">{opt.label}</span>
                                       <span className="text-[10px] text-slate-400">
@@ -622,19 +927,47 @@ export function DataTable<T extends { id: string }>({
               </tr>
             ) : paginatedData.length === 0 ? (
               <tr>
-                <td colSpan={columns.length + 1} className="px-4 py-12 text-center text-slate-500">
-                  <div className="max-w-xs mx-auto space-y-2">
-                    <SlidersHorizontal className="w-8 h-8 text-slate-300 mx-auto" />
-                    <p className="font-semibold text-slate-700">{emptyMessage}</p>
-                    {activeFiltersCount > 0 && (
-                      <button
-                        onClick={handleClearFilters}
-                        className="text-xs text-blue-600 hover:underline"
-                      >
-                        Reset search filters to see all records
-                      </button>
-                    )}
-                  </div>
+                <td colSpan={columns.length + 1} className="px-4 py-14 text-center text-slate-500">
+                  {data.length === 0 ? (
+                    <div className="max-w-md mx-auto flex flex-col items-center space-y-3">
+                      <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-950/60 dark:to-indigo-950/60 border border-blue-100 dark:border-blue-800/50 flex items-center justify-center text-blue-600 dark:text-blue-400 shadow-xs">
+                        {emptyIcon ?? <SlidersHorizontal className="w-7 h-7" />}
+                      </div>
+                      <div className="space-y-1">
+                        <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                          {emptyTitle || emptyMessage}
+                        </p>
+                        {emptyTitle && (
+                          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                            {emptyMessage}
+                          </p>
+                        )}
+                      </div>
+                      {onEmptyAction && emptyActionLabel && (
+                        <button
+                          type="button"
+                          onClick={onEmptyAction}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
+                        >
+                          <span>+ {emptyActionLabel}</span>
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="max-w-xs mx-auto space-y-2">
+                      <SlidersHorizontal className="w-8 h-8 text-slate-300 mx-auto" />
+                      <p className="font-semibold text-slate-700 dark:text-slate-200">{emptyMessage}</p>
+                      {activeFiltersCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleClearFilters}
+                          className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
+                        >
+                          Reset search filters to see all records
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </td>
               </tr>
             ) : (
@@ -644,11 +977,10 @@ export function DataTable<T extends { id: string }>({
                   <tr
                     key={item.id}
                     id={`${id}-row-${item.id}`}
-                    className={`transition-colors ${
-                      isSelected
-                        ? 'bg-blue-50/60 hover:bg-blue-50'
-                        : 'hover:bg-slate-50/80 bg-white'
-                    }`}
+                    className={`transition-colors ${isSelected
+                      ? 'bg-blue-50/60 hover:bg-blue-50'
+                      : 'hover:bg-slate-50/80 bg-white'
+                      }`}
                   >
                     {/* Multi-Select Row Checkbox */}
                     <td className={`${dense ? 'px-2 py-1.5' : 'px-3 py-3'} text-center`}>
@@ -668,31 +1000,36 @@ export function DataTable<T extends { id: string }>({
                     {/* Column Cells */}
                     {columns.map((col, colIdx) => {
                       const colKey = col.key || col.accessorKey || `col-${colIdx}`;
-                      const isPercent = col.width?.includes('%');
-                      const cellMinWidth = col.minWidth || (!isPercent ? col.width : undefined) || '50px';
+                      const keepNoWrap =
+                        col.wrap === false ||
+                        col.className?.includes('whitespace-nowrap') ||
+                        colKey === 'actions' ||
+                        col.align === 'right';
                       return (
                         <td
                           key={colKey}
-                          style={{ width: col.width, minWidth: cellMinWidth, maxWidth: col.maxWidth }}
-                          className={`${dense ? 'px-2 py-1.5' : 'px-3 py-2.5'} text-slate-700 overflow-hidden ${
-                            col.wrap || col.className?.includes('whitespace-normal')
-                              ? 'whitespace-normal'
-                              : 'whitespace-nowrap'
-                          } ${
-                            col.align === 'center'
+                          style={{
+                            ...(col.width ? { width: col.width } : {}),
+                            ...(col.minWidth ? { minWidth: col.minWidth } : {}),
+                            ...(col.maxWidth ? { maxWidth: col.maxWidth } : {}),
+                          }}
+                          className={`${dense ? 'px-2 py-1.5' : 'px-2.5 py-2'} text-slate-700 align-middle ${keepNoWrap
+                            ? 'whitespace-nowrap'
+                            : 'whitespace-normal break-words'
+                            } ${col.align === 'center'
                               ? 'text-center'
                               : col.align === 'right'
-                              ? 'text-right'
-                              : 'text-left'
-                          } ${col.className || ''}`}
+                                ? 'text-right'
+                                : 'text-left'
+                            } ${col.className || ''}`}
                         >
                           {col.render
                             ? col.render(item, rowIdx)
                             : col.cell
-                            ? col.cell(item, rowIdx)
-                            : col.accessor
-                            ? col.accessor(item)
-                            : (item as any)[colKey]}
+                              ? col.cell(item, rowIdx)
+                              : col.accessor
+                                ? col.accessor(item)
+                                : (item as any)[colKey]}
                         </td>
                       );
                     })}
@@ -705,63 +1042,64 @@ export function DataTable<T extends { id: string }>({
       </div>
 
       {/* Pagination Footer */}
-      <div className="p-3 sm:px-5 sm:py-3 border-t border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-3 text-slate-500">
-          <span>Rows per page:</span>
-          <select
-            id={`${id}-pagesize-select`}
-            value={pageSize}
-            onChange={(e) => {
-              setPageSize(Number(e.target.value));
-              setCurrentPage(1);
-            }}
-            className="px-2 py-1 bg-white border border-slate-300 rounded text-slate-800 font-medium focus:ring-1 focus:ring-blue-500 focus:outline-hidden"
-          >
-            <option value={5}>5</option>
-            <option value={10}>10</option>
-            <option value={25}>25</option>
-            <option value={50}>50</option>
-          </select>
+      <div className="p-3 sm:px-5 sm:py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60 flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3 text-xs">
+        <div className="flex items-center justify-between sm:justify-start w-full sm:w-auto gap-3 text-slate-500 dark:text-slate-400">
+          <div className="flex items-center gap-2">
+            <span>Rows:</span>
+            <select
+              id={`${id}-pagesize-select`}
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setCurrentPage(1);
+              }}
+              className="px-2 py-1 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded text-slate-800 dark:text-slate-200 font-medium focus:ring-1 focus:ring-blue-500 focus:outline-hidden"
+            >
+              <option value={5}>5</option>
+              <option value={10}>10</option>
+              <option value={25}>25</option>
+              <option value={50}>50</option>
+            </select>
+          </div>
           <span>
-            Page <span className="font-semibold text-slate-800">{currentPage}</span> of{' '}
-            <span className="font-semibold text-slate-800">{totalPages}</span>
+            Page <span className="font-semibold text-slate-800 dark:text-slate-200">{currentPage}</span> of{' '}
+            <span className="font-semibold text-slate-800 dark:text-slate-200">{totalPages}</span>
           </span>
         </div>
 
         <div className="flex items-center gap-1">
           <button
+            type="button"
             id={`${id}-prev-page-btn`}
             onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
             disabled={currentPage <= 1}
-            className="p-1.5 border border-slate-200 rounded-md bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            className="p-1.5 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
             title="Previous Page"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
 
           {/* Page indicator pills */}
-          {Array.from({ length: Math.min(totalPages, 5) }).map((_, i) => {
-            const pageNum = i + 1;
-            return (
-              <button
-                key={pageNum}
-                onClick={() => setCurrentPage(pageNum)}
-                className={`w-7 h-7 rounded-md font-medium transition-colors ${
-                  currentPage === pageNum
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+          {visiblePageNumbers.map((pageNum) => (
+            <button
+              type="button"
+              key={pageNum}
+              onClick={() => setCurrentPage(pageNum)}
+              className={`w-7 h-7 rounded-md font-medium transition-colors cursor-pointer ${currentPage === pageNum
+                ? 'bg-blue-600 text-white'
+                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50'
                 }`}
-              >
-                {pageNum}
-              </button>
-            );
-          })}
+            >
+              {pageNum}
+            </button>
+          ))}
 
           <button
+            type="button"
             id={`${id}-next-page-btn`}
             onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
             disabled={currentPage >= totalPages}
-            className="p-1.5 border border-slate-200 rounded-md bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            className="p-1.5 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
             title="Next Page"
           >
             <ChevronRight className="w-4 h-4" />

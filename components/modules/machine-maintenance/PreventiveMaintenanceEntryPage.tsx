@@ -26,6 +26,7 @@ import {
 import { STANDARD_11_CHECKING_POINTS } from '@/lib/db/machine-maintenance-mock-data';
 import { trackEntityCreate } from '@/lib/services/audit-trail-service';
 import { useErpAuth } from '@/hooks/use-erp-auth';
+import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 
 interface PreventiveMaintenanceEntryPageProps {
   machines: MachineMasterRecord[];
@@ -100,7 +101,7 @@ export function PreventiveMaintenanceEntryPage({
     e.preventDefault();
 
     if (!selectedMachineId) {
-      alert('Please select a machine from the master database.');
+      erpToast('Please select a machine from the master database.', 'warning');
       return;
     }
 

@@ -3,9 +3,12 @@ import fs from 'fs';
 import path from 'path';
 import { erpStore } from '@/lib/db/store';
 import { mysqlManager } from '@/lib/db/mysql-client';
+import { requireAdmin } from '@/lib/auth/server-auth';
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = requireAdmin(req);
+    if (auth.errorResponse) return auth.errorResponse;
     const body = await req.json();
     const {
       host = 'localhost',

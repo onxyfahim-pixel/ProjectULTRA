@@ -77,17 +77,33 @@ import {
   InventorySingleExportModal,
   InventorySingleExportTarget,
 } from '../modules/inventory/InventorySingleExportModal';
+import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 
 interface InventoryViewProps {
   items?: InventoryItem[];
   orders?: BuyerOrder[];
   subSuppliers?: SubSupplier[];
   receiveRecords?: ReceiveRecord[];
+  issueRecords?: IssueRecord[];
   onOpenStockAdjust?: (item: InventoryItem) => void;
   onBatchGradeUpdate?: (ids: string[], grade: QualityGrade) => Promise<void>;
   onAddNewItem?: () => void;
+  onSaveItem?: (item: InventoryItem, isEdit: boolean) => void;
+  onDeleteItems?: (ids: string[]) => void;
   onReceiveRecord?: (record: ReceiveRecord, itemUpdate?: Partial<InventoryItem>) => void;
   onReceiveRecordsChange?: (records: ReceiveRecord[]) => void;
+  onIssueRecord?: (record: IssueRecord) => void;
+  onIssueRecordsChange?: (records: IssueRecord[]) => void;
+  onApproveReceive?: (
+    recordId: string,
+    decision: 'APPROVED' | 'REJECTED',
+    notes: string
+  ) => { ok: boolean; error?: string } | void;
+  onApproveIssue?: (
+    recordId: string,
+    decision: 'APPROVED' | 'REJECTED',
+    notes: string
+  ) => { ok: boolean; error?: string } | void;
 }
 
 type InventorySubView =
@@ -109,11 +125,18 @@ export function InventoryView({
   orders = [],
   subSuppliers = MOCK_SUB_SUPPLIERS,
   receiveRecords: propReceiveRecords,
+  issueRecords: propIssueRecords,
   onOpenStockAdjust,
   onBatchGradeUpdate,
   onAddNewItem,
+  onSaveItem,
+  onDeleteItems,
   onReceiveRecord,
   onReceiveRecordsChange,
+  onIssueRecord,
+  onIssueRecordsChange,
+  onApproveReceive,
+  onApproveIssue,
 }: InventoryViewProps) {
   // 4 Tabs: summary, stock (Master Ledger), receive (GRN), issue (SIV)
   const [viewMode, setViewMode] = useState<'summary' | 'stock' | 'receive' | 'issue'>('summary');
@@ -150,10 +173,11 @@ export function InventoryView({
         } catch (e) {}
       }
     }
-    return INITIAL_RECEIVE_REGISTRY;
+    return [];
   });
 
   const [issueRecords, setIssueRecords] = useState<IssueRecord[]>(() => {
+    if (propIssueRecords !== undefined) return propIssueRecords;
     if (typeof window !== 'undefined') {
       if (localStorage.getItem('erp_zero_state') === 'true') return [];
       const saved = localStorage.getItem('erp_inventory_issue_records');
@@ -164,7 +188,7 @@ export function InventoryView({
         } catch (e) {}
       }
     }
-    return INITIAL_ISSUE_REGISTRY;
+    return [];
   });
 
   // Sync to localStorage
@@ -188,7 +212,9 @@ export function InventoryView({
     }
   }, [issueRecords]);
 
+  // Sync items to localStorage only when InventoryView is used standalone (without parent ErpApp state)
   React.useEffect(() => {
+    if (initialItems !== undefined) return;
     if (typeof window !== 'undefined') {
       if (localStorage.getItem('erp_zero_state') === 'true' && items.length === 0) {
         localStorage.setItem('erp_inventory_v1', '[]');
@@ -197,7 +223,7 @@ export function InventoryView({
       }
       saveInventoryItems(items);
     }
-  }, [items]);
+  }, [items, initialItems]);
 
   const { user, permissions } = useErpAuth();
   const { canCreate, canEdit, canDelete, canExport, canApprove } = useModulePermission('inventory');
@@ -212,6 +238,10 @@ export function InventoryView({
   const [approvalNotes, setApprovalNotes] = useState<string>('');
 
   const openApprovalDialog = (type: 'receive' | 'issue', record: ReceiveRecord | IssueRecord) => {
+    if (!canApprove) {
+      erpToast('You do not have RBAC approval permission for Inventory transactions.', 'error', 'Access Denied');
+      return;
+    }
     setApprovalModal({ isOpen: true, type, record });
     setApprovalDecision(record.approvalStatus === 'REJECTED' ? 'REJECTED' : 'APPROVED');
     setApprovalNotes(
@@ -228,6 +258,17 @@ export function InventoryView({
     decision: 'APPROVED' | 'REJECTED',
     notes: string
   ) => {
+    if (!canApprove) {
+      erpToast('You do not have permission to approve or reject inventory transactions.', 'error', 'Access Denied');
+      return;
+    }
+
+    const isSuperAdmin = Boolean(
+      user?.isSuperAdmin ||
+        user?.role === 'Super Admin' ||
+        user?.role === 'ADMIN' ||
+        (user?.role as string) === 'super_admin'
+    );
     const approverName = user?.name || 'Authorized Supervisor';
     const approverId = user?.id || 'usr_auth';
     const approverRole = user?.role || 'QC Manager';
@@ -235,69 +276,111 @@ export function InventoryView({
     const formattedDate = nowISO.replace('T', ' ').substring(0, 16);
 
     if (type === 'receive') {
-      setReceiveRecords((prev) =>
-        prev.map((r) => {
-          if (r.id === recordId) {
-            const updated: ReceiveRecord = {
-              ...r,
-              approvalStatus: decision,
-              approvedBy: approverName,
-              approvedById: approverId,
-              approvedByRole: approverRole,
-              approvedAt: formattedDate,
-              approvalNotes: notes || (decision === 'APPROVED' ? 'Approved for inventory receipt' : 'Rejected by authorized supervisor'),
-            };
-            trackEntityUpdate(
-              'INVENTORY_RECEIVE',
-              r.id,
-              r.grnNumber,
-              r,
-              updated,
-              {
-                userName: approverName,
-                userRole: approverRole,
-                userId: approverId,
-                summary: `${decision === 'APPROVED' ? 'Approved' : 'Rejected'} Inward GRN ${r.grnNumber} (${r.itemName})`,
-              }
-            );
-            return updated;
-          }
-          return r;
-        })
-      );
-      showToast(`✓ Inward GRN transaction ${decision === 'APPROVED' ? 'Approved' : 'Rejected'} by ${approverName} (${approverRole})`);
+      const targetRec = receiveRecords.find((r) => r.id === recordId);
+      if (!targetRec) return;
+      const isSameUser =
+        Boolean(user?.name) &&
+        targetRec.receivedBy.toLowerCase().includes((user?.name || '').toLowerCase());
+      if (decision === 'APPROVED' && isSameUser && !isSuperAdmin) {
+        erpToast(
+          'Dual-Authorization Policy: Another supervisor or Super Admin must approve a GRN you logged.',
+          'warning',
+          'Self-Approval Blocked'
+        );
+        return;
+      }
+
+      const res = onApproveReceive?.(recordId, decision, notes);
+      if (res && !res.ok) {
+        erpToast(res.error || 'Failed to process GRN approval.', 'error', 'Approval Failed');
+        return;
+      }
+
+      const updated: ReceiveRecord = {
+        ...targetRec,
+        approvalStatus: decision,
+        approvedBy: approverName,
+        approvedById: approverId,
+        approvedByRole: approverRole,
+        approvedAt: formattedDate,
+        approvalNotes:
+          notes ||
+          (decision === 'APPROVED'
+            ? 'Approved for inventory receipt'
+            : 'Rejected by authorized supervisor'),
+      };
+      const nextList = receiveRecords.map((r) => (r.id === recordId ? updated : r));
+      setReceiveRecords(nextList);
+      if (!onApproveReceive) {
+        onReceiveRecordsChange?.(nextList);
+      }
+
+      trackEntityUpdate('INVENTORY_RECEIVE', targetRec.id, targetRec.grnNumber, targetRec, updated, {
+        userName: approverName,
+        userRole: approverRole,
+        userId: approverId,
+        summary: `${decision === 'APPROVED' ? 'Approved' : 'Rejected'} Inward GRN ${targetRec.grnNumber} (${targetRec.itemName})`,
+      });
+
+      const msg =
+        decision === 'APPROVED'
+          ? `Approved GRN ${targetRec.grnNumber}: +${targetRec.receivedQty} ${targetRec.unit} posted to Stock & synced to linked Order BOM.`
+          : `Rejected GRN ${targetRec.grnNumber}${targetRec.approvalStatus === 'APPROVED' ? ' (stock & BOM reversed).' : '.'}`;
+      erpToast(msg, decision === 'APPROVED' ? 'success' : 'warning', 'GRN Authorization');
+      showToast(`✓ ${msg}`);
     } else {
-      setIssueRecords((prev) =>
-        prev.map((s) => {
-          if (s.id === recordId) {
-            const updated: IssueRecord = {
-              ...s,
-              approvalStatus: decision,
-              approvedBy: approverName,
-              approvedById: approverId,
-              approvedByRole: approverRole,
-              approvedAt: formattedDate,
-              approvalNotes: notes || (decision === 'APPROVED' ? 'Approved for production floor dispatch' : 'Rejected by authorized supervisor'),
-            };
-            trackEntityUpdate(
-              'INVENTORY_ISSUE',
-              s.id,
-              s.sivNumber,
-              s,
-              updated,
-              {
-                userName: approverName,
-                userRole: approverRole,
-                userId: approverId,
-                summary: `${decision === 'APPROVED' ? 'Approved' : 'Rejected'} SIV Issue ${s.sivNumber} to ${s.departmentDetail}`,
-              }
-            );
-            return updated;
-          }
-          return s;
-        })
-      );
-      showToast(`✓ Store Issue SIV transaction ${decision === 'APPROVED' ? 'Approved' : 'Rejected'} by ${approverName} (${approverRole})`);
+      const targetSiv = issueRecords.find((s) => s.id === recordId);
+      if (!targetSiv) return;
+      const isSameUser =
+        Boolean(user?.name) &&
+        targetSiv.issuedBy.toLowerCase().includes((user?.name || '').toLowerCase());
+      if (decision === 'APPROVED' && isSameUser && !isSuperAdmin) {
+        erpToast(
+          'Dual-Authorization Policy: Another supervisor or Super Admin must approve an SIV you logged.',
+          'warning',
+          'Self-Approval Blocked'
+        );
+        return;
+      }
+
+      const res = onApproveIssue?.(recordId, decision, notes);
+      if (res && !res.ok) {
+        erpToast(res.error || 'Failed to process SIV approval.', 'error', 'Approval Failed');
+        return;
+      }
+
+      const updated: IssueRecord = {
+        ...targetSiv,
+        approvalStatus: decision,
+        approvedBy: approverName,
+        approvedById: approverId,
+        approvedByRole: approverRole,
+        approvedAt: formattedDate,
+        approvalNotes:
+          notes ||
+          (decision === 'APPROVED'
+            ? 'Approved for production floor dispatch'
+            : 'Rejected by authorized supervisor'),
+      };
+      const nextList = issueRecords.map((s) => (s.id === recordId ? updated : s));
+      setIssueRecords(nextList);
+      if (!onApproveIssue) {
+        onIssueRecordsChange?.(nextList);
+      }
+
+      trackEntityUpdate('INVENTORY_ISSUE', targetSiv.id, targetSiv.sivNumber, targetSiv, updated, {
+        userName: approverName,
+        userRole: approverRole,
+        userId: approverId,
+        summary: `${decision === 'APPROVED' ? 'Approved' : 'Rejected'} SIV Issue ${targetSiv.sivNumber} to ${targetSiv.departmentDetail}`,
+      });
+
+      const msg =
+        decision === 'APPROVED'
+          ? `Approved SIV ${targetSiv.sivNumber}: -${targetSiv.issuedQty} ${targetSiv.unit} deducted from Stock.`
+          : `Rejected SIV ${targetSiv.sivNumber}${targetSiv.approvalStatus === 'APPROVED' ? ' (stock restored).' : '.'}`;
+      erpToast(msg, decision === 'APPROVED' ? 'success' : 'warning', 'SIV Authorization');
+      showToast(`✓ ${msg}`);
     }
 
     setApprovalModal(null);
@@ -368,6 +451,12 @@ export function InventoryView({
     }
   }, [propReceiveRecords]);
 
+  React.useEffect(() => {
+    if (propIssueRecords !== undefined) {
+      setIssueRecords(propIssueRecords);
+    }
+  }, [propIssueRecords]);
+
   // Real-time synchronization and system reset listeners
   React.useEffect(() => {
     const handleResetBlank = () => {
@@ -437,84 +526,40 @@ export function InventoryView({
   }, [onReceiveRecordsChange]);
 
   // --- HANDLER: INWARD RECEIVE MATERIAL (GRN) ---
+  // Logged as PENDING until formally approved; approval posts to Stock Ledger & linked Buyer Order BOM in MySQL.
   const handleReceiveMaterial = (newRecord: ReceiveRecord, itemUpdate?: Partial<InventoryItem>) => {
     setReceiveRecords((prev) => [newRecord, ...prev]);
-
-    // Update or add to stock items
-    setItems((prevItems) => {
-      const existingIdx = prevItems.findIndex((i) => i.id === newRecord.itemId || i.sku === newRecord.sku);
-      if (existingIdx >= 0) {
-        const existing = prevItems[existingIdx];
-        const updatedQty = existing.quantityMeters + newRecord.receivedQty;
-        const updatedRolls = (existing.rollCount || 0) + (newRecord.rollsReceived || 0);
-
-        const updated: InventoryItem = {
-          ...existing,
-          quantityMeters: updatedQty,
-          rollCount: updatedRolls,
-          lastUpdatedAt: new Date().toISOString(),
-          updatedBy: newRecord.receivedBy,
-          warehouseLocation: newRecord.warehouseLocation || existing.warehouseLocation,
-          qualityGrade: newRecord.qualityGrade || existing.qualityGrade,
-          poNumber: newRecord.poNumber || existing.poNumber,
-          styleNumber: newRecord.styleNumber || existing.styleNumber,
-          buyerOrderId: newRecord.buyerOrderId || existing.buyerOrderId,
-          buyerName: newRecord.buyerName || existing.buyerName,
-          bomItemId: newRecord.bomItemId || existing.bomItemId,
-        };
-
-        const list = [...prevItems];
-        list[existingIdx] = updated;
-        return list;
-      } else {
-        // Create brand new item in inventory
-        const newItem: InventoryItem = {
-          id: newRecord.itemId || `inv-${Date.now()}`,
-          sku: newRecord.sku,
-          category: newRecord.category,
-          styleNumber: newRecord.styleNumber || newRecord.poNumber || 'GENERAL-STOCK',
-          fabricType: newRecord.itemName,
-          color: 'Standard',
-          batchLot: newRecord.batchLot,
-          rollCount: newRecord.rollsReceived || 0,
-          quantityMeters: newRecord.receivedQty,
-          unit: newRecord.unit,
-          qualityGrade: newRecord.qualityGrade || 'PENDING',
-          warehouseLocation: newRecord.warehouseLocation,
-          status: newRecord.qualityGrade === 'PENDING' ? 'INSPECTING' : 'IN_STOCK',
-          qcInspectionVerdict: newRecord.qualityGrade === 'PENDING' ? 'PENDING' : undefined,
-          unitCost: itemUpdate?.unitCost || 3.0,
-          updatedBy: newRecord.receivedBy,
-          lastUpdatedAt: new Date().toISOString(),
-          createdAt: new Date().toISOString(),
-          supplierName: newRecord.supplierName,
-          poNumber: newRecord.poNumber,
-          buyerOrderId: newRecord.buyerOrderId,
-          buyerName: newRecord.buyerName,
-          bomItemId: newRecord.bomItemId,
-        };
-        return [newItem, ...prevItems];
-      }
-    });
-
     onReceiveRecord?.(newRecord, itemUpdate);
 
-    showToast(`✓ Inwarded ${newRecord.receivedQty} ${newRecord.unit} under ${newRecord.grnNumber}`);
+    if (newRecord.approvalStatus === 'APPROVED') {
+      erpToast(
+        `Inwarded ${newRecord.receivedQty} ${newRecord.unit} under ${newRecord.grnNumber} and synced to Buyer Order BOM.`,
+        'success',
+        'GRN Posted'
+      );
+      showToast(`✓ Inwarded ${newRecord.receivedQty} ${newRecord.unit} under ${newRecord.grnNumber}`);
+    } else {
+      erpToast(
+        `GRN ${newRecord.grnNumber} (${newRecord.receivedQty} ${newRecord.unit}) logged as Pending Approval. Approve it in the Inward Register to post stock & update the linked Order BOM.`,
+        'info',
+        'Pending GRN Approval'
+      );
+      showToast(`✓ Logged ${newRecord.grnNumber} (Pending Approval)`);
+    }
   };
 
   // --- HANDLER: ISSUE MATERIAL TO FLOOR (SIV) ---
-  const handleIssueMaterial = (newSiv: IssueRecord, updatedItem: InventoryItem) => {
+  // Logged as PENDING until formally approved; approval validates balance & deducts from Stock Ledger in MySQL.
+  const handleIssueMaterial = (newSiv: IssueRecord, _itemSnapshot: InventoryItem) => {
     setIssueRecords((prev) => [newSiv, ...prev]);
+    onIssueRecord?.(newSiv);
 
-    setItems((prev) =>
-      prev.map((i) => (i.id === updatedItem.id ? updatedItem : i))
+    erpToast(
+      `SIV ${newSiv.sivNumber} (${newSiv.issuedQty} ${newSiv.unit} → ${newSiv.departmentDetail}) logged as Pending Approval. Approve in Store Issue Register to deduct stock.`,
+      'info',
+      'Pending SIV Approval'
     );
-
-    if (inventorySubView.type === 'details' && inventorySubView.item.id === updatedItem.id) {
-      setInventorySubView({ type: 'details', item: updatedItem });
-    }
-
-    showToast(`✓ Issued ${newSiv.issuedQty} ${newSiv.unit} to ${newSiv.departmentDetail} (${newSiv.sivNumber})`);
+    showToast(`✓ Logged ${newSiv.sivNumber} (Pending Approval)`);
   };
 
   // --- HANDLER: SAVE / EDIT ITEM ---
@@ -525,6 +570,7 @@ export function InventoryView({
         i.id === itemToEdit.id ? updatedItem : i
       );
       setItems(updated);
+      onSaveItem?.(updatedItem, true);
       trackEntityUpdate(
         'INVENTORY',
         itemToEdit.id,
@@ -544,34 +590,37 @@ export function InventoryView({
           item: updatedItem,
         });
       }
+      erpToast(`Saved changes to SKU ${updatedItem.sku} in database.`, 'success', 'Stock Updated');
       showToast(`Updated material SKU ${itemData.sku}`);
     } else {
       const newItem: InventoryItem = {
-        id: `inv-${Date.now().toString().slice(-4)}`,
+        id: `inv-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
         sku: itemData.sku || `RAW-${Math.floor(100 + Math.random() * 900)}`,
         category: itemData.category || 'FABRIC',
-        styleNumber: itemData.styleNumber || 'GENERAL-PO',
+        styleNumber: itemData.styleNumber || 'GENERAL-STOCK',
         fabricType: itemData.fabricType || 'Raw Material Item',
         color: itemData.color || 'Standard',
         batchLot: itemData.batchLot || `LOT-${Math.floor(1000 + Math.random() * 9000)}`,
-        rollCount: itemData.rollCount || 0,
-        quantityMeters: itemData.quantityMeters || 1000,
+        rollCount: Number(itemData.rollCount) || 0,
+        quantityMeters: Number(itemData.quantityMeters) || 0,
         unit: itemData.unit || 'Meters',
         qualityGrade: itemData.qualityGrade || 'PENDING',
         warehouseLocation: itemData.warehouseLocation || 'WH-R01-B01',
         status: itemData.status || (itemData.qualityGrade === 'PENDING' ? 'INSPECTING' : 'IN_STOCK'),
         qcInspectionVerdict: itemData.qualityGrade === 'PENDING' ? 'PENDING' : itemData.qcInspectionVerdict,
-        unitCost: itemData.unitCost || 3.5,
-        updatedBy: user?.name || 'Rafiqul Islam',
+        unitCost: Number(itemData.unitCost) || 0,
+        updatedBy: user?.name || 'Warehouse Officer',
         lastUpdatedAt: new Date().toISOString(),
         createdAt: new Date().toISOString(),
-        supplierName: itemData.supplierName || 'Pacific Textiles Mills Ltd',
+        supplierName: itemData.supplierName || '',
         poNumber: itemData.poNumber,
         buyerOrderId: itemData.buyerOrderId,
         buyerName: itemData.buyerName,
         bomItemId: itemData.bomItemId,
+        linkedOrderNumber: itemData.poNumber,
       };
       setItems([newItem, ...items]);
+      onSaveItem?.(newItem, false);
       trackEntityCreate(
         'INVENTORY',
         newItem.id,
@@ -584,14 +633,24 @@ export function InventoryView({
           summary: `Added new raw material ${newItem.sku} (${newItem.fabricType}) - Qty: ${newItem.quantityMeters} ${newItem.unit}`,
         }
       );
+      erpToast(
+        newItem.poNumber
+          ? `Added SKU ${newItem.sku} and synced to Buyer Order ${newItem.poNumber}.`
+          : `Added raw material SKU ${newItem.sku} to stock ledger.`,
+        'success',
+        'Stock Added'
+      );
       showToast(`Added raw material SKU ${newItem.sku}`);
     }
+    setIsAddEditModalOpen(false);
+    setItemToEdit(null);
   };
 
   // --- HANDLER: DELETE CONFIRMATION ---
   const confirmDeleteItems = () => {
     if (!deleteModal) return;
-    const idsToDelete = new Set(deleteModal.items.map((i) => i.id));
+    const idsToDeleteArr = deleteModal.items.map((i) => i.id);
+    const idsToDelete = new Set(idsToDeleteArr);
     for (const item of deleteModal.items) {
       trackEntityDelete(
         'INVENTORY',
@@ -608,6 +667,7 @@ export function InventoryView({
     }
     const next = items.filter((i) => !idsToDelete.has(i.id));
     setItems(next);
+    onDeleteItems?.(idsToDeleteArr);
     if (typeof window !== 'undefined') {
       localStorage.setItem('erp_inventory_v1', JSON.stringify(next));
       localStorage.setItem('erp_inventory', JSON.stringify(next));
@@ -616,6 +676,7 @@ export function InventoryView({
     if (inventorySubView.type === 'details' && idsToDelete.has(inventorySubView.item.id)) {
       setInventorySubView({ type: 'none' });
     }
+    erpToast(`Deleted ${deleteModal.items.length} raw material item(s) from database.`, 'success', 'Stock Deleted');
     showToast(`Deleted ${deleteModal.items.length} raw material items`);
     setDeleteModal(null);
   };
@@ -669,6 +730,7 @@ export function InventoryView({
     }
     const next = issueRecords.filter((s) => !idsToDelete.has(s.id));
     setIssueRecords(next);
+    onIssueRecordsChange?.(next);
     if (typeof window !== 'undefined') {
       localStorage.setItem('erp_inventory_issue_records', JSON.stringify(next));
       window.dispatchEvent(new CustomEvent('erp_inventory_updated'));
@@ -685,12 +747,41 @@ export function InventoryView({
     return true;
   });
 
-  // KPI Metrics Calculation
+  // KPI Metrics Calculation (Strictly based on real stock & APPROVED transactions)
   const totalSKUs = items.length;
-  const totalValuationUSD = items.reduce((sum, i) => sum + i.quantityMeters * i.unitCost, 0);
-  const totalInwardQty = receiveRecords.reduce((sum, r) => sum + r.receivedQty, 0);
-  const totalIssuedQty = issueRecords.reduce((sum, r) => sum + r.issuedQty, 0);
-  const holdCount = items.filter((i) => i.qualityGrade === 'ON_HOLD' || i.qualityGrade === 'REJECTED').length;
+  const totalOnHandQty = items.reduce((sum, i) => sum + (Number(i.quantityMeters) || 0), 0);
+  const totalValuationUSD = items.reduce(
+    (sum, i) => sum + (Number(i.quantityMeters) || 0) * (Number(i.unitCost) || 0),
+    0
+  );
+  const approvedReceiveRecords = receiveRecords.filter((r) => r.approvalStatus === 'APPROVED');
+  const pendingReceiveCount = receiveRecords.filter(
+    (r) => !r.approvalStatus || r.approvalStatus === 'PENDING'
+  ).length;
+  const totalInwardQty = approvedReceiveRecords.reduce(
+    (sum, r) => sum + (Number(r.receivedQty) || 0),
+    0
+  );
+  const approvedIssueRecords = issueRecords.filter((s) => s.approvalStatus === 'APPROVED');
+  const pendingIssueCount = issueRecords.filter(
+    (s) => !s.approvalStatus || s.approvalStatus === 'PENDING'
+  ).length;
+  const totalIssuedQty = approvedIssueRecords.reduce(
+    (sum, s) => sum + (Number(s.issuedQty) || 0),
+    0
+  );
+  const holdCount = items.filter(
+    (i) => i.qualityGrade === 'ON_HOLD' || i.qualityGrade === 'REJECTED' || i.qualityGrade === 'PENDING'
+  ).length;
+
+  const formatExactQty = (qty: number) =>
+    (Number(qty) || 0).toLocaleString(undefined, { maximumFractionDigits: 1 });
+  const formatValuation = (usd: number) => {
+    const val = Number(usd) || 0;
+    return val >= 10000
+      ? `$${(val / 1000).toFixed(1)}k`
+      : `$${val.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+  };
 
   // Batch actions on Stock Ledger
   const batchActions: BatchAction<InventoryItem>[] = [
@@ -802,7 +893,7 @@ export function InventoryView({
         return (
           <div className="text-xs whitespace-nowrap">
             <div className="font-mono font-bold text-blue-700">
-              {i.quantityMeters.toLocaleString(undefined, { maximumFractionDigits: 1 })}{' '}
+              {(Number(i.quantityMeters) || 0).toLocaleString(undefined, { maximumFractionDigits: 1 })}{' '}
               <span className="text-[10px] font-semibold text-slate-600 font-sans">{unit}</span>
             </div>
             {isFabric && i.rollCount > 0 ? (
@@ -836,14 +927,16 @@ export function InventoryView({
       sortable: true,
       width: '105px',
       render: (i) => {
-        const total = i.quantityMeters * i.unitCost;
+        const qty = Number(i.quantityMeters) || 0;
+        const cost = Number(i.unitCost) || 0;
+        const total = qty * cost;
         return (
           <div className="text-xs whitespace-nowrap">
             <div className="font-mono font-bold text-emerald-700">
               ${total >= 1000 ? `${(total / 1000).toFixed(1)}k` : total.toFixed(0)}
             </div>
             <div className="text-[10px] text-slate-400 font-mono">
-              @${i.unitCost.toFixed(1)}/{i.unit?.slice(0, 1) || 'm'}
+              @${cost.toFixed(2)}/{i.unit?.slice(0, 1) || 'm'}
             </div>
           </div>
         );
@@ -1401,7 +1494,7 @@ export function InventoryView({
     <div className="space-y-6">
       {/* Toast Notification matching Buyer & Order module */}
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
+        <div className="fixed top-16 sm:top-5 inset-x-3 sm:inset-x-auto sm:right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-400" />
           <span>{toastMessage}</span>
         </div>
@@ -1482,39 +1575,39 @@ export function InventoryView({
           {/* TAB 1: SUMMARY */}
           {viewMode === 'summary' && (
             <div className="space-y-6 animate-in fade-in duration-200">
-              {/* 4 Stat Cards matching Buyer & Order tones */}
+              {/* 4 Stat Cards synced strictly with live stock & approved transactions */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <StatCard
-                  title="Total Material Valuation"
-                  value={`$${(totalValuationUSD / 1000).toFixed(1)}k`}
-                  subtitle={`${totalSKUs} Unique Raw Material SKUs`}
-                  icon={DollarSign}
+                  title="Total On-Hand Stock"
+                  value={`${formatExactQty(totalOnHandQty)} Units`}
+                  subtitle={`${totalSKUs} SKUs • Valuation ${formatValuation(totalValuationUSD)}`}
+                  icon={Boxes}
                   tone="blue"
-                  delta={{ value: '+14.2%', isPositive: true }}
+                  delta={{ value: formatValuation(totalValuationUSD), isPositive: true }}
                 />
                 <StatCard
-                  title="Total Inward GRN (MTD)"
-                  value={`${(totalInwardQty / 1000).toFixed(1)}k Units`}
-                  subtitle={`${receiveRecords.length} Supplier Deliveries Logged`}
+                  title="Approved Inward GRN"
+                  value={`${formatExactQty(totalInwardQty)} Units`}
+                  subtitle={`${approvedReceiveRecords.length} Approved • ${pendingReceiveCount} Pending`}
                   icon={ArrowDownLeft}
                   tone="emerald"
-                  delta={{ value: `${receiveRecords.length} GRNs`, isPositive: true }}
+                  delta={{ value: `${pendingReceiveCount} Pending`, isPositive: pendingReceiveCount === 0 }}
                 />
                 <StatCard
-                  title="Total Issued to Floor (SIV)"
-                  value={`${(totalIssuedQty / 1000).toFixed(1)}k Units`}
-                  subtitle={`${issueRecords.length} Floor Requisitions Issued`}
+                  title="Approved Floor Issues (SIV)"
+                  value={`${formatExactQty(totalIssuedQty)} Units`}
+                  subtitle={`${approvedIssueRecords.length} Approved • ${pendingIssueCount} Pending`}
                   icon={ArrowUpRight}
                   tone="indigo"
-                  delta={{ value: `${issueRecords.length} SIVs`, isPositive: true }}
+                  delta={{ value: `${approvedIssueRecords.length} Posted`, isPositive: true }}
                 />
                 <StatCard
-                  title="Quarantine & Quality Holds"
+                  title="Pending QC & Quality Holds"
                   value={`${holdCount} Lots`}
-                  subtitle="Testing or Mill Replacement"
+                  subtitle="Awaiting QC, On Hold, or Rejected"
                   icon={ShieldAlert}
                   tone="amber"
-                  delta={{ value: `${holdCount} On Hold`, isPositive: false }}
+                  delta={{ value: `${holdCount} Lots`, isPositive: holdCount === 0 }}
                 />
               </div>
 
@@ -1532,7 +1625,7 @@ export function InventoryView({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3">
                   {(
                     [
                       { id: 'FABRIC', label: 'Fabric (Knit/Woven)', icon: Layers },
@@ -1541,11 +1634,16 @@ export function InventoryView({
                       { id: 'ZIPPERS', label: 'Zippers', icon: Sparkles },
                       { id: 'INTERLINING_ELASTIC', label: 'Interlining & Elastic', icon: Scissors },
                       { id: 'LABELS_PACKAGING', label: 'Packaging & Labels', icon: Package },
+                      { id: 'CHEMICALS_DYES', label: 'Chemicals & Dyes', icon: ShieldAlert },
                     ] as const
                   ).map((cat) => {
                     const catItems = items.filter((i) => (i.category || 'FABRIC') === cat.id);
                     const count = catItems.length;
-                    const catValuation = catItems.reduce((s, i) => s + i.quantityMeters * i.unitCost, 0);
+                    const catQty = catItems.reduce((s, i) => s + (Number(i.quantityMeters) || 0), 0);
+                    const catValuation = catItems.reduce(
+                      (s, i) => s + (Number(i.quantityMeters) || 0) * (Number(i.unitCost) || 0),
+                      0
+                    );
 
                     return (
                       <div
@@ -1554,19 +1652,22 @@ export function InventoryView({
                           setCategoryFilter(cat.id);
                           setViewMode('stock');
                         }}
-                        className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 hover:border-blue-300 hover:bg-blue-50/40 transition-all cursor-pointer space-y-2 group min-w-0"
+                        className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 hover:border-blue-300 hover:bg-blue-50/40 transition-all cursor-pointer space-y-1.5 group min-w-0"
                       >
                         <div className="flex items-center justify-between gap-1">
                           <cat.icon className="w-4 h-4 text-blue-600 group-hover:scale-110 transition-transform shrink-0" />
-                          <span className="font-mono text-xs font-bold px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-700 shrink-0 whitespace-nowrap">
+                          <span className="font-mono text-[11px] font-bold px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-700 shrink-0 whitespace-nowrap">
                             {count} SKUs
                           </span>
                         </div>
                         <div className="text-xs font-bold text-slate-800 leading-snug truncate" title={cat.label}>
                           {cat.label}
                         </div>
+                        <div className="text-xs font-mono font-bold text-blue-700 whitespace-nowrap">
+                          {formatExactQty(catQty)} <span className="text-[10px] font-sans text-slate-500">qty</span>
+                        </div>
                         <div className="text-[11px] font-mono text-emerald-700 font-semibold whitespace-nowrap">
-                          ${(catValuation / 1000).toFixed(1)}k
+                          {formatValuation(catValuation)}
                         </div>
                       </div>
                     );
@@ -1595,32 +1696,49 @@ export function InventoryView({
                   </div>
 
                   <div className="space-y-2.5">
-                    {receiveRecords.slice(0, 4).map((r) => (
-                      <div
-                        key={r.id}
-                        className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/80 gap-3"
-                      >
-                        <div className="min-w-0 flex items-center gap-2.5 sm:gap-3 flex-1">
-                          <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-200 shrink-0 font-mono text-xs font-bold">
-                            GRN
+                    {receiveRecords.length === 0 ? (
+                      <p className="text-xs text-slate-400 text-center py-6">
+                        No inward GRN records logged yet.
+                      </p>
+                    ) : (
+                      receiveRecords.slice(0, 4).map((r) => (
+                        <div
+                          key={r.id}
+                          className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/80 gap-3"
+                        >
+                          <div className="min-w-0 flex items-center gap-2.5 sm:gap-3 flex-1">
+                            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-200 shrink-0 font-mono text-xs font-bold">
+                              GRN
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-bold text-slate-900 truncate flex items-center gap-1.5" title={`${r.grnNumber} • ${r.supplierName}`}>
+                                <span className="truncate">{r.grnNumber} • {r.supplierName}</span>
+                                <span
+                                  className={`px-1.5 py-0.2 rounded text-[9px] font-bold shrink-0 ${
+                                    r.approvalStatus === 'APPROVED'
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : r.approvalStatus === 'REJECTED'
+                                        ? 'bg-rose-100 text-rose-800'
+                                        : 'bg-amber-100 text-amber-800'
+                                  }`}
+                                >
+                                  {r.approvalStatus || 'PENDING'}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-slate-500 truncate" title={`${r.itemName} (${r.sku})`}>
+                                {r.itemName} ({r.sku})
+                              </div>
+                            </div>
                           </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="text-xs font-bold text-slate-900 truncate" title={`${r.grnNumber} • ${r.supplierName}`}>
-                              {r.grnNumber} • {r.supplierName}
-                            </div>
-                            <div className="text-[11px] text-slate-500 truncate" title={`${r.itemName} (${r.sku})`}>
-                              {r.itemName} ({r.sku})
-                            </div>
+                          <div className="text-right shrink-0">
+                            <span className="font-mono text-xs font-bold text-emerald-700 block whitespace-nowrap">
+                              +{(Number(r.receivedQty) || 0).toLocaleString()} {r.unit}
+                            </span>
+                            <span className="text-[10px] text-slate-400 font-mono block whitespace-nowrap">{r.date}</span>
                           </div>
                         </div>
-                        <div className="text-right shrink-0">
-                          <span className="font-mono text-xs font-bold text-emerald-700 block whitespace-nowrap">
-                            +{r.receivedQty.toLocaleString()} {r.unit}
-                          </span>
-                          <span className="text-[10px] text-slate-400 font-mono block whitespace-nowrap">{r.date}</span>
-                        </div>
-                      </div>
-                    ))}
+                      ))
+                    )}
                   </div>
                 </div>
 
@@ -1643,32 +1761,49 @@ export function InventoryView({
                   </div>
 
                   <div className="space-y-2.5">
-                    {issueRecords.slice(0, 4).map((s) => (
-                      <div
-                        key={s.id}
-                        className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/80 gap-3"
-                      >
-                        <div className="min-w-0 flex items-center gap-2.5 sm:gap-3 flex-1">
-                          <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-800 flex items-center justify-center border border-amber-200 shrink-0 font-mono text-xs font-bold">
-                            SIV
+                    {issueRecords.length === 0 ? (
+                      <p className="text-xs text-slate-400 text-center py-6">
+                        No floor issue SIV records logged yet.
+                      </p>
+                    ) : (
+                      issueRecords.slice(0, 4).map((s) => (
+                        <div
+                          key={s.id}
+                          className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/80 gap-3"
+                        >
+                          <div className="min-w-0 flex items-center gap-2.5 sm:gap-3 flex-1">
+                            <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-800 flex items-center justify-center border border-amber-200 shrink-0 font-mono text-xs font-bold">
+                              SIV
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-bold text-slate-900 truncate flex items-center gap-1.5" title={`${s.sivNumber} → ${s.departmentDetail}`}>
+                                <span className="truncate">{s.sivNumber} → {s.departmentDetail}</span>
+                                <span
+                                  className={`px-1.5 py-0.2 rounded text-[9px] font-bold shrink-0 ${
+                                    s.approvalStatus === 'APPROVED'
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : s.approvalStatus === 'REJECTED'
+                                        ? 'bg-rose-100 text-rose-800'
+                                        : 'bg-amber-100 text-amber-800'
+                                  }`}
+                                >
+                                  {s.approvalStatus || 'PENDING'}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-slate-500 truncate" title={`${s.itemName} • PO: ${s.poNumber}`}>
+                                {s.itemName} • PO: {s.poNumber || 'General'}
+                              </div>
+                            </div>
                           </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="text-xs font-bold text-slate-900 truncate" title={`${s.sivNumber} → ${s.departmentDetail}`}>
-                              {s.sivNumber} → {s.departmentDetail}
-                            </div>
-                            <div className="text-[11px] text-slate-500 truncate" title={`${s.itemName} • PO: ${s.poNumber}`}>
-                              {s.itemName} • PO: {s.poNumber}
-                            </div>
+                          <div className="text-right shrink-0">
+                            <span className="font-mono text-xs font-bold text-amber-900 block whitespace-nowrap">
+                              -{(Number(s.issuedQty) || 0).toLocaleString()} {s.unit}
+                            </span>
+                            <span className="text-[10px] text-slate-400 font-mono block whitespace-nowrap">{s.date}</span>
                           </div>
                         </div>
-                        <div className="text-right shrink-0">
-                          <span className="font-mono text-xs font-bold text-amber-900 block whitespace-nowrap">
-                            -{s.issuedQty.toLocaleString()} {s.unit}
-                          </span>
-                          <span className="text-[10px] text-slate-400 font-mono block whitespace-nowrap">{s.date}</span>
-                        </div>
-                      </div>
-                    ))}
+                      ))
+                    )}
                   </div>
                 </div>
               </div>
@@ -1722,6 +1857,17 @@ export function InventoryView({
               {/* Master Stock DataTable with Search, Secondary Filters & Actions */}
               <DataTable
                 id="warehouse-master-stock-ledger"
+          emptyTitle="No warehouse stock items yet"
+          emptyMessage="Receive your first fabric lot, yarn batch, or trim shipment to initialize warehouse stock ledgers."
+          emptyActionLabel={canCreate ? 'Add First Stock Item' : undefined}
+          onEmptyAction={
+            canCreate
+              ? () => {
+                  setItemToEdit(null);
+                  setIsAddEditModalOpen(true);
+                }
+              : undefined
+          }
                 data={filteredStockItems}
                 columns={stockColumns}
                 dense
@@ -1933,6 +2079,7 @@ export function InventoryView({
         }}
         onIssue={handleIssueMaterial}
         items={items}
+        orders={orders}
         preselectedItem={itemToIssue}
       />
 
@@ -2219,27 +2366,52 @@ export function InventoryView({
                 Cancel
               </button>
 
-              <button
-                type="button"
-                onClick={() =>
-                  handleProcessApproval(
-                    approvalModal.type,
-                    approvalModal.record.id,
-                    approvalDecision,
-                    approvalNotes
-                  )
-                }
-                className={`px-5 py-2.5 rounded-xl font-semibold text-xs shadow-md transition-all cursor-pointer flex items-center gap-2 ${
-                  approvalDecision === 'APPROVED'
-                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/20'
-                    : 'bg-rose-600 hover:bg-rose-700 text-white shadow-rose-600/20'
-                }`}
-              >
-                <ShieldCheck className="w-4 h-4" />
-                <span>
-                  Confirm {approvalDecision === 'APPROVED' ? 'Approval' : 'Rejection'}
-                </span>
-              </button>
+              {(() => {
+                const creator =
+                  approvalModal.type === 'receive'
+                    ? (approvalModal.record as ReceiveRecord).receivedBy
+                    : (approvalModal.record as IssueRecord).issuedBy;
+                const isSameUser =
+                  Boolean(user?.name) &&
+                  creator.toLowerCase().includes((user?.name || '').toLowerCase());
+                const isSuperAdminUser = Boolean(
+                  user?.isSuperAdmin ||
+                    user?.role === 'Super Admin' ||
+                    user?.role === 'ADMIN' ||
+                    (user?.role as string) === 'super_admin'
+                );
+                const selfApprovalBlocked =
+                  approvalDecision === 'APPROVED' && isSameUser && !isSuperAdminUser;
+
+                return (
+                  <button
+                    type="button"
+                    disabled={selfApprovalBlocked}
+                    onClick={() =>
+                      handleProcessApproval(
+                        approvalModal.type,
+                        approvalModal.record.id,
+                        approvalDecision,
+                        approvalNotes
+                      )
+                    }
+                    className={`px-5 py-2.5 rounded-xl font-semibold text-xs shadow-md transition-all flex items-center gap-2 ${
+                      selfApprovalBlocked
+                        ? 'bg-slate-300 dark:bg-slate-700 text-slate-500 cursor-not-allowed shadow-none'
+                        : approvalDecision === 'APPROVED'
+                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/20 cursor-pointer'
+                          : 'bg-rose-600 hover:bg-rose-700 text-white shadow-rose-600/20 cursor-pointer'
+                    }`}
+                  >
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>
+                      {selfApprovalBlocked
+                        ? 'Separate Approver Required'
+                        : `Confirm ${approvalDecision === 'APPROVED' ? 'Approval' : 'Rejection'}`}
+                    </span>
+                  </button>
+                );
+              })()}
             </div>
           </div>
         </div>

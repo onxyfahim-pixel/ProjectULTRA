@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
   X,
   Plus,
@@ -20,7 +21,8 @@ import {
 } from 'lucide-react';
 import { InventoryItem, MaterialCategory, QualityGrade, ReceiveRecord } from '@/lib/types/erp';
 import { BuyerOrder, BOMItem, SubSupplier } from '@/lib/types/modules';
-import { MOCK_BUYER_ORDERS, MOCK_SUB_SUPPLIERS } from '@/lib/db/modules-mock-data';
+import { MOCK_SUB_SUPPLIERS } from '@/lib/db/modules-mock-data';
+import { useErpAuth } from '@/hooks/use-erp-auth';
 
 interface ReceiveMaterialModalProps {
   isOpen: boolean;
@@ -70,7 +72,8 @@ export function ReceiveMaterialModal({
   preSelectedPoNumber,
   preSelectedStyleNumber,
 }: ReceiveMaterialModalProps) {
-  const [mode, setMode] = useState<'existing' | 'new'>('existing');
+  const { user } = useErpAuth();
+  const [mode, setMode] = useState<'existing' | 'new'>(() => (existingItems.length > 0 ? 'existing' : 'new'));
   const [selectedItemId, setSelectedItemId] = useState<string>('');
 
   // Extract unique styles and POs from existing orders
@@ -128,11 +131,11 @@ export function ReceiveMaterialModal({
     itemName: '',
     color: '',
     batchLot: '',
-    supplierName: subSuppliers[0]?.name || 'Pacific Textiles Mills Ltd',
-    poNumber: preSelectedPoNumber || currentLinkedOrder?.orderNumber || (uniquePOs[0] || 'PO-HM-99201'),
-    styleNumber: preSelectedStyleNumber || currentLinkedOrder?.styleNumber || (uniqueStyles[0] || 'STY-TS-2026'),
+    supplierName: subSuppliers[0]?.name || '',
+    poNumber: preSelectedPoNumber || currentLinkedOrder?.orderNumber || uniquePOs[0] || '',
+    styleNumber: preSelectedStyleNumber || currentLinkedOrder?.styleNumber || uniqueStyles[0] || '',
     buyerOrderId: currentLinkedOrder?.id,
-    buyerName: currentLinkedOrder?.buyerName || 'H&M Hennes & Mauritz',
+    buyerName: currentLinkedOrder?.buyerName || '',
     bomItemId: '',
     bomItemCode: '',
     challanNumber: `CH-${Math.floor(10000 + Math.random() * 90000)}`,
@@ -143,10 +146,58 @@ export function ReceiveMaterialModal({
     warehouseLocation: 'WH-R01-B04',
     qcStatus: 'QUARANTINE' as 'PASSED' | 'CONDITIONAL' | 'QUARANTINE' | 'REJECTED',
     qualityGrade: 'PENDING' as QualityGrade,
-    receivedBy: 'Rafiqul Islam (Store Officer)',
-    inspectedBy: 'Kazi Farhan (Senior QC)',
+    receivedBy: user?.name || 'Store Officer',
+    inspectedBy: user?.name || 'Senior QC',
     notes: '',
   });
+
+  const wasOpenRef = useRef(false);
+
+  // Reset GRN number, mode, and real Buyer Order links ONLY when modal transitions closed -> open
+  useEffect(() => {
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
+
+    const defaultOrd =
+      (preSelectedOrderId ? orders.find((o) => o.id === preSelectedOrderId) : undefined) ||
+      (preSelectedPoNumber ? orders.find((o) => o.orderNumber === preSelectedPoNumber) : undefined) ||
+      (preSelectedStyleNumber ? orders.find((o) => o.styleNumber === preSelectedStyleNumber) : undefined) ||
+      orders[0];
+
+    const initialMode: 'existing' | 'new' = existingItems.length > 0 ? 'existing' : 'new';
+    const firstExisting = initialMode === 'existing' ? existingItems[0] : undefined;
+
+    setMode(initialMode);
+    setSelectedItemId(firstExisting?.id || '');
+    setSelectedOrderId(firstExisting?.buyerOrderId || defaultOrd?.id || 'NONE');
+    setSelectedBomItemId('');
+    setFormData((prev) => ({
+      ...prev,
+      grnNumber: `GRN-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
+      date: new Date().toISOString().split('T')[0],
+      challanNumber: `CH-${Math.floor(10000 + Math.random() * 90000)}`,
+      sku: firstExisting?.sku || '',
+      itemName: firstExisting?.fabricType || '',
+      color: firstExisting?.color || '',
+      category: firstExisting?.category || 'FABRIC',
+      unit: firstExisting?.unit || 'Meters',
+      warehouseLocation: firstExisting?.warehouseLocation || prev.warehouseLocation || 'WH-R01-B04',
+      supplierName: firstExisting?.supplierName || subSuppliers[0]?.name || prev.supplierName || '',
+      unitCost: Number(firstExisting?.unitCost) || prev.unitCost || 3.5,
+      batchLot: firstExisting?.batchLot || `LOT-${Math.floor(1000 + Math.random() * 9000)}`,
+      poNumber: firstExisting?.poNumber || preSelectedPoNumber || defaultOrd?.orderNumber || '',
+      styleNumber: firstExisting?.styleNumber || preSelectedStyleNumber || defaultOrd?.styleNumber || '',
+      buyerOrderId: firstExisting?.buyerOrderId || defaultOrd?.id,
+      buyerName: firstExisting?.buyerName || defaultOrd?.buyerName || '',
+      bomItemId: firstExisting?.bomItemId || '',
+      bomItemCode: '',
+      receivedBy: user?.name || prev.receivedBy || 'Store Officer',
+    }));
+  }, [isOpen, preSelectedOrderId, preSelectedPoNumber, preSelectedStyleNumber, orders, existingItems, subSuppliers, user?.name]);
 
   // Keep order link in sync if preSelected props change
   useEffect(() => {
@@ -177,29 +228,35 @@ export function ReceiveMaterialModal({
     }
   }, [preSelectedOrderId, preSelectedPoNumber, orders]);
 
-  // When existing item is selected, populate fields
+  // When existing item is selected, populate fields safely
   useEffect(() => {
     if (mode === 'existing' && selectedItemId) {
       const itm = existingItems.find((i) => i.id === selectedItemId);
       if (itm) {
+        const matchedOrder = orders.find(
+          (o) =>
+            o.id === itm.buyerOrderId ||
+            (itm.poNumber && o.orderNumber === itm.poNumber)
+        );
         setFormData((prev) => ({
           ...prev,
-          sku: itm.sku,
-          itemName: itm.fabricType,
-          color: itm.color,
+          sku: itm.sku || prev.sku,
+          itemName: itm.fabricType || prev.itemName,
+          color: itm.color || '',
           category: itm.category || 'FABRIC',
           unit: itm.unit || 'Meters',
-          warehouseLocation: itm.warehouseLocation,
-          supplierName: itm.supplierName || prev.supplierName,
-          unitCost: itm.unitCost,
-          batchLot: itm.batchLot,
-          poNumber: itm.poNumber || prev.poNumber,
-          styleNumber: itm.styleNumber || prev.styleNumber,
-          buyerName: itm.buyerName || prev.buyerName,
-          buyerOrderId: itm.buyerOrderId || prev.buyerOrderId,
+          warehouseLocation: itm.warehouseLocation || prev.warehouseLocation || 'WH-R01-B04',
+          supplierName: itm.supplierName || prev.supplierName || subSuppliers[0]?.name || '',
+          unitCost: Number(itm.unitCost) || prev.unitCost || 0,
+          batchLot: itm.batchLot || prev.batchLot || `LOT-${Math.floor(1000 + Math.random() * 9000)}`,
+          poNumber: itm.poNumber || matchedOrder?.orderNumber || prev.poNumber,
+          styleNumber: itm.styleNumber || matchedOrder?.styleNumber || prev.styleNumber,
+          buyerName: itm.buyerName || matchedOrder?.buyerName || prev.buyerName,
+          buyerOrderId: itm.buyerOrderId || matchedOrder?.id || prev.buyerOrderId,
+          bomItemId: itm.bomItemId || prev.bomItemId,
         }));
-        if (itm.buyerOrderId) {
-          setSelectedOrderId(itm.buyerOrderId);
+        if (matchedOrder) {
+          setSelectedOrderId(matchedOrder.id);
         }
         if (itm.supplierName) {
           const matchedSub = subSuppliers.find(
@@ -217,7 +274,7 @@ export function ReceiveMaterialModal({
     } else if (mode === 'new') {
       setSelectedItemId('');
     }
-  }, [mode, selectedItemId, existingItems, subSuppliers]);
+  }, [mode, selectedItemId, existingItems, orders, subSuppliers]);
 
   // When selected order changes, auto-set PO and Style references
   const handleOrderChange = (orderId: string) => {
@@ -372,15 +429,37 @@ export function ReceiveMaterialModal({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (mode === 'existing' && !selectedItemId) {
+      erpToast('Please choose an existing stock item before posting the GRN.', 'warning');
+      return;
+    }
+
+    const qty = Number(formData.receivedQty);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      erpToast('Received quantity must be greater than zero.', 'warning');
+      return;
+    }
+
+    if (!formData.sku.trim() || !formData.itemName.trim()) {
+      erpToast('Item SKU and Material Description are required.', 'warning');
+      return;
+    }
+
+    const resolvedSupplier =
+      formData.supplierName?.trim() || selectedSubSupplierName || 'Direct Mill Supplier';
+
     const newRecord: ReceiveRecord = {
-      id: `grn-${Date.now()}`,
-      grnNumber: formData.grnNumber,
+      id: `grn-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      grnNumber: formData.grnNumber.trim() || `GRN-${Date.now()}`,
       date: formData.date,
-      itemId: selectedItemId || `inv-${Date.now().toString().slice(-4)}`,
-      sku: formData.sku || `RAW-${Math.floor(100 + Math.random() * 900)}`,
+      itemId:
+        mode === 'existing' && selectedItemId
+          ? selectedItemId
+          : `inv-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      sku: formData.sku.trim(),
       category: formData.category,
-      itemName: formData.itemName,
-      supplierName: formData.supplierName,
+      itemName: formData.itemName.trim(),
+      supplierName: resolvedSupplier,
       poNumber: formData.poNumber,
       styleNumber: formData.styleNumber,
       buyerOrderId: selectedOrderId !== 'NONE' ? selectedOrderId : undefined,
@@ -388,15 +467,15 @@ export function ReceiveMaterialModal({
       bomItemId: formData.bomItemId || undefined,
       bomItemCode: formData.bomItemCode || undefined,
       challanNumber: formData.challanNumber,
-      receivedQty: Number(formData.receivedQty),
+      receivedQty: qty,
       unit: formData.unit,
-      rollsReceived: formData.category === 'FABRIC' ? Number(formData.rollsReceived) : undefined,
-      batchLot: formData.batchLot || `LOT-${Math.floor(1000 + Math.random() * 9000)}`,
+      rollsReceived: formData.category === 'FABRIC' ? Number(formData.rollsReceived) || 0 : undefined,
+      batchLot: formData.batchLot.trim() || `LOT-${Math.floor(1000 + Math.random() * 9000)}`,
       qcStatus: formData.qcStatus,
       qualityGrade: formData.qualityGrade,
-      warehouseLocation: formData.warehouseLocation,
-      receivedBy: formData.receivedBy,
-      inspectedBy: formData.inspectedBy,
+      warehouseLocation: formData.warehouseLocation.trim() || 'WH-R01-B04',
+      receivedBy: formData.receivedBy.trim() || user?.name || 'Store Officer',
+      inspectedBy: formData.inspectedBy.trim() || user?.name || 'QC Officer',
       notes: formData.notes,
       approvalStatus: 'PENDING',
     };
@@ -595,14 +674,22 @@ export function ReceiveMaterialModal({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setMode('existing')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  mode === 'existing'
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                disabled={existingItems.length === 0}
+                onClick={() => {
+                  setMode('existing');
+                  if (!selectedItemId && existingItems.length > 0) {
+                    setSelectedItemId(existingItems[0].id);
+                  }
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  existingItems.length === 0
+                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                    : mode === 'existing'
+                      ? 'bg-blue-600 text-white shadow-xs cursor-pointer'
+                      : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer'
                 }`}
               >
-                Inward Existing SKU
+                Inward Existing SKU ({existingItems.length})
               </button>
               <button
                 type="button"
@@ -633,7 +720,7 @@ export function ReceiveMaterialModal({
                 <option value="">-- Choose In-Stock Material --</option>
                 {existingItems.map((itm) => (
                   <option key={itm.id} value={itm.id}>
-                    [{itm.category || 'FABRIC'}] {itm.sku} - {itm.fabricType} ({itm.color}) • Current: {itm.quantityMeters} {itm.unit || 'Meters'} {itm.poNumber ? `(PO: ${itm.poNumber})` : ''}
+                    [{itm.category || 'FABRIC'}] {itm.sku} - {itm.fabricType} ({itm.color || 'Standard'}) • Current: {(Number(itm.quantityMeters) || 0).toLocaleString()} {itm.unit || 'Meters'} {itm.poNumber ? `(PO: ${itm.poNumber})` : ''}
                   </option>
                 ))}
               </select>

@@ -1,7 +1,4 @@
-import jwt from 'jsonwebtoken';
-import { Role, UserSession, AppUser } from '../types/erp';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'garments-qms-erp-secret-key-2026';
+import { Role, AppUser } from '../types/erp';
 
 export const DEMO_USERS: AppUser[] = [
   {
@@ -138,86 +135,6 @@ export const DEMO_USERS: AppUser[] = [
     createdAt: '2026-01-01T00:00:00.000Z',
   },
 ];
-
-export function signToken(user: UserSession): string {
-  return jwt.sign(
-    {
-      sub: user.id,
-      name: user.name,
-      email: user.email,
-      username: user.username || user.email.split('@')[0],
-      role: user.role,
-      department: user.department,
-      avatarUrl: user.avatarUrl,
-      isSuperAdmin: Boolean(user.isSuperAdmin || user.role === 'ADMIN' || user.role === 'Super Admin' || (user.role as string) === 'super_admin'),
-      phone: user.phone,
-      designation: user.designation,
-      employeeId: user.employeeId,
-      factoryUnit: user.factoryUnit,
-      assignedBuyer: user.assignedBuyer,
-      workShift: user.workShift,
-      emergencyContact: user.emergencyContact,
-      timezone: user.timezone,
-      language: user.language,
-      bio: user.bio,
-    },
-    JWT_SECRET,
-    { expiresIn: '7d' }
-  );
-}
-
-export function verifyToken(token: string): UserSession | null {
-  try {
-    const decoded = jwt.verify(token, JWT_SECRET) as {
-      sub: string;
-      name: string;
-      email: string;
-      username?: string;
-      role: Role;
-      department: string;
-      avatarUrl?: string;
-      isSuperAdmin?: boolean;
-      phone?: string;
-      designation?: string;
-      employeeId?: string;
-      factoryUnit?: string;
-      assignedBuyer?: string;
-      workShift?: string;
-      emergencyContact?: string;
-      timezone?: string;
-      language?: string;
-      bio?: string;
-    };
-
-    return {
-      id: decoded.sub,
-      name: decoded.name,
-      email: decoded.email,
-      username: decoded.username || decoded.email.split('@')[0],
-      role: decoded.role,
-      department: decoded.department,
-      avatarUrl: decoded.avatarUrl,
-      isSuperAdmin: Boolean(
-        decoded.isSuperAdmin ||
-          decoded.role === 'ADMIN' ||
-          decoded.role === 'Super Admin' ||
-          decoded.role === 'super_admin'
-      ),
-      phone: decoded.phone,
-      designation: decoded.designation,
-      employeeId: decoded.employeeId,
-      factoryUnit: decoded.factoryUnit,
-      assignedBuyer: decoded.assignedBuyer,
-      workShift: decoded.workShift,
-      emergencyContact: decoded.emergencyContact,
-      timezone: decoded.timezone,
-      language: decoded.language,
-      bio: decoded.bio,
-    };
-  } catch {
-    return null;
-  }
-}
 
 const ROLE_SYNONYMS: Record<string, string[]> = {
   ADMIN: ['ADMIN', 'SUPER ADMIN', 'SUPER_ADMIN'],

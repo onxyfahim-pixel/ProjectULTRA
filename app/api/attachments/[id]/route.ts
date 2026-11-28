@@ -1,24 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { erpStore } from '@/lib/db/store';
 import { mysqlManager } from '@/lib/db/mysql-client';
-import { verifyToken, DEMO_USERS } from '@/lib/auth/jwt';
-
-function getUserFromRequest(req: NextRequest) {
-  const authHeader = req.headers.get('authorization');
-  let token = '';
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    token = authHeader.split(' ')[1];
-  } else {
-    token = req.cookies.get('erp_token')?.value || '';
-  }
-  return (token ? verifyToken(token) : null) || DEMO_USERS[0];
-}
+import { requireAuth } from '@/lib/auth/server-auth';
+import { normalizeRoleKey } from '@/lib/auth/jwt';
 
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = requireAuth(req);
+    if (auth.errorResponse) return auth.errorResponse;
     const { id } = await params;
     let att = mysqlManager.getConnectedStatus()
       ? await mysqlManager.getAttachment(id)
@@ -40,10 +32,11 @@ export async function GET(
         const contentType = matches[1];
         const buffer = Buffer.from(matches[2], 'base64');
         const disposition = action === 'inline' ? 'inline' : 'attachment';
+        const safeFileName = (att.fileName || 'attachment').replace(/["\\\r\n]/g, '_');
         return new NextResponse(buffer, {
           headers: {
             'Content-Type': contentType,
-            'Content-Disposition': `${disposition}; filename="${att.fileName}"`,
+            'Content-Disposition': `${disposition}; filename="${safeFileName}"`,
             'Cache-Control': 'private, max-age=3600',
           },
         });
@@ -65,8 +58,14 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = requireAuth(req);
+    if (auth.errorResponse) return auth.errorResponse;
+    const user = auth.user;
+    const normRole = normalizeRoleKey(user.role);
+    if (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY') {
+      return NextResponse.json({ success: false, error: 'Forbidden: Read-only role cannot delete attachments.' }, { status: 403 });
+    }
     const { id } = await params;
-    const user = getUserFromRequest(req);
     const deleted = erpStore.deleteAttachment(id, user);
 
     return NextResponse.json({

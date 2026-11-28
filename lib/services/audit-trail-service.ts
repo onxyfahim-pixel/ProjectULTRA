@@ -17,6 +17,82 @@ const STORAGE_KEYS = {
 export const AUDIT_LOGS_UPDATED_EVENT = 'erp_audit_logs_updated';
 export const RECORD_VIEWS_UPDATED_EVENT = 'erp_record_views_updated';
 
+const ENTITY_ALIAS_MAP: Record<string, string> = {
+  buyerorder: 'BuyerOrder',
+  audit: 'QualityAudit',
+  qualityaudit: 'QualityAudit',
+  capa: 'CapaItem',
+  capaitem: 'CapaItem',
+  calibration: 'CalibrationDevice',
+  calibrationdevice: 'CalibrationDevice',
+  complaint: 'CustomerComplaint',
+  customercomplaint: 'CustomerComplaint',
+  defect: 'DefectDefinition',
+  defectdefinition: 'DefectDefinition',
+  inspection: 'InspectionRecord',
+  inspectionrecord: 'InspectionRecord',
+  inventory: 'InventoryItem',
+  inventoryitem: 'InventoryItem',
+  production: 'ProductionOrder',
+  productionorder: 'ProductionOrder',
+  productionrecord: 'ProductionOrder',
+  subsupplier: 'SubSupplier',
+  ppmmeeting: 'PpmMeeting',
+  machine: 'MachineAsset',
+  machineasset: 'MachineAsset',
+  machinery: 'MachineAsset',
+  breakdown: 'BreakdownReport',
+  breakdownreport: 'BreakdownReport',
+  preventive: 'PreventiveMaintenance',
+  preventivemaintenance: 'PreventiveMaintenance',
+  certificate: 'FactoryCertificate',
+  factorycertificate: 'FactoryCertificate',
+  notice: 'CommunicationNotice',
+  communicationnotice: 'CommunicationNotice',
+  documentcontrol: 'DocumentControlISO',
+  documentcontroliso: 'DocumentControlISO',
+  events: 'CompanyEventsAudits',
+  companyeventsaudits: 'CompanyEventsAudits',
+  incomingqc: 'IncomingQC',
+  jobdescription: 'JobDescriptions',
+  jobdescriptions: 'JobDescriptions',
+  kpi: 'KPIManagement',
+  kpimanagement: 'KPIManagement',
+  meetingminutes: 'MeetingMinutes',
+  organogram: 'FactoryOrganogram',
+  factoryorganogram: 'FactoryOrganogram',
+  procedure: 'StandardProcedures',
+  standardprocedures: 'StandardProcedures',
+  processflow: 'ProcessEngineeringFlows',
+  processengineeringflows: 'ProcessEngineeringFlows',
+  qualitygoal: 'QualityObjectivesGoals',
+  qualitygoals: 'QualityObjectivesGoals',
+  qualityobjectivesgoals: 'QualityObjectivesGoals',
+  qualitymanual: 'QualityManual',
+  riskassessment: 'StyleRiskAssessment',
+  styleriskassessment: 'StyleRiskAssessment',
+  rca: 'RootCauseAnalysis',
+  rootcauseanalysis: 'RootCauseAnalysis',
+  sop: 'StandardOperatingProcedures',
+  standardoperatingprocedures: 'StandardOperatingProcedures',
+  testing: 'LabTestingFabricTests',
+  labtestingfabrictests: 'LabTestingFabricTests',
+  texpedia: 'TexpediaKnowledgeBase',
+  texpediaknowledgebase: 'TexpediaKnowledgeBase',
+  traceability: 'BatchTraceability',
+  batchtraceability: 'BatchTraceability',
+  training: 'TrainingSkillMatrix',
+  trainingskillmatrix: 'TrainingSkillMatrix',
+  planning: 'PlanningIE',
+  planningie: 'PlanningIE',
+};
+
+export function normalizeEntityName(entity?: string): string {
+  if (!entity) return '';
+  const cleaned = entity.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+  return ENTITY_ALIAS_MAP[cleaned] || entity;
+}
+
 // Friendly labels for common ERP fields in change diffs
 const FIELD_LABEL_MAP: Record<string, string> = {
   status: 'Status',
@@ -249,12 +325,26 @@ function saveStoredViewsMap(map: Record<string, RecordViewStats>): void {
 export function diffRecordFields(
   oldRecord: Record<string, any> | null | undefined,
   newRecord: Record<string, any> | null | undefined,
-  ignoredKeys: string[] = ['id', 'updatedAt', 'lastModifiedAt', 'viewCount', 'views', 'attachments', 'hourlyReports', 'auditTrail']
+  ignoredKeys: string[] = ['id', 'updatedAt', 'lastModifiedAt', 'viewCount', 'views', 'auditTrail']
 ): RecordChangeDiff[] {
   if (!oldRecord && !newRecord) return [];
+
+  const isEmpty = (v: any) => v === undefined || v === null || v === '';
+  const formatVal = (v: any): string | number | boolean | null => {
+    if (v === undefined || v === null) return null;
+    if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return v;
+    if (Array.isArray(v)) return `${v.length} item(s)`;
+    try {
+      const s = JSON.stringify(v);
+      return s.length > 80 ? `${s.slice(0, 77)}...` : s;
+    } catch {
+      return String(v);
+    }
+  };
+
   if (!oldRecord && newRecord) {
     return Object.entries(newRecord)
-      .filter(([k, v]) => !ignoredKeys.includes(k) && v !== undefined && v !== null && typeof v !== 'object')
+      .filter(([k, v]) => !ignoredKeys.includes(k) && !isEmpty(v) && typeof v !== 'object')
       .map(([k, v]) => ({
         field: k,
         fieldLabel: FIELD_LABEL_MAP[k] || formatFieldLabel(k),
@@ -274,42 +364,78 @@ export function diffRecordFields(
   }
 
   const diffs: RecordChangeDiff[] = [];
-  const allKeys = Array.from(new Set([...Object.keys(oldRecord || {}), ...Object.keys(newRecord || {})]));
 
-  for (const key of allKeys) {
-    if (ignoredKeys.includes(key)) continue;
+  const compareObjects = (objOld: Record<string, any>, objNew: Record<string, any>, prefix: string, depth: number) => {
+    const allKeys = Array.from(new Set([...Object.keys(objOld || {}), ...Object.keys(objNew || {})]));
 
-    const oldVal = oldRecord?.[key];
-    const newVal = newRecord?.[key];
+    for (const key of allKeys) {
+      const fullKey = prefix ? `${prefix}.${key}` : key;
+      if (ignoredKeys.includes(key) || ignoredKeys.includes(fullKey)) continue;
 
-    // Handle primitives, strings, numbers, booleans
-    if (typeof oldVal !== 'object' && typeof newVal !== 'object') {
-      if (oldVal !== newVal && (oldVal !== undefined || newVal !== undefined)) {
-        diffs.push({
-          field: key,
-          fieldLabel: FIELD_LABEL_MAP[key] || formatFieldLabel(key),
-          oldValue: oldVal ?? null,
-          newValue: newVal ?? null,
-        });
-      }
-    } else if (typeof oldVal === 'object' || typeof newVal === 'object') {
-      // Shallow JSON comparison for dates or sub-objects
-      const sOld = JSON.stringify(oldVal);
-      const sNew = JSON.stringify(newVal);
-      if (sOld !== sNew) {
-        // Special friendly formats for stages or simple arrays
-        if (Array.isArray(oldVal) && Array.isArray(newVal)) {
+      const oldVal = objOld?.[key];
+      const newVal = objNew?.[key];
+
+      if (isEmpty(oldVal) && isEmpty(newVal)) continue;
+
+      const label = FIELD_LABEL_MAP[key] || FIELD_LABEL_MAP[fullKey] || formatFieldLabel(fullKey.replace(/\./g, ' '));
+
+      if (typeof oldVal !== 'object' && typeof newVal !== 'object') {
+        if (oldVal !== newVal) {
           diffs.push({
-            field: key,
-            fieldLabel: FIELD_LABEL_MAP[key] || formatFieldLabel(key),
-            oldValue: `${oldVal.length} item(s)`,
-            newValue: `${newVal.length} item(s)`,
+            field: fullKey,
+            fieldLabel: label,
+            oldValue: oldVal ?? null,
+            newValue: newVal ?? null,
           });
+        }
+      } else if (Array.isArray(oldVal) || Array.isArray(newVal)) {
+        const sOld = JSON.stringify(oldVal ?? []);
+        const sNew = JSON.stringify(newVal ?? []);
+        if (sOld !== sNew) {
+          const oldArr = Array.isArray(oldVal) ? oldVal : [];
+          const newArr = Array.isArray(newVal) ? newVal : [];
+          const isPrimitiveArr =
+            oldArr.every((x) => typeof x !== 'object') && newArr.every((x) => typeof x !== 'object');
+          if (isPrimitiveArr && oldArr.length <= 5 && newArr.length <= 5) {
+            diffs.push({
+              field: fullKey,
+              fieldLabel: label,
+              oldValue: oldArr.length ? oldArr.join(', ') : 'None',
+              newValue: newArr.length ? newArr.join(', ') : 'None',
+            });
+          } else {
+            diffs.push({
+              field: fullKey,
+              fieldLabel: label,
+              oldValue: `${oldArr.length} item(s)`,
+              newValue:
+                oldArr.length === newArr.length
+                  ? `${newArr.length} item(s) (Modified)`
+                  : `${newArr.length} item(s)`,
+            });
+          }
+        }
+      } else {
+        // Nested plain object (e.g. approval, specs, dimensions)
+        const sOld = JSON.stringify(oldVal ?? null);
+        const sNew = JSON.stringify(newVal ?? null);
+        if (sOld !== sNew) {
+          if (depth < 2 && oldVal && newVal && typeof oldVal === 'object' && typeof newVal === 'object') {
+            compareObjects(oldVal, newVal, fullKey, depth + 1);
+          } else {
+            diffs.push({
+              field: fullKey,
+              fieldLabel: label,
+              oldValue: formatVal(oldVal),
+              newValue: formatVal(newVal),
+            });
+          }
         }
       }
     }
-  }
+  };
 
+  compareObjects(oldRecord || {}, newRecord || {}, '', 0);
   return diffs;
 }
 
@@ -438,9 +564,13 @@ export function trackEntityView(
 
     // Async push to server backend API
     if (typeof window !== 'undefined') {
+      const storedToken = localStorage.getItem('erp_token');
       fetch('/api/audit-logs', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
+        },
         body: JSON.stringify({ log: viewLog }),
       }).catch(() => {});
     }
@@ -540,9 +670,13 @@ export function trackEntityCreate(
 
   // Async server persist
   if (typeof window !== 'undefined') {
+    const storedToken = localStorage.getItem('erp_token');
     fetch('/api/audit-logs', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
+      },
       body: JSON.stringify({ log: newLog }),
     }).catch(() => {});
   }
@@ -676,9 +810,13 @@ export function trackEntityUpdate(
 
   // Async server persist
   if (typeof window !== 'undefined') {
+    const storedToken = localStorage.getItem('erp_token');
     fetch('/api/audit-logs', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
+      },
       body: JSON.stringify({ log: newLog }),
     }).catch(() => {});
   }
@@ -781,9 +919,13 @@ export function trackEntityDelete(
   saveStoredAuditLogs([newLog, ...currentLogs].slice(0, 500));
 
   if (typeof window !== 'undefined') {
+    const storedToken = localStorage.getItem('erp_token');
     fetch('/api/audit-logs', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
+      },
       body: JSON.stringify({ log: newLog }),
     }).catch(() => {});
   }
@@ -792,15 +934,62 @@ export function trackEntityDelete(
 }
 
 /**
- * Fetch all audit logs for a specific entity ID.
+ * Fetch all audit logs for a specific entity ID (with canonical entity normalization).
  */
-export function getAuditHistoryForEntity(entity: string, entityId: string): AuditLog[] {
+export function getAuditHistoryForEntity(entity: string, entityId: string, entityCode?: string): AuditLog[] {
   const all = getStoredAuditLogs();
-  return all.filter((l) => {
-    const matchesEntity = !entity || l.entity.toLowerCase() === entity.toLowerCase();
-    const matchesId = l.entityId === entityId || (l.entityCode && l.entityCode === entityId);
-    return matchesEntity && matchesId;
-  });
+  const targetNorm = normalizeEntityName(entity);
+  const idLower = (entityId || '').toLowerCase();
+  const codeLower = (entityCode || '').toLowerCase();
+
+  return all
+    .filter((l) => {
+      const matchesEntity = !entity || normalizeEntityName(l.entity) === targetNorm;
+      const lId = (l.entityId || '').toLowerCase();
+      const lCode = (l.entityCode || '').toLowerCase();
+      const matchesId =
+        (idLower && (lId === idLower || lCode === idLower)) ||
+        (codeLower && (lId === codeLower || lCode === codeLower));
+      return matchesEntity && matchesId;
+    })
+    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+}
+
+/**
+ * Sync audit logs for an entity from the backend API and merge into localStorage.
+ */
+export async function syncEntityAuditLogs(entity: string, entityId: string, entityCode?: string): Promise<AuditLog[]> {
+  if (typeof window === 'undefined') return getAuditHistoryForEntity(entity, entityId, entityCode);
+  try {
+    const storedToken = localStorage.getItem('erp_token');
+    const params = new URLSearchParams();
+    if (entity) params.set('entity', entity);
+    if (entityId) params.set('entityId', entityId);
+    if (entityCode) params.set('entityCode', entityCode);
+
+    const res = await fetch(`/api/audit-logs?${params.toString()}`, {
+      headers: storedToken ? { Authorization: `Bearer ${storedToken}` } : {},
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data.logs) && data.logs.length > 0) {
+        const local = getStoredAuditLogs();
+        const map = new Map<string, AuditLog>();
+        local.forEach((l) => map.set(l.id, l));
+        data.logs.forEach((l: AuditLog) => {
+          const existing = map.get(l.id);
+          if (!existing || (!existing.changes?.length && l.changes?.length)) {
+            map.set(l.id, l);
+          }
+        });
+        const merged = Array.from(map.values())
+          .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+          .slice(0, 500);
+        localStorage.setItem(STORAGE_KEYS.AUDIT_LOGS, JSON.stringify(merged));
+      }
+    }
+  } catch {}
+  return getAuditHistoryForEntity(entity, entityId, entityCode);
 }
 
 /**

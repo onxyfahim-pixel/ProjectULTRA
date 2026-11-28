@@ -53,6 +53,8 @@ import { ProductionReviewModal } from '@/components/modules/production/Productio
 import { ProductionQualityCharts } from '@/components/modules/production/ProductionQualityCharts';
 import { useModulePermission } from '@/hooks/use-module-permission';
 import { useErpAuth } from '@/hooks/use-erp-auth';
+import { erpToast } from '@/components/ui/ErpFeedbackProvider';
+import { getClientAuthHeaders } from '@/lib/auth/client-auth';
 import {
   trackEntityCreate,
   trackEntityUpdate,
@@ -87,6 +89,8 @@ import {
 interface ProductionViewProps {
   orders?: ProductionOrder[];
   onUpdateOrders?: (orders: ProductionOrder[]) => void;
+  onSaveRecord?: (record: ProductionOrder, isEdit?: boolean) => Promise<void> | void;
+  onDeleteRecords?: (ids: string[]) => Promise<void> | void;
 }
 
 type ProductionSubView =
@@ -131,7 +135,12 @@ export function EfficiencyBar({ value }: { value: number }) {
   );
 }
 
-export function ProductionView({ orders: propOrders, onUpdateOrders }: ProductionViewProps = {}) {
+export function ProductionView({
+  orders: propOrders,
+  onUpdateOrders,
+  onSaveRecord,
+  onDeleteRecords,
+}: ProductionViewProps = {}) {
   const { user } = useErpAuth();
   const { canCreate, canEdit, canDelete, canExport, canReview, canApprove } = useModulePermission('production');
   const [viewMode, setViewMode] = useState<ModuleViewMode>('summary');
@@ -222,20 +231,23 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
+    const isErr = msg.toLowerCase().includes('fail') || msg.toLowerCase().includes('error');
+    erpToast(msg, isErr ? 'error' : 'success');
     setTimeout(() => setToastMessage(null), 3500);
   };
 
   // Sync prop changes
   React.useEffect(() => {
     if (propOrders !== undefined) {
-      setOrders(propOrders);
+      setOrders(propOrders.filter((o) => !o.id.startsWith('po-rec-')));
     }
   }, [propOrders]);
 
-  // Real-time live storage and event sync across tabs/sub-pages
+  // Real-time live storage and event sync when mounted standalone (ErpApp handles scoped prop syncing)
   React.useEffect(() => {
     const handleLiveRecordSync = () => {
-      const live = getProductionRecords();
+      if (propOrders !== undefined) return;
+      const live = getProductionRecords().filter((o) => !o.id.startsWith('po-rec-'));
       setOrders(live);
     };
     const handleResetBlank = () => {
@@ -247,7 +259,7 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
       window.removeEventListener('erp_production_records_updated', handleLiveRecordSync);
       window.removeEventListener('erp_system_reset_blank', handleResetBlank);
     };
-  }, []);
+  }, [propOrders]);
 
   // Keep details sub-view in sync when orders update
   React.useEffect(() => {
@@ -758,9 +770,31 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
     });
   }, [dateFilteredOrders, unitFilter, floorFilter, sectionFilter, lineFilter, buyerFilter, statusFilter, managedLines]);
 
+  const persistSingleRecord = (savedOrder: ProductionOrder, nextList: ProductionOrder[], isEdit: boolean) => {
+    const clean = nextList.filter((o) => !o.id.startsWith('po-rec-'));
+    setOrders(clean);
+
+    if (onSaveRecord) {
+      Promise.resolve(onSaveRecord(savedOrder, isEdit)).catch((err) => {
+        console.error('Failed saving production record via live handler:', err);
+      });
+      return;
+    }
+
+    // Standalone fallback (when rendered outside ErpApp)
+    saveProductionRecords(clean);
+    onUpdateOrders?.(clean);
+    syncProductionRecordToBuyerOrders(savedOrder);
+    fetch('/api/production-records', {
+      method: 'POST',
+      headers: getClientAuthHeaders(true),
+      body: JSON.stringify({ record: savedOrder }),
+    }).catch(() => {});
+  };
+
   // Save / Update Handler
   const handleSaveOrder = (data: NewProductionOrderData) => {
-    let savedOrder: ProductionOrder;
+    let savedOrder: ProductionOrder | undefined;
     if (data.id) {
       // Edit existing
       const updated = orders.map((o) => {
@@ -796,8 +830,8 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
         }
         return o;
       });
-      updateOrders(updated);
-      if (savedOrder!) {
+      if (savedOrder) {
+        persistSingleRecord(savedOrder, updated, true);
         trackEntityUpdate(
           'PRODUCTION',
           savedOrder.id,
@@ -811,13 +845,13 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
             summary: `Updated Production record ${savedOrder.orderNumber} (${savedOrder.section || savedOrder.sewingLine})`,
           }
         );
-        const syncRes = syncProductionRecordToBuyerOrders(savedOrder);
         const checkedQty = calculateRecordCheckedQty(savedOrder);
         const sectionName = savedOrder.section || savedOrder.sewingLine || 'Production';
         showToast(
-          `✓ Updated ${sectionName} record & synced ${checkedQty.toLocaleString()} pcs to PO ${data.orderNumber} (WIP & Order Tracking updated)`
+          `✓ Updated ${sectionName} record & synced ${checkedQty.toLocaleString()} pcs to PO ${data.orderNumber} (Live MySQL & WIP updated)`
         );
       } else {
+        updateOrders(updated);
         showToast(`Updated production & quality record ${data.orderNumber}`);
       }
     } else {
@@ -853,7 +887,7 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
         createdAt: data.createdAt || new Date().toISOString(),
       };
       const updated = [savedOrder, ...orders];
-      updateOrders(updated);
+      persistSingleRecord(savedOrder, updated, false);
       trackEntityCreate(
         'PRODUCTION',
         savedOrder.id,
@@ -866,11 +900,10 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
           summary: `Created Production record ${savedOrder.orderNumber} (${savedOrder.section || savedOrder.sewingLine})`,
         }
       );
-      const syncRes = syncProductionRecordToBuyerOrders(savedOrder);
       const checkedQty = calculateRecordCheckedQty(savedOrder);
       const sectionName = savedOrder.section || savedOrder.sewingLine || 'Production';
       showToast(
-        `✓ Created ${sectionName} record & synced ${checkedQty.toLocaleString()} pcs to PO ${data.orderNumber} (WIP & Order Tracking updated)`
+        `✓ Created ${sectionName} record & synced ${checkedQty.toLocaleString()} pcs to PO ${data.orderNumber} (Live MySQL & WIP updated)`
       );
     }
     setIsAddOrderOpen(false);
@@ -911,41 +944,53 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
         }
       );
     }
-    updateOrders(updated);
 
-    // Asynchronously commit single record to backend for real-time WebSocket broadcast
-    fetch('/api/production-records', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ record: savedOrder }),
-    }).catch(() => {});
+    persistSingleRecord(savedOrder, updated, existingIdx >= 0);
 
-    // Auto-sync section record to Buyer & Order module's stages, WIP and Planning
-    const syncResult = syncProductionRecordToBuyerOrders(savedOrder);
     const checkedQty = calculateRecordCheckedQty(savedOrder);
     const sectionName = savedOrder.section || savedOrder.sewingLine || 'Production';
     showToast(
       existingIdx >= 0
-        ? `✓ Updated ${sectionName} record & synced ${checkedQty.toLocaleString()} pcs to PO ${savedOrder.orderNumber} (WIP & Tracking updated)`
-        : `✓ Saved ${sectionName} record & synced ${checkedQty.toLocaleString()} pcs to PO ${savedOrder.orderNumber} (WIP & Tracking updated)`
+        ? `✓ Updated ${sectionName} record & synced ${checkedQty.toLocaleString()} pcs to PO ${savedOrder.orderNumber} (Live MySQL & WIP updated)`
+        : `✓ Saved ${sectionName} record & synced ${checkedQty.toLocaleString()} pcs to PO ${savedOrder.orderNumber} (Live MySQL & WIP updated)`
     );
   };
 
   // Output Log Save Handler
   const handleSaveOutputLog = (entry: OutputLogEntry) => {
     setOutputLogs((prev) => [entry, ...prev]);
-    const updated = orders.map((o) =>
-      o.id === entry.productionOrderId
-        ? {
-            ...o,
-            completedQuantity: (o.completedQuantity || 0) + entry.actualOutput,
-            efficiencyPercent: entry.efficiencyPercent,
-            dhuRate: entry.dhuPercent,
-            defectRate: entry.dhuPercent,
-          }
-        : o
-    );
-    updateOrders(updated);
+    let targetUpdated: ProductionOrder | undefined;
+    const updated = orders.map((o) => {
+      if (o.id === entry.productionOrderId) {
+        targetUpdated = {
+          ...o,
+          completedQuantity: (o.completedQuantity || 0) + entry.actualOutput,
+          efficiencyPercent: entry.efficiencyPercent,
+          dhuRate: entry.dhuPercent,
+          defectRate: entry.dhuPercent,
+        };
+        return targetUpdated;
+      }
+      return o;
+    });
+    if (targetUpdated) {
+      persistSingleRecord(targetUpdated, updated, true);
+      trackEntityUpdate(
+        'PRODUCTION',
+        targetUpdated.id,
+        targetUpdated.orderNumber,
+        orders.find((o) => o.id === targetUpdated!.id) || {},
+        targetUpdated,
+        {
+          userName: user?.name || targetUpdated.supervisorName || 'Floor Manager',
+          userRole: user?.role || 'PRODUCTION_MANAGER',
+          userId: user?.id,
+          summary: `Logged ${entry.actualOutput} pcs on Shift ${entry.shift} for ${targetUpdated.orderNumber} (Eff: ${entry.efficiencyPercent}%, DHU: ${entry.dhuPercent}%)`,
+        }
+      );
+    } else {
+      updateOrders(updated);
+    }
     showToast(
       `✓ Logged ${entry.actualOutput} pcs on Shift ${entry.shift} (Eff: ${entry.efficiencyPercent}%, DHU: ${entry.dhuPercent}%)`
     );
@@ -982,7 +1027,11 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
       return o;
     });
 
-    updateOrders(updated);
+    if (targetOrder) {
+      persistSingleRecord(targetOrder, updated, true);
+    } else {
+      updateOrders(updated);
+    }
 
     // If currently viewing details of this order, update subView state as well
     if (subView.type === 'details' && subView.order.id === orderId && targetOrder) {
@@ -1019,9 +1068,8 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
     if (!recordDeleteModal || recordDeleteModal.orders.length === 0) return;
     const idsToDelete = new Set(recordDeleteModal.orders.map((o) => o.id));
     const updated = orders.filter((o) => !idsToDelete.has(o.id));
-    updateOrders(updated);
+    setOrders(updated);
 
-    // Call backend DELETE API to remove permanently from MySQL & Central Host Store
     for (const ord of recordDeleteModal.orders) {
       trackEntityDelete(
         'PRODUCTION',
@@ -1035,7 +1083,17 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
           summary: `Deleted Production record ${ord.orderNumber} (${ord.section || ord.sewingLine})`,
         }
       );
-      deleteProductionRecordFromBackend(ord.id);
+    }
+
+    if (onDeleteRecords) {
+      Promise.resolve(onDeleteRecords(Array.from(idsToDelete))).catch((err) => {
+        console.error('Failed deleting production records via live handler:', err);
+      });
+    } else {
+      updateOrders(updated);
+      for (const ord of recordDeleteModal.orders) {
+        deleteProductionRecordFromBackend(ord.id);
+      }
     }
 
     if (subView.type === 'details' && idsToDelete.has(subView.order.id)) {
@@ -1452,7 +1510,7 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
     <div className="space-y-6">
       {/* Toast Notification matching Buyer & Order module */}
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
+        <div className="fixed top-16 sm:top-5 inset-x-3 sm:inset-x-auto sm:right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-400" />
           <span>{toastMessage}</span>
         </div>
@@ -2309,6 +2367,10 @@ export function ProductionView({ orders: propOrders, onUpdateOrders }: Productio
 
               <DataTable
                 id="production-quality-records-table"
+          emptyTitle="No production & quality records yet"
+          emptyMessage="Create a sewing line production batch or hourly floor QC record to track line efficiency and DHU."
+          emptyActionLabel={canCreate ? 'Create First Production Record' : undefined}
+          onEmptyAction={canCreate ? () => setSubView({ type: 'add_record' }) : undefined}
                 data={filteredOrders}
                 columns={columns}
                 searchPlaceholder="Search order, style, buyer, section, unit..."

@@ -1,4 +1,5 @@
 import { InventoryItem, ReceiveRecord, IssueRecord } from '@/lib/types/erp';
+import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
   loadPdfHeaderSettings,
   renderPdfHeaderHtml,
@@ -122,7 +123,7 @@ export function exportStockSummaryPdf(
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
-      alert('Please allow popups to generate the printable PDF stock ledger.');
+      erpToast('Please allow popups to generate the printable PDF stock ledger.', 'warning', 'Popups Blocked');
       return;
     }
 
@@ -286,7 +287,7 @@ export function exportStockSummaryPdf(
     printWindow.document.close();
   } catch (err) {
     console.error('Failed to export stock summary PDF:', err);
-    alert('An unexpected error occurred while generating the stock ledger PDF.');
+    erpToast('An unexpected error occurred while generating the stock ledger PDF.', 'error', 'Export Failed');
   }
 }
 
@@ -407,7 +408,7 @@ export function exportStockSummaryExcel(
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   } catch (err) {
     console.error('Failed to export stock summary Excel:', err);
-    alert('An unexpected error occurred while generating the Excel spreadsheet.');
+    erpToast('An unexpected error occurred while generating the Excel spreadsheet.', 'error', 'Export Failed');
   }
 }
 
@@ -420,7 +421,7 @@ export function exportSingleStockItemPdf(
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
-      alert('Please allow popups to generate the printable PDF document.');
+      erpToast('Please allow popups to generate the printable PDF document.', 'warning', 'Popups Blocked');
       return;
     }
 
@@ -641,7 +642,7 @@ export function exportSingleStockItemPdf(
     printWindow.document.close();
   } catch (err) {
     console.error('Failed to export single stock item PDF:', err);
-    alert('An unexpected error occurred while generating the stock item PDF.');
+    erpToast('An unexpected error occurred while generating the stock item PDF.', 'error', 'Export Failed');
   }
 }
 
@@ -776,7 +777,7 @@ export function exportSingleStockItemExcel(
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   } catch (err) {
     console.error('Failed to export single stock item Excel:', err);
-    alert('An unexpected error occurred while generating the Excel spreadsheet.');
+    erpToast('An unexpected error occurred while generating the Excel spreadsheet.', 'error', 'Export Failed');
   }
 }
 
@@ -792,7 +793,7 @@ export function exportReceiveSummaryPdf(
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
-      alert('Please allow popups to generate the printable PDF GRN register.');
+      erpToast('Please allow popups to generate the printable PDF GRN register.', 'warning', 'Popups Blocked');
       return;
     }
 
@@ -962,7 +963,7 @@ export function exportReceiveSummaryPdf(
     printWindow.document.close();
   } catch (err) {
     console.error('Failed to export receive summary PDF:', err);
-    alert('An unexpected error occurred while generating the GRN summary PDF.');
+    erpToast('An unexpected error occurred while generating the GRN summary PDF.', 'error', 'Export Failed');
   }
 }
 
@@ -1087,7 +1088,7 @@ export function exportReceiveSummaryExcel(
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   } catch (err) {
     console.error('Failed to export receive summary Excel:', err);
-    alert('An unexpected error occurred while generating the Excel spreadsheet.');
+    erpToast('An unexpected error occurred while generating the Excel spreadsheet.', 'error', 'Export Failed');
   }
 }
 
@@ -1099,7 +1100,7 @@ export function exportSingleReceiveRecordPdf(
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
-      alert('Please allow popups to generate the printable GRN slip.');
+      erpToast('Please allow popups to generate the printable GRN slip.', 'warning', 'Popups Blocked');
       return;
     }
 
@@ -1298,7 +1299,7 @@ export function exportSingleReceiveRecordPdf(
     printWindow.document.close();
   } catch (err) {
     console.error('Failed to export single receive record PDF:', err);
-    alert('An unexpected error occurred while generating the GRN PDF slip.');
+    erpToast('An unexpected error occurred while generating the GRN PDF slip.', 'error', 'Export Failed');
   }
 }
 
@@ -1399,7 +1400,7 @@ export function exportSingleReceiveRecordExcel(
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   } catch (err) {
     console.error('Failed to export single receive record Excel:', err);
-    alert('An unexpected error occurred while generating the Excel spreadsheet.');
+    erpToast('An unexpected error occurred while generating the Excel spreadsheet.', 'error', 'Export Failed');
   }
 }
 
@@ -1415,7 +1416,7 @@ export function exportIssueSummaryPdf(
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
-      alert('Please allow popups to generate the printable SIV summary PDF.');
+      erpToast('Please allow popups to generate the printable SIV summary PDF.', 'warning', 'Popups Blocked');
       return;
     }
 
@@ -1575,7 +1576,7 @@ export function exportIssueSummaryPdf(
     printWindow.document.close();
   } catch (err) {
     console.error('Failed to export issue summary PDF:', err);
-    alert('An unexpected error occurred while generating the SIV summary PDF.');
+    erpToast('An unexpected error occurred while generating the SIV summary PDF.', 'error', 'Export Failed');
   }
 }
 
@@ -1696,7 +1697,7 @@ export function exportIssueSummaryExcel(
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   } catch (err) {
     console.error('Failed to export issue summary Excel:', err);
-    alert('An unexpected error occurred while generating the Excel spreadsheet.');
+    erpToast('An unexpected error occurred while generating the Excel spreadsheet.', 'error', 'Export Failed');
   }
 }
 
@@ -1708,7 +1709,7 @@ export function exportSingleIssueRecordPdf(
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
-      alert('Please allow popups to generate the printable SIV voucher.');
+      erpToast('Please allow popups to generate the printable SIV voucher.', 'warning', 'Popups Blocked');
       return;
     }
 
@@ -1903,7 +1904,7 @@ export function exportSingleIssueRecordPdf(
     printWindow.document.close();
   } catch (err) {
     console.error('Failed to export single issue record PDF:', err);
-    alert('An unexpected error occurred while generating the SIV PDF voucher.');
+    erpToast('An unexpected error occurred while generating the SIV PDF voucher.', 'error', 'Export Failed');
   }
 }
 
@@ -2000,6 +2001,6 @@ export function exportSingleIssueRecordExcel(
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   } catch (err) {
     console.error('Failed to export single issue record Excel:', err);
-    alert('An unexpected error occurred while generating the Excel spreadsheet.');
+    erpToast('An unexpected error occurred while generating the Excel spreadsheet.', 'error', 'Export Failed');
   }
 }

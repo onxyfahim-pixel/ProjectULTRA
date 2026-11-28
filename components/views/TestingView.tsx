@@ -37,6 +37,11 @@ import { LabTestRecord, GarmentIsoTestMethod } from '@/lib/types/modules';
 import { MOCK_LAB_TESTS, GARMENT_ISO_TEST_METHODS } from '@/lib/db/modules-mock-data';
 import { useLiveModuleData } from '@/hooks/use-live-module-data';
 import { useModulePermission } from '@/hooks/use-module-permission';
+import {
+  trackEntityCreate,
+  trackEntityUpdate,
+  trackEntityDelete,
+} from '@/lib/services/audit-trail-service';
 import { TestDetailsPage } from '../modules/testing/TestDetailsPage';
 import { TestEntryPage } from '../modules/testing/TestEntryPage';
 import { DeleteConfirmationModal } from '../modules/buyer-order/DeleteConfirmationModal';
@@ -148,13 +153,25 @@ export function TestingView() {
 
   // Handlers for Save, Duplicate, Delete
   const handleSaveTest = (savedTest: LabTestRecord) => {
-    const index = tests.findIndex((t) => t.id === savedTest.id);
-    if (index >= 0) {
+    const existing = tests.find((t) => t.id === savedTest.id);
+    if (existing) {
       setTests(tests.map((t) => (t.id === savedTest.id ? savedTest : t)));
+      trackEntityUpdate('LabTestingFabricTests', savedTest.id, savedTest.testReportNo, existing, savedTest, {
+        userName: savedTest.testedBy || 'Lab Chemist',
+        userRole: 'QA_ENGINEER',
+        moduleName: 'Lab Testing & Fabric Tests',
+        summary: `Updated lab test report ${savedTest.testReportNo} (${savedTest.verdict})`,
+      });
       showToast(`Updated test report ${savedTest.testReportNo}`);
       setSubView({ type: 'details', test: savedTest });
     } else {
       setTests([savedTest, ...tests]);
+      trackEntityCreate('LabTestingFabricTests', savedTest.id, savedTest.testReportNo, savedTest, {
+        userName: savedTest.testedBy || 'Lab Chemist',
+        userRole: 'QA_ENGINEER',
+        moduleName: 'Lab Testing & Fabric Tests',
+        summary: `Registered lab test report ${savedTest.testReportNo} (${savedTest.verdict})`,
+      });
       showToast(`Registered lab test report ${savedTest.testReportNo}`);
       setSubView({ type: 'none' });
     }
@@ -170,6 +187,12 @@ export function TestingView() {
       actualResult: 'In progress',
     };
     setTests([duplicated, ...tests]);
+    trackEntityCreate('LabTestingFabricTests', duplicated.id, duplicated.testReportNo, duplicated, {
+      userName: duplicated.testedBy || 'Lab Chemist',
+      userRole: 'QA_ENGINEER',
+      moduleName: 'Lab Testing & Fabric Tests',
+      summary: `Duplicated lab test report as ${duplicated.testReportNo}`,
+    });
     showToast(`Duplicated into new report ${duplicated.testReportNo}`);
     setSubView({ type: 'edit', test: duplicated });
   };
@@ -177,6 +200,14 @@ export function TestingView() {
   const handleConfirmDelete = () => {
     if (!deleteModal) return;
     const idsToDelete = new Set(deleteModal.tests.map((t) => t.id));
+    for (const t of deleteModal.tests) {
+      trackEntityDelete('LabTestingFabricTests', t.id, t.testReportNo, t, {
+        userName: t.testedBy || 'Lab Chemist',
+        userRole: 'QA_ENGINEER',
+        moduleName: 'Lab Testing & Fabric Tests',
+        summary: `Deleted lab test report ${t.testReportNo}`,
+      });
+    }
     setTests(tests.filter((t) => !idsToDelete.has(t.id)));
     showToast(`Deleted ${deleteModal.tests.length} lab test record(s)`);
     setDeleteModal(null);

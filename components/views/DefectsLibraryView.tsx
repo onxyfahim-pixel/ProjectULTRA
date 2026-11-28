@@ -231,28 +231,28 @@ export function DefectsLibraryView() {
   const batchActions: BatchAction<DefectDefinition>[] = [
     ...(canDelete
       ? [
-          {
-            label: 'Delete Selected',
-            variant: 'danger' as const,
-            icon: <Trash2 className="w-3.5 h-3.5" />,
-            onClick: (selected: DefectDefinition[]) => {
-              setDeleteModal({ isOpen: true, defects: selected });
-            },
+        {
+          label: 'Delete Selected',
+          variant: 'danger' as const,
+          icon: <Trash2 className="w-3.5 h-3.5" />,
+          onClick: (selected: DefectDefinition[]) => {
+            setDeleteModal({ isOpen: true, defects: selected });
           },
-        ]
+        },
+      ]
       : []),
     ...(canExport
       ? [
-          {
-            label: 'Export Selected',
-            variant: 'default' as const,
-            icon: <FileDown className="w-3.5 h-3.5" />,
-            onClick: (selected: DefectDefinition[]) => {
-              setSelectedDefectsForExport(selected);
-              setIsGlobalExportModalOpen(true);
-            },
+        {
+          label: 'Export Selected',
+          variant: 'default' as const,
+          icon: <FileDown className="w-3.5 h-3.5" />,
+          onClick: (selected: DefectDefinition[]) => {
+            setSelectedDefectsForExport(selected);
+            setIsGlobalExportModalOpen(true);
           },
-        ]
+        },
+      ]
       : []),
   ];
 
@@ -456,7 +456,7 @@ export function DefectsLibraryView() {
     <div className="space-y-6">
       {/* Toast Notification Matching Buyer & Order Module */}
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
+        <div className="fixed top-16 sm:top-5 inset-x-3 sm:inset-x-auto sm:right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-400" />
           <span>{toastMessage}</span>
         </div>

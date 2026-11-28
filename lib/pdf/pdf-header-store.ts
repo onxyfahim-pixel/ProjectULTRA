@@ -173,16 +173,6 @@ export const DEFAULT_MODULE_HEADER_CONFIGS: ModuleHeaderDefinition[] = [
     defaultSingleDocCode: 'PO-SPEC',
   },
   {
-    key: 'planning_ie',
-    name: 'Planning & Industrial Engineering',
-    category: 'Manufacturing & Operations',
-    department: 'Industrial Engineering & Planning Division',
-    defaultRegisterTitle: 'LINE BALANCING & PRODUCTION PLANNING REGISTER',
-    defaultRegisterDocCode: 'IE-REG',
-    defaultSingleTitle: 'OPERATION BULLETIN & ORDER PLANNING DOSSIER',
-    defaultSingleDocCode: 'IE-PLAN',
-  },
-  {
     key: 'inventory',
     name: 'Warehouse & Inventory',
     category: 'Supply Chain & Inventory',
@@ -605,7 +595,6 @@ export const DEFAULT_PDF_HEADER_SETTINGS: PdfHeaderSettings = {
     'inspections',
     'inventory',
     'production',
-    'planning_ie',
     'capa',
     'audit',
     'testing',
@@ -775,10 +764,14 @@ export function savePdfHeaderSettings(settings: PdfHeaderSettings): void {
     console.error('Failed to save PDF header settings to localStorage:', err);
   }
 
+  const token = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
   // Asynchronously persist to backend module store
   fetch('/api/modules/pdf_header_settings', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
     body: JSON.stringify({ data: payload }),
   }).catch((err) => {
     console.warn('Failed to sync PDF header settings to server:', err);
@@ -805,7 +798,6 @@ export function getModuleExportConfig(
     moduleKey === 'complaint' ? 'customer_complaint' :
     moduleKey === 'rca' ? 'root_cause' :
     moduleKey === 'sop' ? 'sop_management' :
-    moduleKey === 'planning' ? 'planning_ie' :
     moduleKey === 'inspection' ? 'inspections' :
     moduleKey === 'defect_library' ? 'defects_library' :
     moduleKey === 'reports' ? 'report_analysis' :
@@ -1155,7 +1147,6 @@ export function getModuleSignatureSettings(
     moduleKey === 'complaint' ? 'customer_complaint' :
     moduleKey === 'rca' ? 'root_cause' :
     moduleKey === 'sop' ? 'sop_management' :
-    moduleKey === 'planning' ? 'planning_ie' :
     moduleKey === 'inspection' ? 'inspections' :
     moduleKey === 'defect_library' ? 'defects_library' :
     moduleKey === 'reports' ? 'report_analysis' :

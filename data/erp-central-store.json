@@ -1,186 +1,1744 @@
 {
   "version": 2,
-  "lastSavedAt": "2026-11-14T16:30:21.512Z",
+  "lastSavedAt": "2026-11-28T17:45:19.937Z",
   "hostSystem": "Garments QMS ERP Host Center (MySQL Dual-Engine)",
-  "inventory": [],
+  "inventory": [
+    {
+      "sku": "SKU-FB-8840",
+      "fabricType": "100% Combed Cotton Single Jersey (180 GSM)",
+      "color": "Heather Grey",
+      "batchLot": "LOT-HG-480",
+      "quantityMeters": 2000,
+      "rollCount": 37,
+      "warehouseLocation": "WH-R02-B05",
+      "qualityGrade": "PENDING",
+      "status": "IN_STOCK",
+      "qcInspectionVerdict": "ACCEPTED",
+      "styleNumber": "STY-TS-2026",
+      "unitCost": 3.85,
+      "createdAt": "2026-11-27T17:56:17.000Z",
+      "id": "inv-mwza9019-0549b397ae",
+      "updatedBy": "Admin User",
+      "lastUpdatedAt": "2026-11-27T18:39:38.000Z",
+      "poNumber": "PO-EXP-8975",
+      "buyerOrderId": "ord-1792643359369",
+      "buyerName": "H&M Hennes & Mauritz",
+      "bomItemId": "bom-init-2",
+      "unit": "Meters",
+      "category": "FABRIC",
+      "supplierName": "Pacific Textiles Mills Ltd",
+      "gsm": 180,
+      "widthInches": 60,
+      "shrinkagePercent": "-3.2% x -2.8%",
+      "deltaE": 0.65,
+      "fourPointScore": 14,
+      "barcode": "BAR-088477",
+      "rollWeightKg": 420,
+      "inspectorName": "Admin User",
+      "qcInspectionId": "iqc-1795804154495",
+      "qcInspectionLot": "LOT-HG-480",
+      "qcInspectedAt": "2026-11-27",
+      "qcInspectorName": "Kazi Farhan (Senior QC)"
+    }
+  ],
   "inspections": [],
   "productionOrders": [],
   "auditLogs": [
     {
-      "action": "VIEW",
-      "entity": "DocumentControlISO",
-      "entityId": "doc-1794673817950",
-      "entityCode": "DOC-SOP-QA-59",
-      "moduleName": "Document Control & ISO",
+      "id": "log-1795887892118-382",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "erp_buyers_list",
+      "entityId": "erp_buyers_list",
       "performedBy": "Admin User",
       "userRole": "Super Admin",
-      "details": "Viewed record DOC-SOP-QA-59 in Document Control & ISO module.",
-      "metadata": {
-        "totalViews": 1
-      },
-      "id": "log-1794673821512-218",
-      "timestamp": "2026-11-14T16:30:21.512Z"
+      "timestamp": "2026-11-28T17:44:52.000Z",
+      "details": "Updated data for module erp_buyers_list"
     },
     {
+      "id": "log-1795887473123-411",
       "action": "MODULE_DELTA_UPDATE",
-      "entity": "controlled_documents",
-      "entityId": "doc-1794673817950",
+      "entity": "erp_buyers_list",
+      "entityId": "byr-07",
       "performedBy": "Admin User",
       "userRole": "Super Admin",
-      "details": "Applied delta update to controlled_documents (+1 upserts, -0 deletes)",
-      "id": "log-1794673821508-211",
-      "timestamp": "2026-11-14T16:30:21.508Z"
+      "timestamp": "2026-11-28T17:37:53.000Z",
+      "details": "Applied delta update to erp_buyers_list (+0 upserts, -1 deletes)"
     },
     {
+      "id": "log-1795887473128-639",
       "action": "DELETE",
-      "entity": "PRODUCTION",
-      "entityId": "po-1792643428541",
-      "entityCode": "PO-EXP-8975",
-      "moduleName": "PRODUCTION",
+      "entity": "BUYER_PROFILE",
+      "entityId": "byr-07",
+      "entityCode": "BYR-TGT",
+      "moduleName": "Buyer & Orders",
       "performedBy": "Admin User",
       "userRole": "Super Admin",
-      "details": "Deleted Production record PO-EXP-8975 (Sewing Floor)",
+      "timestamp": "2026-11-28T17:37:53.000Z",
+      "details": "Deleted Buyer profile Target Corporation (BYR-TGT)",
       "changes": [
         {
           "field": "status",
           "fieldLabel": "Status",
-          "oldValue": "RUNNING",
+          "oldValue": "ACTIVE",
           "newValue": "DELETED"
         }
-      ],
-      "id": "log-1794673683714-566",
-      "timestamp": "2026-11-14T16:28:03.714Z"
+      ]
     },
     {
+      "id": "log-1795886783452-17",
       "action": "MODULE_DELTA_UPDATE",
-      "entity": "production_records",
-      "entityId": "po-1792644211128",
+      "entity": "buyer_orders",
+      "entityId": "ord-1792643359369",
       "performedBy": "Admin User",
       "userRole": "Super Admin",
-      "details": "Applied delta update to production_records (+1 upserts, -1 deletes)",
-      "id": "log-1794673683707-29",
-      "timestamp": "2026-11-14T16:28:03.707Z"
+      "timestamp": "2026-11-28T17:26:23.000Z",
+      "details": "Applied delta update to buyer_orders (+1 upserts, -0 deletes)"
     },
     {
-      "action": "VIEW",
-      "entity": "CalibrationDevice",
-      "entityId": "cal-1",
-      "entityCode": "CAL-BAL-01",
-      "moduleName": "Calibration & Metrology",
+      "id": "log-1795886783443-458",
+      "action": "UPDATE_BUYER_ORDER",
+      "entity": "BuyerOrder",
+      "entityId": "ord-1792643359369",
       "performedBy": "Admin User",
       "userRole": "Super Admin",
-      "details": "Viewed record CAL-BAL-01 in Calibration & Metrology module.",
-      "metadata": {
-        "totalViews": 3
-      },
-      "id": "log-1794673324638-823",
-      "timestamp": "2026-11-14T16:22:04.638Z"
+      "timestamp": "2026-11-28T17:26:23.000Z",
+      "details": "Updated PO PO-EXP-8975 (H&M Hennes & Mauritz - STY-744) with WIP Tracking"
     },
     {
-      "action": "VIEW",
-      "entity": "CapaItem",
-      "entityId": "capa-1792647336725",
-      "entityCode": "CAPA-2026-643",
-      "moduleName": "CAPA (8D Corrective Action)",
-      "performedBy": "Admin User",
-      "userRole": "Super Admin",
-      "details": "Viewed record CAPA-2026-643 in CAPA (8D Corrective Action) module.",
-      "metadata": {
-        "totalViews": 7
-      },
-      "id": "log-1794673111620-280",
-      "timestamp": "2026-11-14T16:18:31.620Z"
-    },
-    {
+      "id": "log-1795886783456-126",
       "action": "UPDATE",
-      "entity": "CAPA",
-      "entityId": "capa-1792647336725",
-      "entityCode": "CAPA-2026-643",
-      "moduleName": "CAPA",
+      "entity": "BUYER_ORDER",
+      "entityId": "ord-1792643359369",
+      "entityCode": "PO-EXP-8975",
+      "moduleName": "BUYER_ORDER",
       "performedBy": "Admin User",
       "userRole": "Super Admin",
-      "details": "Updated CAPA 8D CAPA-2026-643 (Needle Control Log Missing Shift Sign-off & Unlogged Tip Deflection (+2 more registered issues)) - Status: OPEN",
+      "timestamp": "2026-11-28T17:26:23.000Z",
+      "details": "Updated Purchase Order PO-EXP-8975",
       "changes": [
         {
-          "field": "issues",
-          "fieldLabel": "Issues",
-          "oldValue": "3 item(s)",
-          "newValue": "3 item(s)"
+          "field": "shipDate",
+          "fieldLabel": "Ship Date / CRD",
+          "oldValue": "2026-11-25",
+          "newValue": "2026-11-29"
         },
         {
-          "field": "rcaEvidenceImages",
-          "fieldLabel": "Rca Evidence Images",
-          "oldValue": "1 item(s)",
-          "newValue": "2 item(s)"
+          "field": "wipRecord.lastSyncedAt",
+          "fieldLabel": "Wip Record last Synced At",
+          "oldValue": "2026-11-28T13:49:16.372Z",
+          "newValue": "2026-11-28T17:26:11.903Z"
+        },
+        {
+          "field": "hourlyTarget",
+          "fieldLabel": "Hourly Target",
+          "oldValue": null,
+          "newValue": 150
+        },
+        {
+          "field": "sectionTargets",
+          "fieldLabel": "Section Targets",
+          "oldValue": null,
+          "newValue": "{\"cutting\":{\"sectionKey\":\"cutting\",\"sectionName\":\"Cutting Floor\",\"smv\":2.4,\"h..."
         }
-      ],
-      "id": "log-1794673111611-382",
-      "timestamp": "2026-11-14T16:18:31.611Z"
+      ]
     },
     {
-      "action": "VIEW",
-      "entity": "CapaItem",
-      "entityId": "capa-1792647336725",
-      "entityCode": "CAPA-2026-643",
-      "moduleName": "CAPA (8D Corrective Action)",
-      "performedBy": "Admin User",
-      "userRole": "Super Admin",
-      "details": "Viewed record CAPA-2026-643 in CAPA (8D Corrective Action) module.",
-      "metadata": {
-        "totalViews": 5
-      },
-      "id": "log-1794673013502-588",
-      "timestamp": "2026-11-14T16:16:53.502Z"
-    },
-    {
-      "action": "ROLE_UPSERTED",
-      "entity": "RBAC",
-      "entityId": "planning_ie_manager",
-      "performedBy": "Super Administrator",
-      "userRole": "Super Admin",
-      "details": "Saved role \"Planning & IE Manager\" with permissions matrix",
-      "id": "log-1794672854131-470",
-      "timestamp": "2026-11-14T16:14:14.131Z"
-    },
-    {
+      "id": "log-1795886783473-237",
       "action": "VIEW",
       "entity": "BuyerOrder",
       "entityId": "ord-1792643359369",
       "entityCode": "PO-EXP-8975",
       "moduleName": "Buyer Order Management",
-      "performedBy": "Shirin Akter",
-      "userRole": "Viewer",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-28T17:26:23.000Z",
       "details": "Viewed record PO-EXP-8975 in Buyer Order Management module.",
       "metadata": {
-        "totalViews": 5
-      },
-      "id": "log-1794672173276-778",
-      "timestamp": "2026-11-14T16:02:53.276Z"
+        "totalViews": 9
+      }
     },
     {
+      "id": "log-1795886252302-653",
+      "action": "VIEW",
+      "entity": "BuyerOrder",
+      "entityId": "ord-1792643359369",
+      "entityCode": "PO-EXP-8975",
+      "moduleName": "Buyer Order Management",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-28T17:17:32.000Z",
+      "details": "Viewed record PO-EXP-8975 in Buyer Order Management module.",
+      "metadata": {
+        "totalViews": 1
+      }
+    },
+    {
+      "id": "log-1795877096385-440",
+      "action": "VIEW",
+      "entity": "StyleRiskAssessment",
+      "entityId": "fmea-1",
+      "entityCode": "RA-PRD-2026-001",
+      "moduleName": "Style Risk Assessment",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-28T14:44:56.000Z",
+      "details": "Viewed record RA-PRD-2026-001 in Style Risk Assessment module.",
+      "metadata": {
+        "totalViews": 1
+      }
+    },
+    {
+      "id": "log-1795877067233-976",
+      "action": "VIEW",
+      "entity": "PpmMeeting",
+      "entityId": "ppm-1792687196803-382",
+      "entityCode": "PPM-2026-606",
+      "moduleName": "PPM Meeting Management",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-28T14:44:27.000Z",
+      "details": "Viewed record PPM-2026-606 in PPM Meeting Management module.",
+      "metadata": {
+        "totalViews": 3
+      }
+    },
+    {
+      "id": "log-1795877048867-806",
+      "action": "VIEW",
+      "entity": "PpmMeeting",
+      "entityId": "ppm-1792687196803-382",
+      "entityCode": "PPM-2026-606",
+      "moduleName": "PPM Meeting Management",
+      "performedBy": "Rafiqul Islam",
+      "userRole": "Inspector",
+      "timestamp": "2026-11-28T14:44:08.000Z",
+      "details": "Viewed record PPM-2026-606 in PPM Meeting Management module.",
+      "metadata": {
+        "totalViews": 17
+      }
+    },
+    {
+      "id": "log-1795877017275-204",
+      "action": "VIEW",
+      "entity": "BuyerOrder",
+      "entityId": "ord-1792643359369",
+      "entityCode": "PO-EXP-8975",
+      "moduleName": "Buyer Order Management",
+      "performedBy": "Rafiqul Islam",
+      "userRole": "Inspector",
+      "timestamp": "2026-11-28T14:43:37.000Z",
+      "details": "Viewed record PO-EXP-8975 in Buyer Order Management module.",
+      "metadata": {
+        "totalViews": 10
+      }
+    },
+    {
+      "id": "log-1795876233247-944",
+      "action": "PROFILE_UPDATED",
+      "entity": "UserProfile",
+      "entityId": "usr_inspector",
+      "performedBy": "Rafiqul Islam",
+      "userRole": "Inspector",
+      "timestamp": "2026-11-28T14:30:33.000Z",
+      "details": "Profile updated for Rafiqul Islam"
+    },
+    {
+      "id": "log-1795876232478-778",
+      "action": "PROFILE_UPDATED",
+      "entity": "UserProfile",
+      "entityId": "usr_inspector",
+      "performedBy": "Rafiqul Islam",
+      "userRole": "Inspector",
+      "timestamp": "2026-11-28T14:30:32.000Z",
+      "details": "Profile updated for Rafiqul Islam"
+    },
+    {
+      "id": "log-1795876231228-582",
+      "action": "PROFILE_UPDATED",
+      "entity": "UserProfile",
+      "entityId": "usr_inspector",
+      "performedBy": "Rafiqul Islam",
+      "userRole": "Inspector",
+      "timestamp": "2026-11-28T14:30:31.000Z",
+      "details": "Profile updated for Rafiqul Islam"
+    },
+    {
+      "id": "log-1795875191361-253",
+      "action": "USER_PERSONA_SWITCH",
+      "entity": "Authentication",
+      "entityId": "usr_inspector",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-28T14:13:11.000Z",
+      "details": "Admin User switched active session to Rafiqul Islam (Inspector)."
+    },
+    {
+      "id": "log-1795875168657-298",
+      "action": "USER_PERSONA_SWITCH",
+      "entity": "Authentication",
+      "entityId": "usr_inspector",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-28T14:12:48.000Z",
+      "details": "Admin User switched active session to Rafiqul Islam (Inspector)."
+    },
+    {
+      "id": "log-1795875164792-886",
+      "action": "ROLE_UPSERTED",
+      "entity": "RBAC",
+      "entityId": "inspector",
+      "performedBy": "Super Administrator",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-28T14:12:44.000Z",
+      "details": "Saved role \"Inspector\" with permissions matrix"
+    },
+    {
+      "id": "log-1795875159760-99",
+      "action": "ROLE_UPSERTED",
+      "entity": "RBAC",
+      "entityId": "inspector",
+      "performedBy": "Super Administrator",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-28T14:12:39.000Z",
+      "details": "Saved role \"Inspector\" with permissions matrix"
+    },
+    {
+      "id": "log-1795874540849-199",
+      "action": "DATABASE_BACKUP_CREATED",
+      "entity": "SystemBackup",
+      "entityId": "erp-backup-2026-11-28T14-02-20-845Z.json",
+      "performedBy": "Host Administrator",
+      "userRole": "ADMIN",
+      "timestamp": "2026-11-28T14:02:20.000Z",
+      "details": "Created snapshot backup erp-backup-2026-11-28T14-02-20-845Z.json (382.1 KB)"
+    },
+    {
+      "id": "log-1795874480408-261",
+      "action": "VIEW",
+      "entity": "LabTestingFabricTests",
+      "entityId": "tst-1",
+      "entityCode": "LAB-2026-901",
+      "moduleName": "Lab Testing & Fabric Tests",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-28T14:01:20.000Z",
+      "details": "Viewed record LAB-2026-901 in Lab Testing & Fabric Tests module.",
+      "metadata": {
+        "totalViews": 1
+      }
+    },
+    {
+      "id": "log-1795873782354-356",
+      "action": "UPDATE_BUYER_ORDER",
+      "entity": "BuyerOrder",
+      "entityId": "ord-1792643359369",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-28T13:49:42.000Z",
+      "details": "Updated PO PO-EXP-8975 (H&M Hennes & Mauritz - STY-744) with WIP Tracking"
+    },
+    {
+      "id": "log-1795873782363-705",
+      "action": "MODULE_DELTA_UPDATE",
+      "entity": "buyer_orders",
+      "entityId": "ord-1792643359369",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-28T13:49:42.000Z",
+      "details": "Applied delta update to buyer_orders (+1 upserts, -0 deletes)"
+    },
+    {
+      "id": "log-1795873782365-657",
+      "action": "UPDATE",
+      "entity": "BUYER_ORDER",
+      "entityId": "ord-1792643359369",
+      "entityCode": "PO-EXP-8975",
+      "moduleName": "BUYER_ORDER",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-28T13:49:42.000Z",
+      "details": "Updated Purchase Order PO-EXP-8975",
+      "changes": [
+        {
+          "field": "wipRecord.lastSyncedAt",
+          "fieldLabel": "Wip Record last Synced At",
+          "oldValue": "2026-11-28T13:23:27.702Z",
+          "newValue": "2026-11-28T13:49:16.372Z"
+        },
+        {
+          "field": "colorSizeBreakdown",
+          "fieldLabel": "Color Size Breakdown",
+          "oldValue": "3 item(s)",
+          "newValue": "3 item(s) (Modified)"
+        },
+        {
+          "field": "hourlyTarget",
+          "fieldLabel": "Hourly Target",
+          "oldValue": null,
+          "newValue": 150
+        },
+        {
+          "field": "sectionTargets",
+          "fieldLabel": "Section Targets",
+          "oldValue": null,
+          "newValue": "{\"cutting\":{\"sectionKey\":\"cutting\",\"sectionName\":\"Cutting Floor\",\"smv\":2.4,\"h..."
+        }
+      ]
+    },
+    {
+      "id": "log-1795873782379-445",
+      "action": "VIEW",
+      "entity": "BuyerOrder",
+      "entityId": "ord-1792643359369",
+      "entityCode": "PO-EXP-8975",
+      "moduleName": "Buyer Order Management",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-28T13:49:42.000Z",
+      "details": "Viewed record PO-EXP-8975 in Buyer Order Management module.",
+      "metadata": {
+        "totalViews": 8
+      }
+    },
+    {
+      "id": "log-1795872595422-211",
+      "action": "VIEW",
+      "entity": "MeetingMinutes",
+      "entityId": "mtg-001",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-28T13:29:55.000Z",
+      "details": "Viewed record MOM-2026-042 in Meeting Minutes module."
+    },
+    {
+      "id": "log-1795872230162-894",
+      "action": "UPDATE_BUYER_ORDER",
+      "entity": "BuyerOrder",
+      "entityId": "ord-1792643359369",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-28T13:23:50.000Z",
+      "details": "Updated PO PO-EXP-8975 (H&M Hennes & Mauritz - STY-744) with WIP Tracking"
+    },
+    {
+      "id": "log-1795872230169-995",
+      "action": "MODULE_DELTA_UPDATE",
+      "entity": "buyer_orders",
+      "entityId": "ord-1792643359369",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-28T13:23:50.000Z",
+      "details": "Applied delta update to buyer_orders (+1 upserts, -0 deletes)"
+    },
+    {
+      "id": "log-1795872230172-358",
+      "action": "UPDATE",
+      "entity": "BUYER_ORDER",
+      "entityId": "ord-1792643359369",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-28T13:23:50.000Z",
+      "details": "Updated Purchase Order PO-EXP-8975"
+    },
+    {
+      "id": "log-1795872189610-542",
+      "action": "VIEW",
+      "entity": "BuyerOrder",
+      "entityId": "ord-1792643359369",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-28T13:23:09.000Z",
+      "details": "Viewed record PO-EXP-8975 in Buyer Order Management module."
+    },
+    {
+      "id": "log-1795871412670-949",
+      "action": "VIEW",
+      "entity": "BuyerOrder",
+      "entityId": "ord-1792643359369",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-28T13:10:12.000Z",
+      "details": "Viewed record PO-EXP-8975 in Buyer Order Management module."
+    },
+    {
+      "id": "log-1795807165757-46",
+      "action": "VIEW",
+      "entity": "CapaItem",
+      "entityId": "capa-1792647336725",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T19:19:25.000Z",
+      "details": "Viewed record CAPA-2026-643 in CAPA (8D Corrective Action) module."
+    },
+    {
+      "id": "log-1795807118068-153",
+      "action": "VIEW",
+      "entity": "QualityAudit",
+      "entityId": "aud-1",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T19:18:38.000Z",
+      "details": "Viewed record AUD-INT-ISO-2026 in Quality Audits (ISO & Social Compliance) module."
+    },
+    {
+      "id": "log-1795805636536-72",
+      "action": "MODULE_DELTA_UPDATE",
+      "entity": "production_records",
+      "entityId": "po-record-1795805609110",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:53:56.000Z",
+      "details": "Applied delta update to production_records (+0 upserts, -1 deletes)"
+    },
+    {
+      "id": "log-1795805636538-139",
+      "action": "DELETE",
+      "entity": "PRODUCTION",
+      "entityId": "po-record-1795805609110",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:53:56.000Z",
+      "details": "Deleted Production record PO-83769 (Sewing Floor)"
+    },
+    {
+      "id": "log-1795805630355-428",
+      "action": "VIEW",
+      "entity": "ProductionOrder",
+      "entityId": "po-record-1795805609110",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:53:50.000Z",
+      "details": "Viewed record PO-83769 in Production & Quality module."
+    },
+    {
+      "id": "log-1795805614122-612",
+      "action": "CREATE",
+      "entity": "PRODUCTION",
+      "entityId": "po-record-1795805609110",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:53:34.000Z",
+      "details": "Created Production record PO-83769 (Sewing Floor)"
+    },
+    {
+      "id": "log-1795805614130-696",
+      "action": "MODULE_DELTA_UPDATE",
+      "entity": "production_records",
+      "entityId": "po-record-1795805609110",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:53:34.000Z",
+      "details": "Applied delta update to production_records (+1 upserts, -0 deletes)"
+    },
+    {
+      "id": "log-1795805614144-204",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "production_records",
+      "entityId": "production_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:53:34.000Z",
+      "details": "Updated data for module production_records"
+    },
+    {
+      "id": "log-1795805532261-966",
+      "action": "MODULE_DELTA_UPDATE",
+      "entity": "production_records",
+      "entityId": "po-record-1795804850713",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:52:12.000Z",
+      "details": "Applied delta update to production_records (+0 upserts, -1 deletes)"
+    },
+    {
+      "id": "log-1795805532265-943",
+      "action": "DELETE",
+      "entity": "PRODUCTION",
+      "entityId": "po-record-1795804850713",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:52:12.000Z",
+      "details": "Deleted Production record PO-EXP-8975 (Sewing Floor)"
+    },
+    {
+      "id": "log-1795805510477-240",
+      "action": "UPDATE",
+      "entity": "PRODUCTION",
+      "entityId": "po-record-1795804850713",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:51:50.000Z",
+      "details": "Updated Production record PO-EXP-8975 (Sewing Floor)"
+    },
+    {
+      "id": "log-1795805510516-636",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "production_records",
+      "entityId": "production_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:51:50.000Z",
+      "details": "Updated data for module production_records"
+    },
+    {
+      "id": "log-1795805510533-430",
+      "action": "MODULE_DELTA_UPDATE",
+      "entity": "production_records",
+      "entityId": "po-record-1795804850713",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:51:50.000Z",
+      "details": "Applied delta update to production_records (+1 upserts, -0 deletes)"
+    },
+    {
+      "id": "log-1795804855727-35",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "production_records",
+      "entityId": "production_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:40:55.000Z",
+      "details": "Updated data for module production_records"
+    },
+    {
+      "id": "log-1795804855696-126",
+      "action": "CREATE",
+      "entity": "PRODUCTION",
+      "entityId": "po-record-1795804850713",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:40:55.000Z",
+      "details": "Created Production record PO-EXP-8975 (Sewing Floor)"
+    },
+    {
+      "id": "log-1795804855703-288",
+      "action": "MODULE_DELTA_UPDATE",
+      "entity": "production_records",
+      "entityId": "po-record-1795804850713",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:40:55.000Z",
+      "details": "Applied delta update to production_records (+1 upserts, -0 deletes)"
+    },
+    {
+      "id": "log-1795804778947-533",
+      "action": "STOCK_UPDATE",
+      "entity": "InventoryItem",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:39:38.000Z",
+      "details": "Updated sku, fabricType, color, batchLot, quantityMeters, rollCount, warehouseLocation, qualityGrade, status, qcInspectionVerdict, styleNumber, unitCost, createdAt, updatedBy, lastUpdatedAt, poNumber, buyerOrderId, buyerName, bomItemId, unit, category, supplierName, gsm, widthInches, shrinkagePercent, deltaE, fourPointScore, barcode, rollWeightKg, inspectorName, qcInspectionId, qcInspectionLot, qcInspectedAt, qcInspectorName on SKU SKU-FB-8840 (Now 2000m / 37 rolls)"
+    },
+    {
+      "id": "log-1795804778950-971",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "inventory_issue_records",
+      "entityId": "inventory_issue_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:39:38.000Z",
+      "details": "Updated data for module inventory_issue_records"
+    },
+    {
+      "id": "log-1795804778953-519",
+      "action": "UPDATE",
+      "entity": "INVENTORY_ISSUE",
+      "entityId": "siv-1795804765640",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:39:38.000Z",
+      "details": "Approved SIV Issue SIV-2026-3945 to Sewing Line 05 (Precision Knit) (Sewing Floor • Unit 01 (Dhaka Complex))"
+    },
+    {
+      "id": "log-1795804770618-52",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "inventory_issue_records",
+      "entityId": "inventory_issue_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:39:30.000Z",
+      "details": "Updated data for module inventory_issue_records"
+    },
+    {
+      "id": "log-1795804697324-931",
+      "action": "STOCK_UPDATE",
+      "entity": "InventoryItem",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:38:17.000Z",
+      "details": "Updated sku, fabricType, color, batchLot, quantityMeters, rollCount, warehouseLocation, qualityGrade, status, qcInspectionVerdict, styleNumber, unitCost, createdAt, updatedBy, lastUpdatedAt, poNumber, buyerOrderId, buyerName, bomItemId, unit, category, supplierName, gsm, widthInches, shrinkagePercent, deltaE, fourPointScore, barcode, rollWeightKg, inspectorName, qcInspectionId, qcInspectionLot, qcInspectedAt, qcInspectorName on SKU SKU-FB-8840 (Now 2100m / 39 rolls)"
+    },
+    {
+      "id": "log-1795804697327-682",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "inventory_receive_records",
+      "entityId": "inventory_receive_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:38:17.000Z",
+      "details": "Updated data for module inventory_receive_records"
+    },
+    {
+      "id": "log-1795804697332-142",
+      "action": "MODULE_DELTA_UPDATE",
+      "entity": "buyer_orders",
+      "entityId": "ord-1792643359369",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:38:17.000Z",
+      "details": "Applied delta update to buyer_orders (+1 upserts, -0 deletes)"
+    },
+    {
+      "id": "log-1795804697350-564",
+      "action": "UPDATE",
+      "entity": "INVENTORY_RECEIVE",
+      "entityId": "grn-1795804668043-679",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:38:17.000Z",
+      "details": "Approved Inward GRN GRN-2026-3091 (100% Combed Cotton Single Jersey (180 GSM))"
+    },
+    {
+      "id": "log-1795804673015-216",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "inventory_receive_records",
+      "entityId": "inventory_receive_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:37:53.000Z",
+      "details": "Updated data for module inventory_receive_records"
+    },
+    {
+      "id": "log-1795804179490-759",
+      "action": "STOCK_UPDATE",
+      "entity": "InventoryItem",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:29:39.000Z",
+      "details": "Updated sku, fabricType, color, batchLot, quantityMeters, rollCount, warehouseLocation, qualityGrade, status, qcInspectionVerdict, styleNumber, unitCost, createdAt, updatedBy, lastUpdatedAt, poNumber, buyerOrderId, buyerName, bomItemId, unit, category, supplierName, gsm, widthInches, shrinkagePercent, deltaE, fourPointScore, barcode, rollWeightKg, inspectorName, qcInspectionId, qcInspectionLot, qcInspectedAt, qcInspectorName on SKU SKU-FB-8840 (Now 2000m / 29 rolls)"
+    },
+    {
+      "id": "log-1795804179493-492",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "inventory_issue_records",
+      "entityId": "inventory_issue_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:29:39.000Z",
+      "details": "Updated data for module inventory_issue_records"
+    },
+    {
+      "id": "log-1795804179498-209",
+      "action": "UPDATE",
+      "entity": "INVENTORY_ISSUE",
+      "entityId": "siv-1795804176183",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:29:39.000Z",
+      "details": "Approved SIV Issue SIV-2026-9722 to Sewing Line 01 (Knit Tops) (Sewing Floor • Unit 01 (Dhaka Complex))"
+    },
+    {
+      "id": "log-1795804176186-930",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "inventory_issue_records",
+      "entityId": "inventory_issue_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:29:36.000Z",
+      "details": "Updated data for module inventory_issue_records"
+    },
+    {
+      "id": "log-1795804171267-10",
+      "action": "DELETE",
+      "entity": "INVENTORY",
+      "entityId": "siv-1795803628611",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:29:31.000Z",
+      "details": "Deleted SIV record SIV-2026-4688 (100% Combed Cotton Single Jersey (180 GSM) - 100 Meters)"
+    },
+    {
+      "id": "log-1795804171269-972",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "inventory_issue_records",
+      "entityId": "inventory_issue_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:29:31.000Z",
+      "details": "Updated data for module inventory_issue_records"
+    },
+    {
+      "id": "log-1795804154507-358",
+      "action": "MODULE_DELTA_UPDATE",
+      "entity": "incoming_qc_lots",
+      "entityId": "iqc-1795804154495",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:29:14.000Z",
+      "details": "Applied delta update to incoming_qc_lots (+1 upserts, -0 deletes)"
+    },
+    {
+      "id": "log-1795804093449-788",
+      "action": "STOCK_UPDATE",
+      "entity": "InventoryItem",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:28:13.000Z",
+      "details": "Updated sku, fabricType, color, batchLot, quantityMeters, rollCount, warehouseLocation, qualityGrade, status, qcInspectionVerdict, styleNumber, unitCost, createdAt, updatedBy, lastUpdatedAt, poNumber, buyerOrderId, buyerName, bomItemId, unit, category, supplierName, gsm, widthInches, shrinkagePercent, deltaE, fourPointScore, barcode, rollWeightKg, inspectorName on SKU SKU-FB-8840 (Now 2100m / 30 rolls)"
+    },
+    {
+      "id": "log-1795804093454-524",
+      "action": "MODULE_DELTA_UPDATE",
+      "entity": "buyer_orders",
+      "entityId": "ord-1792643359369",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:28:13.000Z",
+      "details": "Applied delta update to buyer_orders (+1 upserts, -0 deletes)"
+    },
+    {
+      "id": "log-1795804093458-294",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "inventory_receive_records",
+      "entityId": "inventory_receive_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:28:13.000Z",
+      "details": "Updated data for module inventory_receive_records"
+    },
+    {
+      "id": "log-1795804093461-191",
+      "action": "UPDATE",
+      "entity": "INVENTORY_RECEIVE",
+      "entityId": "grn-1795803835961-789",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:28:13.000Z",
+      "details": "Approved Inward GRN GRN-2026-4533 (100% Combed Cotton Single Jersey (180 GSM))"
+    },
+    {
+      "id": "log-1795804091499-135",
+      "action": "STOCK_UPDATE",
+      "entity": "InventoryItem",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:28:11.000Z",
+      "details": "Updated sku, fabricType, color, batchLot, quantityMeters, rollCount, warehouseLocation, qualityGrade, status, qcInspectionVerdict, styleNumber, unitCost, createdAt, updatedBy, lastUpdatedAt, poNumber, buyerOrderId, buyerName, bomItemId, unit, category, supplierName, gsm, widthInches, shrinkagePercent, deltaE, fourPointScore, barcode, rollWeightKg, inspectorName on SKU SKU-FB-8840 (Now 1100m / 20 rolls)"
+    },
+    {
+      "id": "log-1795804091505-475",
+      "action": "MODULE_DELTA_UPDATE",
+      "entity": "buyer_orders",
+      "entityId": "ord-1792643359369",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:28:11.000Z",
+      "details": "Applied delta update to buyer_orders (+1 upserts, -0 deletes)"
+    },
+    {
+      "id": "log-1795804091508-418",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "inventory_receive_records",
+      "entityId": "inventory_receive_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:28:11.000Z",
+      "details": "Updated data for module inventory_receive_records"
+    },
+    {
+      "id": "log-1795804091512-643",
+      "action": "UPDATE",
+      "entity": "INVENTORY_RECEIVE",
+      "entityId": "grn-1795804082024-874",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:28:11.000Z",
+      "details": "Approved Inward GRN GRN-2026-2908 (100% Combed Cotton Single Jersey (180 GSM))"
+    },
+    {
+      "id": "log-1795804082030-507",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "inventory_receive_records",
+      "entityId": "inventory_receive_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:28:02.000Z",
+      "details": "Updated data for module inventory_receive_records"
+    },
+    {
+      "id": "log-1795803835971-666",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "inventory_receive_records",
+      "entityId": "inventory_receive_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:23:55.000Z",
+      "details": "Updated data for module inventory_receive_records"
+    },
+    {
+      "id": "log-1795803628615-701",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "inventory_issue_records",
+      "entityId": "inventory_issue_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:20:28.000Z",
+      "details": "Updated data for module inventory_issue_records"
+    },
+    {
+      "id": "log-1795803521499-462",
+      "action": "MODULE_DELTA_UPDATE",
+      "entity": "kpi_metrics",
+      "entityId": "kpi-003",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:18:41.000Z",
+      "details": "Applied delta update to kpi_metrics (+2 upserts, -0 deletes)"
+    },
+    {
+      "id": "log-1795803320871-820",
+      "action": "STOCK_UPDATE",
+      "entity": "InventoryItem",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:15:20.000Z",
+      "details": "Updated sku, fabricType, color, batchLot, quantityMeters, rollCount, warehouseLocation, qualityGrade, status, qcInspectionVerdict, styleNumber, unitCost, createdAt, updatedBy, lastUpdatedAt, poNumber, buyerOrderId, buyerName, bomItemId, unit, category, supplierName, gsm, widthInches, shrinkagePercent, deltaE, fourPointScore, barcode, rollWeightKg, inspectorName on SKU SKU-FB-8840 (Now 100m / 10 rolls)"
+    },
+    {
+      "id": "log-1795803320929-156",
+      "action": "MODULE_DELTA_UPDATE",
+      "entity": "buyer_orders",
+      "entityId": "ord-1792643359369",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:15:20.000Z",
+      "details": "Applied delta update to buyer_orders (+1 upserts, -0 deletes)"
+    },
+    {
+      "id": "log-1795803320938-433",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "inventory_receive_records",
+      "entityId": "inventory_receive_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:15:20.000Z",
+      "details": "Updated data for module inventory_receive_records"
+    },
+    {
+      "id": "log-1795803320957-557",
+      "action": "UPDATE",
+      "entity": "INVENTORY_RECEIVE",
+      "entityId": "grn-1795803020412",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:15:20.000Z",
+      "details": "Approved Inward GRN GRN-2026-2128 (100% Combed Cotton Single Jersey (180 GSM))"
+    },
+    {
+      "id": "log-1795803176711-94",
+      "action": "DELETE",
+      "entity": "INVENTORY",
+      "entityId": "siv-1795803152883",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:12:56.000Z",
+      "details": "Deleted SIV record SIV-2026-7185 (100% Combed Cotton Single Jersey (180 GSM) - 100 Meters)"
+    },
+    {
+      "id": "log-1795803176715-76",
+      "action": "DELETE",
+      "entity": "INVENTORY",
+      "entityId": "siv-02",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:12:56.000Z",
+      "details": "Deleted SIV record SIV-2026-0421 (Coats Epic 120 Polyester Thread - 80 Cones)"
+    },
+    {
+      "id": "log-1795803176713-843",
+      "action": "DELETE",
+      "entity": "INVENTORY",
+      "entityId": "siv-01",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:12:56.000Z",
+      "details": "Deleted SIV record SIV-2026-0422 (100% Combed Cotton Single Jersey (180 GSM) - 1200 Meters)"
+    },
+    {
+      "id": "log-1795803176718-355",
+      "action": "DELETE",
+      "entity": "INVENTORY",
+      "entityId": "siv-04",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:12:56.000Z",
+      "details": "Deleted SIV record SIV-2026-0419 (Kufner 75 GSM Woven Fusible Interlining - 650 Meters)"
+    },
+    {
+      "id": "log-1795803176720-710",
+      "action": "DELETE",
+      "entity": "INVENTORY",
+      "entityId": "siv-03",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:12:56.000Z",
+      "details": "Deleted SIV record SIV-2026-0420 (YKK #5 Closed-End Metal Zipper 7\" - 2500 Pcs)"
+    },
+    {
+      "id": "log-1795803176722-718",
+      "action": "DELETE",
+      "entity": "INVENTORY",
+      "entityId": "siv-05",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:12:56.000Z",
+      "details": "Deleted SIV record SIV-2026-0418 (Self-Adhesive LDPE Polybag (M) - 10000 Pcs)"
+    },
+    {
+      "id": "log-1795803176724-787",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "inventory_issue_records",
+      "entityId": "inventory_issue_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:12:56.000Z",
+      "details": "Updated data for module inventory_issue_records"
+    },
+    {
+      "id": "log-1795803165863-913",
+      "action": "STOCK_UPDATE",
+      "entity": "InventoryItem",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:12:45.000Z",
+      "details": "Updated sku, fabricType, color, batchLot, quantityMeters, rollCount, warehouseLocation, qualityGrade, status, qcInspectionVerdict, styleNumber, unitCost, createdAt, updatedBy, lastUpdatedAt, poNumber, buyerOrderId, buyerName, bomItemId, unit, category, supplierName, gsm, widthInches, shrinkagePercent, deltaE, fourPointScore, barcode, rollWeightKg, inspectorName on SKU SKU-FB-8840 (Now 0m / 0 rolls)"
+    },
+    {
+      "id": "log-1795803165867-972",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "inventory_issue_records",
+      "entityId": "inventory_issue_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:12:45.000Z",
+      "details": "Updated data for module inventory_issue_records"
+    },
+    {
+      "id": "log-1795803165870-161",
+      "action": "UPDATE",
+      "entity": "INVENTORY_ISSUE",
+      "entityId": "siv-1795803152883",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:12:45.000Z",
+      "details": "Approved SIV Issue SIV-2026-7185 to Cutting Spreading Table 01"
+    },
+    {
+      "id": "log-1795803152894-347",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "inventory_issue_records",
+      "entityId": "inventory_issue_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:12:32.000Z",
+      "details": "Updated data for module inventory_issue_records"
+    },
+    {
+      "id": "log-1795803095568-539",
+      "action": "STOCK_UPDATE",
+      "entity": "InventoryItem",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:11:35.000Z",
+      "details": "Updated sku, fabricType, color, batchLot, quantityMeters, rollCount, warehouseLocation, qualityGrade, status, qcInspectionVerdict, styleNumber, unitCost, createdAt, updatedBy, lastUpdatedAt, poNumber, buyerOrderId, buyerName, bomItemId, unit, category, supplierName, gsm, widthInches, shrinkagePercent, deltaE, fourPointScore, barcode, rollWeightKg, inspectorName on SKU SKU-FB-8840 (Now 100m / 24 rolls)"
+    },
+    {
+      "id": "log-1795803095571-762",
+      "action": "UPDATE",
+      "entity": "INVENTORY",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:11:35.000Z",
+      "details": "Updated inventory item SKU-FB-8840 (100% Combed Cotton Single Jersey (180 GSM))"
+    },
+    {
+      "id": "log-1795803085353-879",
+      "action": "STOCK_UPDATE",
+      "entity": "InventoryItem",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:11:25.000Z",
+      "details": "Updated sku, fabricType, color, batchLot, quantityMeters, rollCount, warehouseLocation, qualityGrade, status, qcInspectionVerdict, styleNumber, unitCost, createdAt, updatedBy, lastUpdatedAt, poNumber, buyerOrderId, buyerName, bomItemId, unit, category, supplierName, gsm, widthInches, shrinkagePercent, deltaE, fourPointScore, barcode, rollWeightKg, inspectorName on SKU SKU-FB-8840 (Now 100m / 24 rolls)"
+    },
+    {
+      "id": "log-1795803085357-700",
+      "action": "UPDATE",
+      "entity": "INVENTORY",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:11:25.000Z",
+      "details": "Updated inventory item SKU-FB-8840 (100% Combed Cotton Single Jersey (180 GSM))"
+    },
+    {
+      "id": "log-1795803033095-310",
+      "action": "UPDATE",
+      "entity": "INVENTORY_RECEIVE",
+      "entityId": "grn-1795803020412",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:10:33.000Z",
+      "details": "Approved Inward GRN GRN-2026-2128 (100% Combed Cotton Single Jersey (180 GSM))"
+    },
+    {
+      "id": "log-1795803020426-533",
+      "action": "STOCK_UPDATE",
+      "entity": "InventoryItem",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:10:20.000Z",
+      "details": "Updated sku, fabricType, color, batchLot, quantityMeters, rollCount, warehouseLocation, qualityGrade, status, qcInspectionVerdict, styleNumber, unitCost, createdAt, updatedBy, lastUpdatedAt, poNumber, buyerOrderId, buyerName, bomItemId on SKU SKU-FB-8840 (Now 1004300m / 24 rolls)"
+    },
+    {
+      "id": "log-1795802970366-210",
+      "action": "DELETE",
+      "entity": "INVENTORY",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:09:30.000Z",
+      "details": "Deleted raw material SKU-FB-8840 (100% Combed Cotton Single Jersey (180 GSM))"
+    },
+    {
+      "id": "log-1795802962301-191",
+      "action": "DELETE",
+      "entity": "INVENTORY",
+      "entityId": "siv-01",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:09:22.000Z",
+      "details": "Deleted SIV record SIV-2026-0422 (100% Combed Cotton Single Jersey (180 GSM) - 1200 Meters)"
+    },
+    {
+      "id": "log-1795802962303-944",
+      "action": "DELETE",
+      "entity": "INVENTORY",
+      "entityId": "siv-02",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:09:22.000Z",
+      "details": "Deleted SIV record SIV-2026-0421 (Coats Epic 120 Polyester Thread - 80 Cones)"
+    },
+    {
+      "id": "log-1795802962305-177",
+      "action": "DELETE",
+      "entity": "INVENTORY",
+      "entityId": "siv-03",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:09:22.000Z",
+      "details": "Deleted SIV record SIV-2026-0420 (YKK #5 Closed-End Metal Zipper 7\" - 2500 Pcs)"
+    },
+    {
+      "id": "log-1795802962307-544",
+      "action": "DELETE",
+      "entity": "INVENTORY",
+      "entityId": "siv-04",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:09:22.000Z",
+      "details": "Deleted SIV record SIV-2026-0419 (Kufner 75 GSM Woven Fusible Interlining - 650 Meters)"
+    },
+    {
+      "id": "log-1795802962309-599",
+      "action": "DELETE",
+      "entity": "INVENTORY",
+      "entityId": "siv-05",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:09:22.000Z",
+      "details": "Deleted SIV record SIV-2026-0418 (Self-Adhesive LDPE Polybag (M) - 10000 Pcs)"
+    },
+    {
+      "id": "log-1795802958013-80",
+      "action": "DELETE",
+      "entity": "INVENTORY",
+      "entityId": "grn-1795802872236",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:09:18.000Z",
+      "details": "Deleted GRN record GRN-2026-8878 (100% Combed Cotton Single Jersey (180 GSM) - 1000 Meters)"
+    },
+    {
+      "id": "log-1795802958016-593",
+      "action": "DELETE",
+      "entity": "INVENTORY",
+      "entityId": "grn-1795802789244",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:09:18.000Z",
+      "details": "Deleted GRN record GRN-2026-4020 (100% Combed Cotton Single Jersey (180 GSM) - 1000 Meters)"
+    },
+    {
+      "id": "log-1795802958019-266",
+      "action": "DELETE",
+      "entity": "INVENTORY",
+      "entityId": "grn-1795802281751",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:09:18.000Z",
+      "details": "Deleted GRN record GRN-2026-6592 (100% Combed Cotton Single Jersey (180 GSM) - 1000 Meters)"
+    },
+    {
+      "id": "log-1795802958022-922",
+      "action": "DELETE",
+      "entity": "INVENTORY",
+      "entityId": "grn-1795802257783",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:09:18.000Z",
+      "details": "Deleted GRN record GRN-2026-1496 (100% Combed Cotton Single Jersey (180 GSM) - 1000000 Meters)"
+    },
+    {
+      "id": "log-1795802958023-751",
+      "action": "DELETE",
+      "entity": "INVENTORY",
+      "entityId": "grn-01",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:09:18.000Z",
+      "details": "Deleted GRN record GRN-2026-0891 (100% Combed Cotton Single Jersey (180 GSM) - 4250.5 Meters)"
+    },
+    {
+      "id": "log-1795802958025-773",
+      "action": "DELETE",
+      "entity": "INVENTORY",
+      "entityId": "grn-02",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:09:18.000Z",
+      "details": "Deleted GRN record GRN-2026-0890 (Coats Epic 120 Polyester Thread - 450 Cones)"
+    },
+    {
+      "id": "log-1795802958027-746",
+      "action": "DELETE",
+      "entity": "INVENTORY",
+      "entityId": "grn-04",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:09:18.000Z",
+      "details": "Deleted GRN record GRN-2026-0888 (95/5 Viscose Elastane Rib 2x2 - 890 Meters)"
+    },
+    {
+      "id": "log-1795802958029-666",
+      "action": "DELETE",
+      "entity": "INVENTORY",
+      "entityId": "grn-03",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:09:18.000Z",
+      "details": "Deleted GRN record GRN-2026-0889 (YKK #5 Closed-End Metal Zipper 7\" - 8500 Pcs)"
+    },
+    {
+      "id": "log-1795802958030-684",
+      "action": "DELETE",
+      "entity": "INVENTORY",
+      "entityId": "grn-05",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:09:18.000Z",
+      "details": "Deleted GRN record GRN-2026-0887 (H&M Damask Woven Neck Label - 35000 Pcs)"
+    },
+    {
+      "id": "log-1795802953942-597",
+      "action": "DELETE",
+      "entity": "INVENTORY",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:09:13.000Z",
+      "details": "Deleted raw material SKU-FB-8840 (100% Combed Cotton Single Jersey (180 GSM))"
+    },
+    {
+      "id": "log-1795802914551-687",
+      "action": "UPDATE",
+      "entity": "INVENTORY_ISSUE",
+      "entityId": "siv-01",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:08:34.000Z",
+      "details": "Rejected SIV Issue SIV-2026-0422 to Cutting Spreading Table 03"
+    },
+    {
+      "id": "log-1795802888422-207",
+      "action": "UPDATE",
+      "entity": "INVENTORY_RECEIVE",
+      "entityId": "grn-04",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:08:08.000Z",
+      "details": "Approved Inward GRN GRN-2026-0888 (95/5 Viscose Elastane Rib 2x2)"
+    },
+    {
+      "id": "log-1795802884583-424",
+      "action": "UPDATE",
+      "entity": "INVENTORY_RECEIVE",
+      "entityId": "grn-1795802872236",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:08:04.000Z",
+      "details": "Approved Inward GRN GRN-2026-8878 (100% Combed Cotton Single Jersey (180 GSM))"
+    },
+    {
+      "id": "log-1795802872250-323",
+      "action": "STOCK_UPDATE",
+      "entity": "InventoryItem",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:07:52.000Z",
+      "details": "Updated sku, fabricType, color, batchLot, quantityMeters, rollCount, warehouseLocation, qualityGrade, status, qcInspectionVerdict, styleNumber, unitCost, createdAt, updatedBy, lastUpdatedAt, poNumber, buyerOrderId, buyerName, bomItemId on SKU SKU-FB-8840 (Now 1004200m / 24 rolls)"
+    },
+    {
+      "id": "log-1795802831960-903",
+      "action": "UPDATE",
+      "entity": "INVENTORY_RECEIVE",
+      "entityId": "grn-1795802789244",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:07:11.000Z",
+      "details": "Rejected Inward GRN GRN-2026-4020 (100% Combed Cotton Single Jersey (180 GSM))"
+    },
+    {
+      "id": "log-1795802827687-92",
+      "action": "UPDATE",
+      "entity": "INVENTORY_RECEIVE",
+      "entityId": "grn-1795802789244",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:07:07.000Z",
+      "details": "Approved Inward GRN GRN-2026-4020 (100% Combed Cotton Single Jersey (180 GSM))"
+    },
+    {
+      "id": "log-1795802808425-804",
+      "action": "UPDATE",
+      "entity": "INVENTORY",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:06:48.000Z",
+      "details": "Updated inventory item SKU-FB-8840 (100% Combed Cotton Single Jersey (180 GSM))"
+    },
+    {
+      "id": "log-1795802789257-433",
+      "action": "STOCK_UPDATE",
+      "entity": "InventoryItem",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:06:29.000Z",
+      "details": "Updated sku, fabricType, color, batchLot, quantityMeters, rollCount, warehouseLocation, qualityGrade, status, qcInspectionVerdict, styleNumber, unitCost, createdAt, updatedBy, lastUpdatedAt, poNumber, buyerOrderId, buyerName, bomItemId on SKU SKU-FB-8840 (Now 1003200m / 24 rolls)"
+    },
+    {
+      "id": "log-1795802732848-429",
+      "action": "UPDATE",
+      "entity": "INVENTORY",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:05:32.000Z",
+      "details": "Updated inventory item SKU-FB-8840 (100% Combed Cotton Single Jersey (180 GSM))"
+    },
+    {
+      "id": "log-1795802597560-747",
+      "action": "VIEW",
+      "entity": "RootCauseAnalysis",
+      "entityId": "rca-1",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:03:17.000Z",
+      "details": "Viewed record RCA-2026-12 in Root Cause Analysis module."
+    },
+    {
+      "id": "log-1795802508179-602",
+      "action": "VIEW",
+      "entity": "RootCauseAnalysis",
+      "entityId": "rca-1",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:01:48.000Z",
+      "details": "Viewed record RCA-2026-12 in Root Cause Analysis module."
+    },
+    {
+      "id": "log-1795802457596-986",
+      "action": "VIEW",
+      "entity": "PpmMeeting",
+      "entityId": "ppm-1792687196803-382",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:00:57.000Z",
+      "details": "Viewed record PPM-2026-606 in PPM Meeting Management module."
+    },
+    {
+      "id": "log-1795802416390-250",
+      "action": "UPDATE",
+      "entity": "INVENTORY",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:00:16.000Z",
+      "details": "Updated inventory item SKU-FB-8840 (100% Combed Cotton Single Jersey (180 GSM))"
+    },
+    {
+      "id": "log-1795802415408-679",
+      "action": "UPDATE",
+      "entity": "INVENTORY",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:00:15.000Z",
+      "details": "Updated inventory item SKU-FB-8840 (100% Combed Cotton Single Jersey (180 GSM))"
+    },
+    {
+      "id": "log-1795802412339-567",
+      "action": "UPDATE",
+      "entity": "INVENTORY",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:00:12.000Z",
+      "details": "Updated inventory item SKU-FB-8840 (100% Combed Cotton Single Jersey (180 GSM))"
+    },
+    {
+      "id": "log-1795802412518-874",
+      "action": "UPDATE",
+      "entity": "INVENTORY",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:00:12.000Z",
+      "details": "Updated inventory item SKU-FB-8840 (100% Combed Cotton Single Jersey (180 GSM))"
+    },
+    {
+      "id": "log-1795802412687-829",
+      "action": "UPDATE",
+      "entity": "INVENTORY",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:00:12.000Z",
+      "details": "Updated inventory item SKU-FB-8840 (100% Combed Cotton Single Jersey (180 GSM))"
+    },
+    {
+      "id": "log-1795802411960-230",
+      "action": "UPDATE",
+      "entity": "INVENTORY",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:00:11.000Z",
+      "details": "Updated inventory item SKU-FB-8840 (100% Combed Cotton Single Jersey (180 GSM))"
+    },
+    {
+      "id": "log-1795802410874-541",
+      "action": "UPDATE",
+      "entity": "INVENTORY",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T18:00:10.000Z",
+      "details": "Updated inventory item SKU-FB-8840 (100% Combed Cotton Single Jersey (180 GSM))"
+    },
+    {
+      "id": "log-1795802281758-993",
+      "action": "STOCK_UPDATE",
+      "entity": "InventoryItem",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T17:58:01.000Z",
+      "details": "Updated sku, fabricType, color, batchLot, quantityMeters, rollCount, warehouseLocation, qualityGrade, status, qcInspectionVerdict, styleNumber, unitCost, createdAt, updatedBy, lastUpdatedAt, poNumber, buyerOrderId, buyerName, bomItemId on SKU SKU-FB-8840 (Now 1002200m / 24 rolls)"
+    },
+    {
+      "id": "log-1795802262725-429",
+      "action": "VIEW",
+      "entity": "InventoryItem",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T17:57:42.000Z",
+      "details": "Viewed record SKU-FB-8840 in Raw Material Inventory module."
+    },
+    {
+      "id": "log-1795802257795-203",
+      "action": "STOCK_UPDATE",
+      "entity": "InventoryItem",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T17:57:37.000Z",
+      "details": "Updated sku, fabricType, color, batchLot, quantityMeters, rollCount, warehouseLocation, qualityGrade, status, qcInspectionVerdict, styleNumber, unitCost, createdAt, updatedBy, lastUpdatedAt, poNumber, buyerOrderId, buyerName, bomItemId on SKU SKU-FB-8840 (Now 1001200m / 24 rolls)"
+    },
+    {
+      "id": "log-1795802227162-469",
+      "action": "CREATE",
+      "entity": "INVENTORY",
+      "entityId": "inv-7158",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T17:57:07.000Z",
+      "details": "Added new raw material LBL-CARE-MAIN (Woven Satin Brand + Care Label) - Qty: 2000 Pcs"
+    },
+    {
+      "id": "log-1795802226545-829",
+      "action": "CREATE",
+      "entity": "INVENTORY",
+      "entityId": "inv-6541",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T17:57:06.000Z",
+      "details": "Added new raw material LBL-CARE-MAIN (Woven Satin Brand + Care Label) - Qty: 2000 Pcs"
+    },
+    {
+      "id": "log-1795802224337-985",
+      "action": "CREATE",
+      "entity": "INVENTORY",
+      "entityId": "inv-4326",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T17:57:04.000Z",
+      "details": "Added new raw material LBL-CARE-MAIN (Woven Satin Brand + Care Label) - Qty: 2000 Pcs"
+    },
+    {
+      "id": "log-1795802177131-253",
+      "action": "UPDATE",
+      "entity": "INVENTORY_RECEIVE",
+      "entityId": "grn-03",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T17:56:17.000Z",
+      "details": "Approved Inward GRN GRN-2026-0889 (YKK #5 Closed-End Metal Zipper 7\")"
+    },
+    {
+      "id": "log-1795802177134-329",
+      "action": "ADD_INVENTORY",
+      "entity": "InventoryItem",
+      "entityId": "inv-mwza9019-0549b397ae",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T17:56:17.000Z",
+      "details": "Inward stock registered for SKU SKU-FB-8840 (1200m)"
+    },
+    {
+      "id": "log-1795802177137-778",
+      "action": "CREATE",
+      "entity": "INVENTORY",
+      "entityId": "inv-6936",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T17:56:17.000Z",
+      "details": "Added new raw material FAB-MAIN-KNIT (100% Combed Cotton Single Jersey 180 GSM) - Qty: 2000 Kgs"
+    },
+    {
+      "id": "log-1795801001022-913",
+      "action": "USER_UPDATED",
+      "entity": "UserManagement",
+      "entityId": "usr_prod",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T17:36:41.000Z",
+      "details": "Updated attributes for user @mahmud.prod (Mahmud Hasan)"
+    },
+    {
+      "id": "log-1795800936212-718",
+      "action": "USER_UPDATED",
+      "entity": "UserManagement",
+      "entityId": "usr_prod",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T17:35:36.000Z",
+      "details": "Updated attributes for user @mahmud.prod (Mahmud Hasan)"
+    },
+    {
+      "id": "log-1795800925589-949",
+      "action": "ROLE_UPSERTED",
+      "entity": "RBAC",
+      "entityId": "buyer_rep",
+      "performedBy": "Super Administrator",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T17:35:25.000Z",
+      "details": "Saved role \"Buyer Representative\" with permissions matrix"
+    },
+    {
+      "id": "log-1795800577775-390",
+      "action": "VIEW",
+      "entity": "ProductionOrder",
+      "entityId": "po-1792651485823",
+      "performedBy": "Rafiqul Islam",
+      "userRole": "Inspector",
+      "timestamp": "2026-11-27T17:29:37.000Z",
+      "details": "Viewed record PO-EXP-8975 in Production & Quality module."
+    },
+    {
+      "id": "log-1795793723130-410",
+      "action": "VIEW",
+      "entity": "ProductionOrder",
+      "entityId": "po-1792651485823",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T15:35:23.000Z",
+      "details": "Viewed record PO-EXP-8975 in Production & Quality module."
+    },
+    {
+      "id": "log-1795792404356-247",
+      "action": "USER_CREATED",
+      "entity": "UserManagement",
+      "entityId": "usr_1795792404353_610",
+      "performedBy": "Super Administrator",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T15:13:24.000Z",
+      "details": "Created user @asasfdas (asdAdasd) with role Planning & IE Manager"
+    },
+    {
+      "id": "log-1795791895357-873",
+      "action": "VIEW",
+      "entity": "BuyerOrder",
+      "entityId": "ord-1792643359369",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-27T15:04:55.000Z",
+      "details": "Viewed record PO-EXP-8975 in Buyer Order Management module."
+    },
+    {
+      "id": "log-1794673821508-211",
+      "action": "MODULE_DELTA_UPDATE",
+      "entity": "controlled_documents",
+      "entityId": "doc-1794673817950",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-14T16:30:21.000Z",
+      "details": "Applied delta update to controlled_documents (+1 upserts, -0 deletes)"
+    },
+    {
+      "id": "log-1794673821512-218",
+      "action": "VIEW",
+      "entity": "DocumentControlISO",
+      "entityId": "doc-1794673817950",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-14T16:30:21.000Z",
+      "details": "Viewed record DOC-SOP-QA-59 in Document Control & ISO module."
+    },
+    {
+      "id": "log-1794673683707-29",
+      "action": "MODULE_DELTA_UPDATE",
+      "entity": "production_records",
+      "entityId": "po-1792644211128",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-14T16:28:03.000Z",
+      "details": "Applied delta update to production_records (+1 upserts, -1 deletes)"
+    },
+    {
+      "id": "log-1794673683714-566",
+      "action": "DELETE",
+      "entity": "PRODUCTION",
+      "entityId": "po-1792643428541",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-14T16:28:03.000Z",
+      "details": "Deleted Production record PO-EXP-8975 (Sewing Floor)"
+    },
+    {
+      "id": "log-1794673324638-823",
+      "action": "VIEW",
+      "entity": "CalibrationDevice",
+      "entityId": "cal-1",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-14T16:22:04.000Z",
+      "details": "Viewed record CAL-BAL-01 in Calibration & Metrology module."
+    },
+    {
+      "id": "log-1794673111611-382",
+      "action": "UPDATE",
+      "entity": "CAPA",
+      "entityId": "capa-1792647336725",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-14T16:18:31.000Z",
+      "details": "Updated CAPA 8D CAPA-2026-643 (Needle Control Log Missing Shift Sign-off & Unlogged Tip Deflection (+2 more registered issues)) - Status: OPEN"
+    },
+    {
+      "id": "log-1794673111620-280",
+      "action": "VIEW",
+      "entity": "CapaItem",
+      "entityId": "capa-1792647336725",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-14T16:18:31.000Z",
+      "details": "Viewed record CAPA-2026-643 in CAPA (8D Corrective Action) module."
+    },
+    {
+      "id": "log-1794673013502-588",
+      "action": "VIEW",
+      "entity": "CapaItem",
+      "entityId": "capa-1792647336725",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-14T16:16:53.000Z",
+      "details": "Viewed record CAPA-2026-643 in CAPA (8D Corrective Action) module."
+    },
+    {
+      "id": "log-1794672854131-470",
+      "action": "ROLE_UPSERTED",
+      "entity": "RBAC",
+      "entityId": "planning_ie_manager",
+      "performedBy": "Super Administrator",
+      "userRole": "Super Admin",
+      "timestamp": "2026-11-14T16:14:14.000Z",
+      "details": "Saved role \"Planning & IE Manager\" with permissions matrix"
+    },
+    {
+      "id": "log-1794672173276-778",
+      "action": "VIEW",
+      "entity": "BuyerOrder",
+      "entityId": "ord-1792643359369",
+      "performedBy": "Shirin Akter",
+      "userRole": "Viewer",
+      "timestamp": "2026-11-14T16:02:53.000Z",
+      "details": "Viewed record PO-EXP-8975 in Buyer Order Management module."
+    },
+    {
+      "id": "log-1794671866591-134",
       "action": "ROLE_UPSERTED",
       "entity": "RBAC",
       "entityId": "viewer",
       "performedBy": "Super Administrator",
       "userRole": "Super Admin",
-      "details": "Saved role \"Viewer\" with permissions matrix",
-      "id": "log-1794671866591-134",
-      "timestamp": "2026-11-14T15:57:46.591Z"
+      "timestamp": "2026-11-14T15:57:46.000Z",
+      "details": "Saved role \"Viewer\" with permissions matrix"
     },
     {
+      "id": "log-1794671840663-644",
       "action": "VIEW",
       "entity": "InspectionRecord",
       "entityId": "insp-097770",
-      "entityCode": "QMS-2026-7524",
-      "moduleName": "Quality Inspections",
       "performedBy": "Admin User",
       "userRole": "Super Admin",
-      "details": "Viewed record QMS-2026-7524 in Quality Inspections module.",
-      "metadata": {
-        "totalViews": 7
-      },
-      "id": "log-1794671840663-644",
-      "timestamp": "2026-11-14T15:57:20.663Z"
+      "timestamp": "2026-11-14T15:57:20.000Z",
+      "details": "Viewed record QMS-2026-7524 in Quality Inspections module."
     },
     {
       "id": "log-1794563391552-720",
@@ -2181,6 +3739,1416 @@
       "userRole": "Super Admin",
       "timestamp": "2026-10-18T14:49:31.000Z",
       "details": "Updated Production record PO-DEC-3310 (Sewing Floor)"
+    },
+    {
+      "id": "log-1792334971939-487",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "production_records",
+      "entityId": "production_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-18T14:49:31.000Z",
+      "details": "Updated data for module production_records"
+    },
+    {
+      "id": "log-1792334768988-28",
+      "action": "DELETE_PRODUCTION_RECORD",
+      "entity": "ProductionOrder",
+      "entityId": "po-1791984821292",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-18T14:46:08.000Z",
+      "details": "Deleted production record PO-TEST-2026 (Inditex (Zara))"
+    },
+    {
+      "id": "log-1792334768971-879",
+      "action": "DELETE",
+      "entity": "PRODUCTION",
+      "entityId": "po-1791984821292",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-18T14:46:08.000Z",
+      "details": "Deleted Production record PO-TEST-2026 (Sewing Floor)"
+    },
+    {
+      "id": "log-1792334766629-999",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "production_records",
+      "entityId": "production_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-18T14:46:06.000Z",
+      "details": "Updated data for module production_records"
+    },
+    {
+      "id": "log-1792334766651-231",
+      "action": "DELETE",
+      "entity": "PRODUCTION",
+      "entityId": "po-record-1792332897548",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-18T14:46:06.000Z",
+      "details": "Deleted Production record PO-54340 (Sewing Floor)"
+    },
+    {
+      "id": "log-1792332993047-101",
+      "action": "VIEW",
+      "entity": "ProductionOrder",
+      "entityId": "po-201",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-18T14:16:33.000Z",
+      "details": "Viewed record PO-ZARA-4482 in Production & Quality module."
+    },
+    {
+      "id": "log-1792332981043-686",
+      "action": "VIEW",
+      "entity": "ProductionOrder",
+      "entityId": "po-1791984821292",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-18T14:16:21.000Z",
+      "details": "Viewed record PO-TEST-2026 in Production & Quality module."
+    },
+    {
+      "id": "log-1792332918266-405",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "production_records",
+      "entityId": "production_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-18T14:15:18.000Z",
+      "details": "Updated data for module production_records"
+    },
+    {
+      "id": "log-1792332918285-602",
+      "action": "DELETE",
+      "entity": "PRODUCTION",
+      "entityId": "po-record-1792332897548",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-18T14:15:18.000Z",
+      "details": "Deleted Production record PO-54340 (Sewing Floor)"
+    },
+    {
+      "id": "log-1792332897615-56",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "production_records",
+      "entityId": "production_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-18T14:14:57.000Z",
+      "details": "Updated data for module production_records"
+    },
+    {
+      "id": "log-1792332897555-106",
+      "action": "CREATE",
+      "entity": "PRODUCTION",
+      "entityId": "po-record-1792332897548",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-18T14:14:57.000Z",
+      "details": "Created Production record PO-54340 (Sewing Floor)"
+    },
+    {
+      "id": "log-1792332897580-376",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "production_records",
+      "entityId": "production_records",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-18T14:14:57.000Z",
+      "details": "Updated data for module production_records"
+    },
+    {
+      "id": "log-1792332396766-113",
+      "action": "VIEW",
+      "entity": "ProductionOrder",
+      "entityId": "po-1791984821292",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-18T14:06:36.000Z",
+      "details": "Viewed record PO-TEST-2026 in Production & Quality module."
+    },
+    {
+      "id": "log-1792166413812-411",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T16:00:13.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792166413890-878",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T16:00:13.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792166410576-634",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T16:00:10.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792166410636-744",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T16:00:10.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792166406025-882",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T16:00:06.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792166405965-862",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T16:00:05.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792166401703-423",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T16:00:01.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792166401769-503",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T16:00:01.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792166379438-845",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:59:39.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792166379504-677",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:59:39.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792166371919-706",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:59:31.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792166371974-454",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:59:31.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792166363791-51",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:59:23.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792166363848-912",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:59:23.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792166353562-15",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:59:13.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792166353779-14",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:59:13.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792166344492-489",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:59:04.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792166344690-871",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:59:04.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792166302006-219",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:58:22.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792166302073-383",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:58:22.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792166232555-62",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:57:12.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792166232503-425",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:57:12.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165966104-967",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:52:46.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165966206-420",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:52:46.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165947702-940",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:52:27.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165947803-935",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:52:27.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165667665-432",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:47:47.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165667746-864",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:47:47.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165662600-84",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:47:42.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165662516-129",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:47:42.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165659681-925",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:47:39.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165659749-849",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:47:39.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165655223-568",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:47:35.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165655401-223",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:47:35.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165652733-436",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:47:32.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165652785-586",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:47:32.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165650024-849",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:47:30.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165650154-248",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:47:30.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165644103-126",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:47:24.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165644188-657",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:47:24.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165640539-896",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:47:20.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165640900-625",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:47:20.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165591766-421",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:46:31.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165591795-712",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:46:31.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165523183-372",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:45:23.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165523220-109",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:45:23.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165519542-74",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:45:19.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165519576-296",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:45:19.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165511393-204",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:45:11.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165511434-536",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:45:11.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165511503-833",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:45:11.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165511553-606",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:45:11.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165510551-422",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:45:10.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165510593-909",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:45:10.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165508784-764",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:45:08.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165508840-502",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:45:08.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165505019-898",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:45:05.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165504989-332",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:45:04.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165484165-59",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:44.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165484048-375",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:44.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165484078-941",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:44.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165484114-330",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:44.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165484198-317",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:44.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165484228-792",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:44.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165484284-331",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:44.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165484319-222",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:44.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165484353-158",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:44.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165484409-350",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:44.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165484444-788",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:44.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165484493-127",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:44.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165484549-607",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:44.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165483758-36",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:43.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165483884-72",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:43.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165483037-120",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:43.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165483082-724",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:43.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165483195-131",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:43.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165483223-257",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:43.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165483256-484",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:43.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165483286-788",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:43.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165483734-193",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:43.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165483787-706",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:43.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165483817-974",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:43.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165483849-994",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:43.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165483930-924",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:43.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165483960-693",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:43.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165483994-937",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:43.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165482855-321",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:42.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165482947-708",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:42.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165473581-154",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:33.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792165473660-272",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:44:33.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164977802-92",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:17.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164977459-742",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:17.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164977512-525",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:17.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164977570-351",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:17.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164977617-842",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:17.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164977655-500",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:17.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164977692-895",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:17.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164977749-418",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:17.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164976021-5",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:16.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164976772-19",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:16.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164976052-304",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:16.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164976080-438",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:16.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164976130-560",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:16.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164976163-354",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:16.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164976216-352",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:16.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164976245-149",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:16.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164976421-529",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:16.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164976453-294",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:16.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164976506-117",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:16.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164976538-781",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:16.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164976587-136",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:16.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164976619-150",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:16.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164976737-435",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:16.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164975199-80",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:15.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164975469-95",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:15.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164975641-51",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:15.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164975164-853",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:15.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164975240-674",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:15.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164975348-165",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:15.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164975411-851",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:15.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164975545-614",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:15.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164975692-343",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:15.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164975751-233",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:15.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164975778-175",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:15.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164975815-223",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:15.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164975876-356",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:15.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164975925-996",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:15.000Z",
+      "details": "Updated data for module process_flow_library"
+    },
+    {
+      "id": "log-1792164975963-246",
+      "action": "MODULE_DATA_UPDATE",
+      "entity": "process_flow_library",
+      "entityId": "process_flow_library",
+      "performedBy": "Admin User",
+      "userRole": "Super Admin",
+      "timestamp": "2026-10-16T15:36:15.000Z",
+      "details": "Updated data for module process_flow_library"
     }
   ],
   "modulesData": {
@@ -2355,7 +5323,7 @@
         "qualityInspector": "Md. Rafiqul Islam",
         "status": "RUNNING",
         "remarks": "Logged via Mobile Entry on 12:46:16 PM",
-        "dueDate": "2026-11-14T15:56:20.225Z",
+        "dueDate": "2026-11-27T18:37:05.115Z",
         "createdAt": "2026-10-22T06:44:45.000Z"
       },
       {
@@ -2363,7 +5331,7 @@
         "orderNumber": "PO-EXP-8975",
         "styleName": "hgtfshgjdsgdgjhadgjaDSjgA",
         "buyer": "H&M Hennes & Mauritz",
-        "sewingLine": "Finishing Line 01 (Steam Tunnel Pressing)",
+        "sewingLine": "Finishing & Packing Section 01",
         "lineId": "FIN-01",
         "section": "Finishing & Packing",
         "unit": "Unit 01 (Dhaka Complex)",
@@ -2514,7 +5482,7 @@
         "orderQuantity": 10000,
         "fobPrice": 5.5,
         "currency": "USD",
-        "shipDate": "2026-11-25",
+        "shipDate": "2026-11-29",
         "cuttingStartDate": "2026-10-12",
         "status": "SEWING",
         "qualityStandard": "AQL 1.5 Major / 4.0 Minor",
@@ -2552,7 +5520,7 @@
               "startDate": "2026-10-22",
               "targetEndDate": "2026-11-10",
               "plannedPcs": 10000,
-              "actualPcs": 880,
+              "actualPcs": 885,
               "status": "IN_PROGRESS",
               "assignedLines": [
                 "Sewing Line 01",
@@ -2591,7 +5559,7 @@
           "cuttingPlanned": 10000,
           "cuttingActual": 0,
           "sewingInput": 10000,
-          "sewingComplete": 880,
+          "sewingComplete": 885,
           "washApplicable": false,
           "washSent": 0,
           "washReceived": 0,
@@ -2687,7 +5655,7 @@
               "notes": "100% end-line QA and pre-final AQL inspection"
             }
           },
-          "lastSyncedAt": "2026-10-22T06:03:26.666Z"
+          "lastSyncedAt": "2026-11-28T17:26:11.903Z"
         },
         "bomItems": [
           {
@@ -2712,7 +5680,12 @@
             "unit": "meters",
             "unitPriceUSD": 0.002,
             "totalRequired": 1000000,
-            "status": "SOURCED"
+            "status": "PARTIALLY_RECEIVED",
+            "receivedQty": 2200,
+            "grnNumber": "GRN-2026-3091",
+            "receivedDate": "2026-11-27",
+            "qcGrade": "PENDING",
+            "inventoryItemId": "inv-mwza9019-0549b397ae"
           },
           {
             "id": "bom-init-3",
@@ -2728,7 +5701,7 @@
           }
         ],
         "logistics": {
-          "shipmentMode": "OCEAN_FCL",
+          "shipmentMode": "OCEAN_LCL",
           "forwarder": "Maersk Logistics Bangladesh",
           "portOfLoading": "Chattogram (Chittagong) Port, BD",
           "portOfDischarge": "Port of Hamburg, Germany",
@@ -2763,7 +5736,7 @@
               },
               {
                 "size": "L",
-                "quantity": 1077
+                "quantity": 1080
               },
               {
                 "size": "XL",
@@ -2774,7 +5747,7 @@
                 "quantity": 308
               }
             ],
-            "totalQuantity": 4000
+            "totalQuantity": 4003
           },
           {
             "id": "csb-2-1792643359369",
@@ -3526,94 +6499,120 @@
             "create": false,
             "edit": false,
             "delete": false,
-            "export": true
+            "export": false,
+            "approve": false,
+            "review": false
           },
           "buyer_order": {
             "view": true,
-            "create": true,
+            "create": false,
             "edit": false,
             "delete": false,
-            "export": true
+            "export": false,
+            "approve": false,
+            "review": false
           },
           "sub_supplier": {
             "view": true,
-            "create": true,
+            "create": false,
             "edit": false,
             "delete": false,
-            "export": true
+            "export": false,
+            "approve": false,
+            "review": false
           },
           "inventory": {
             "view": true,
-            "create": true,
+            "create": false,
             "edit": false,
             "delete": false,
-            "export": true
+            "export": false,
+            "approve": false,
+            "review": false
           },
           "customer_complaint": {
             "view": true,
-            "create": true,
+            "create": false,
             "edit": false,
             "delete": false,
-            "export": true
+            "export": false,
+            "approve": false,
+            "review": false
           },
           "incoming_qc": {
             "view": true,
-            "create": true,
+            "create": false,
             "edit": false,
             "delete": false,
-            "export": true
+            "export": false,
+            "approve": false,
+            "review": false
           },
           "production": {
             "view": true,
-            "create": true,
+            "create": false,
             "edit": false,
             "delete": false,
-            "export": true
+            "export": false,
+            "approve": false,
+            "review": false
           },
           "inspections": {
             "view": true,
-            "create": true,
+            "create": false,
             "edit": false,
             "delete": false,
-            "export": true
+            "export": false,
+            "approve": false,
+            "review": false
           },
           "defects_library": {
             "view": true,
-            "create": true,
+            "create": false,
             "edit": false,
             "delete": false,
-            "export": true
+            "export": false,
+            "approve": false,
+            "review": false
           },
           "testing": {
             "view": true,
-            "create": true,
+            "create": false,
             "edit": false,
             "delete": false,
-            "export": true
+            "export": false,
+            "approve": false,
+            "review": false
           },
           "calibration": {
             "view": true,
-            "create": true,
+            "create": false,
             "edit": false,
             "delete": false,
-            "export": true
+            "export": false,
+            "approve": false,
+            "review": false
           },
           "audit": {
             "view": true,
-            "create": true,
+            "create": false,
             "edit": false,
             "delete": false,
-            "export": true
+            "export": false,
+            "approve": false,
+            "review": false
           },
           "capa": {
             "view": true,
-            "create": true,
+            "create": false,
             "edit": false,
             "delete": false,
-            "export": true
+            "export": false,
+            "approve": false,
+            "review": false
           },
           "root_cause": {
-            "view": false,
+            "view": true,
             "create": false,
             "edit": false,
             "delete": false,
@@ -3623,13 +6622,15 @@
           },
           "risk_assessment": {
             "view": true,
-            "create": true,
+            "create": false,
             "edit": false,
             "delete": false,
-            "export": true
+            "export": false,
+            "approve": false,
+            "review": false
           },
           "traceability": {
-            "view": false,
+            "view": true,
             "create": false,
             "edit": false,
             "delete": false,
@@ -3638,7 +6639,7 @@
             "review": false
           },
           "certificate": {
-            "view": false,
+            "view": true,
             "create": false,
             "edit": false,
             "delete": false,
@@ -3647,7 +6648,7 @@
             "review": false
           },
           "document_control": {
-            "view": false,
+            "view": true,
             "create": false,
             "edit": false,
             "delete": false,
@@ -3656,7 +6657,7 @@
             "review": false
           },
           "sop_management": {
-            "view": false,
+            "view": true,
             "create": false,
             "edit": false,
             "delete": false,
@@ -3665,7 +6666,7 @@
             "review": false
           },
           "quality_manual": {
-            "view": false,
+            "view": true,
             "create": false,
             "edit": false,
             "delete": false,
@@ -3674,7 +6675,7 @@
             "review": false
           },
           "procedure": {
-            "view": false,
+            "view": true,
             "create": false,
             "edit": false,
             "delete": false,
@@ -3683,7 +6684,7 @@
             "review": false
           },
           "process_flow": {
-            "view": false,
+            "view": true,
             "create": false,
             "edit": false,
             "delete": false,
@@ -3692,7 +6693,7 @@
             "review": false
           },
           "organogram": {
-            "view": false,
+            "view": true,
             "create": false,
             "edit": false,
             "delete": false,
@@ -3701,7 +6702,7 @@
             "review": false
           },
           "job_description": {
-            "view": false,
+            "view": true,
             "create": false,
             "edit": false,
             "delete": false,
@@ -3710,7 +6711,7 @@
             "review": false
           },
           "training": {
-            "view": false,
+            "view": true,
             "create": false,
             "edit": false,
             "delete": false,
@@ -3719,7 +6720,7 @@
             "review": false
           },
           "meeting_minutes": {
-            "view": false,
+            "view": true,
             "create": false,
             "edit": false,
             "delete": false,
@@ -3728,7 +6729,7 @@
             "review": false
           },
           "events": {
-            "view": false,
+            "view": true,
             "create": false,
             "edit": false,
             "delete": false,
@@ -3737,7 +6738,7 @@
             "review": false
           },
           "communication": {
-            "view": false,
+            "view": true,
             "create": false,
             "edit": false,
             "delete": false,
@@ -3746,7 +6747,7 @@
             "review": false
           },
           "texpedia": {
-            "view": false,
+            "view": true,
             "create": false,
             "edit": false,
             "delete": false,
@@ -3755,7 +6756,7 @@
             "review": false
           },
           "kpi_management": {
-            "view": false,
+            "view": true,
             "create": false,
             "edit": false,
             "delete": false,
@@ -3764,7 +6765,7 @@
             "review": false
           },
           "quality_goals": {
-            "view": false,
+            "view": true,
             "create": false,
             "edit": false,
             "delete": false,
@@ -3774,17 +6775,17 @@
           },
           "report_analysis": {
             "view": true,
-            "create": true,
+            "create": false,
             "edit": false,
             "delete": false,
-            "export": true
+            "export": false
           },
           "planning_ie": {
             "view": true,
-            "create": true,
+            "create": false,
             "edit": false,
             "delete": false,
-            "export": true
+            "export": false
           },
           "settings": {
             "view": false,
@@ -3797,21 +6798,25 @@
           },
           "ppm_meeting": {
             "view": true,
-            "create": true,
+            "create": false,
             "edit": false,
             "delete": false,
-            "export": true
+            "export": false,
+            "approve": false,
+            "review": false
           },
           "machine_maintenance": {
             "view": true,
-            "create": true,
+            "create": false,
             "edit": false,
             "delete": false,
-            "export": true
+            "export": false,
+            "approve": false,
+            "review": false
           }
         },
         "createdAt": "2026-01-01T00:00:00Z",
-        "updatedAt": "2026-01-01T00:00:00Z"
+        "updatedAt": "2026-11-28T14:12:44.791Z"
       },
       {
         "id": "planning_ie_manager",
@@ -4741,10 +7746,23 @@
           }
         },
         "createdAt": "2026-01-01T00:00:00Z",
-        "updatedAt": "2026-01-01T00:00:00Z"
+        "updatedAt": "2026-11-27T17:35:25.589Z"
       }
     ],
     "erp_users_list": [
+      {
+        "id": "usr_1795792404353_610",
+        "username": "asasfdas",
+        "name": "asdAdasd",
+        "email": "asdada#sdfsa@df.dgfdg",
+        "password": "$2b$10$OOi.OyWAyxsDOus9XaWOXOGj56Uv04GsuSoKxgrqaAX6hbioXgjSe",
+        "role": "Planning & IE Manager",
+        "department": "Quality Inspection",
+        "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&h=150&fit=crop&crop=face",
+        "isActive": true,
+        "isSuperAdmin": false,
+        "createdAt": "2026-11-27T15:13:24.353Z"
+      },
       {
         "id": "usr_admin",
         "username": "admin",
@@ -4762,11 +7780,12 @@
         "language": "English (US)",
         "bio": "Lead Garments Quality Director with 14+ years experience overseeing ISO 9001:2015, AQL 1.5/2.5 audits, Lean Six Sigma deployment, and buyer compliance protocols across international apparel brands.",
         "avatarUrl": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&h=100&fit=crop&crop=face",
-        "password": "admin",
+        "password": "$2b$10$M5AjGlHgc9PLLnHPX4d/4eCjeyfyrJeG8jq4W5xZimn6gCveU0RZG",
         "isActive": true,
         "isSuperAdmin": true,
         "createdAt": "2026-01-01T00:00:00.000Z",
-        "lastLoginAt": "2026-11-14T16:02:56.346Z"
+        "lastLoginAt": "2026-11-28T17:44:42.651Z",
+        "lastActiveAt": "2026-11-28T17:44:42.651Z"
       },
       {
         "id": "usr_qa",
@@ -4785,10 +7804,11 @@
         "language": "English (US)",
         "bio": "Quality Assurance Lead specializing in statistical process control, DHU reduction, and ASTM/AATCC lab testing procedures.",
         "avatarUrl": "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=100&h=100&fit=crop&crop=face",
-        "password": "qa",
+        "password": "$2b$10$M/6EeTpjvubEqseCx2Ko5OPNJNXfJHOnAItAgRpW3YsUGvCwVXwU6",
         "isActive": true,
         "isSuperAdmin": false,
-        "createdAt": "2026-01-01T00:00:00.000Z"
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "lastLoginAt": "2026-11-27T17:19:01.900Z"
       },
       {
         "id": "usr_inspector",
@@ -4797,28 +7817,28 @@
         "email": "inspector@garmentserp.com",
         "role": "Inspector",
         "department": "Warehouse & Raw Materials",
-        "designation": "Raw Material & Fabric Inspector (4-Point)",
-        "phone": "+880 1733-456789",
-        "employeeId": "VG-WH-2024-108",
+        "designation": "Director of Quality & Enterprise Compliance",
+        "phone": "+880 1711-234567",
+        "employeeId": "VG-QMS-2024-001",
         "factoryUnit": "Unit 02 — Ashulia Dyeing & Warehouse",
         "workShift": "General Shift (08:00 - 17:00)",
-        "emergencyContact": "+880 1722-998877",
+        "emergencyContact": "+880 1819-876543 (Factory Security Ops)",
         "timezone": "Asia/Dhaka (GMT+6)",
         "language": "English (US)",
-        "bio": "Certified Fabric Inspection Specialist trained under ASTM D5430 4-Point System and AQL standard lot sampling.",
-        "avatarUrl": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&h=100&fit=crop&crop=face",
-        "password": "wh",
+        "bio": "Lead Garments Quality Director with 14+ years experience overseeing ISO 9001:2015, AQL 1.5/2.5 audits, Lean Six Sigma deployment, and buyer compliance protocols across international apparel brands.",
+        "avatarUrl": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/4gHYSUNDX1BST0ZJTEUAAQEAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADb/2wBDAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEPERETFhwXExQaFRERGCEYGh0dHx8fExciJCIeJBweHx7/2wBDAQUFBQcGBw4ICA4eFBEUHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh7/wAARCAEAAM4DASIAAhEBAxEB/8QAHQAAAQQDAQEAAAAAAAAAAAAAAAQFBgcBAgMICf/EAFQQAAEDAgQDAwYJBgkKBgMAAAECAwQFEQAGEiEHEzEUIkEVMlFhktIIFiNUVVZxkZVCUoGjsdMXJDM2Q0VicpM0NURTc4KhssHRGDdGZXSUJaLw/8QAGgEAAgMBAQAAAAAAAAAAAAAAAAECAwQFBv/EADYRAAIBAgUCAggFBAMBAAAAAAABAgMRBBITIVExYUGhFCMyUnGRwfAFImKB0SRCsfEVM3Lh/9oADAMBAAIRAxEAPwD11gwYMSIBgxjGcABgwYMABgwYxgAzgwYMABgxjBgAzgwYMABgwYMABgwYMMAwYMAwAGDBc4L4AMK80/ZjOMLPdP2YzfABrexOBIPVW5/ZgT5yj442vgAMGDBhAGDBgwAeT+JNQrtP4vZvn5oqHFKnZRbWz2OTRlyG4rXyaAo3uEBJVtsepx6TybOp0/I9LmUeqO1OCqCgMTHXCtx4JTp1LUdyu4Oq+973xXOb+FWeq5MqkNHFeptZfq7rplwVxUKUhpZ3abV1CAnu2uLi9+pxZOT8tU7KuUIGWKUFphQmOS2Vm6je5Kj6yST+nGipKLirFUItNnizLObNfCSZmGo8Zs1xM3xX1qh041N51L2nSUBSCSLE3uTttuPDE0zlm6vVCv8AC9OcM4VrKUSq0Vb1VdhTnI4KgFltwhBtdVkHptqti6eEfBbK2RsvswptNpNbqDMpUhqoyac0X0HYpAUQSNJFxY7YWZ34V0zN/E2g5vq6o8qNSmHGV06TGS61I1BQBUFXGxUD06gYtdaGb5kFTlYpbIuba92HirSaHm+sZly3TKDKkQKzKeXzmH+SogIcV3ib3sb7abjriPVzNvENOTOEbuXcwVd+szWn3C25NcUJriX1aUO3VZy4Gmyvs2xfdD4QooVMzpQaXXXWaBmWO+21AU2CmAt1CkqU36u909QwhpvA9iE5kBfl1xYyepSkjkgdou4V777dbYNWne/30DJL7+JAst8WZGfOOXDhcCdPpza4kxusUgSFpbD6GnT30XsrcAgqFxb1Y7cLKbmvjdEqudqpxAzFQYbkpyPTqfSZimEsIHmlYSRqIuOvXfcYshXBihM8bIPE2mPdhfa5q5UNCBy33FtrQV/2Sddz6SL+OGifwYrdHzDUarw1z1KypGqj4emQRHQ6zq3upAUDpO58NunTEXUp/wBu2w8svHcj3FA5qyVU+ENBcznV6g4/mVtiXI5ymlSmS8yA26En5QaSQdV73N+uIPJrMWdxO4gRc2cXMzZXYgylCnNx6o8lHjcJbSdwNthi6p/B1ybGyO3NzdU6i/laqio9pnfKuyiHEL0E3uB3LdSd8dctcF8uQc55lzFXIdNr/lqQHm2Z0Bt0RutwkqB63/4YFVgl98g4SbKIVxAz5O4UcPp86tVWO+7mIxe1NvrZXNjpKAOZpI1jqLm99/Xi+vhS1OoUfgRmOo0qfLp81rs3KkRXlNOIvKaBspJBFwSDbwJx34y8Lm8/U2hxIdU8iGjSOfGLMdKkpsAEgJ6ADSNumGSu8J86ZkytWMvZo4myqrCqLLaEpXT2Ww0tDzboX3ACfMItf8rCc4SafSzHlkrohPBplus1XLLj9e4ymctLUpxU5cgU1xaEc1SVLUdJaVpKRfzgoDxxFq1WavTsz5gb4r5o4kZYkSqitqky6a84inoaudJASQlQAsdt7dd8XXlDh1xCociksr4qzJNKp6mU9h8msAOMNkfJatOoApGm974bsw8Jc91Xt1KVxaqa8vVFTolRH4jbjgbcJJbSsi+kA2G4sOlsT1I5uu332I5JWJ2/mKLSeEb+aKfPFdYp9EXMaklX+V8pkq1E+BUU7+gk4pnIOR878ROHozxVOKuZafVKshciKxAlraixwFEBPLSoC21v++L2yvlSkUDJUTKEWOH6XHimMW3xrDqFA6tQOx1XNx68VQzwMzDRWpVEyfxMqtEyxNcWt6CGkrcaCuobcO6ftBGKqcoq9nZk5JuxUOd+Kma63wWytUpOYKnTZ7FbdhVCZTpCmDIbSkHVdsgK2J9V8XD8Hio5RrWYqhLyzn7OeYVxYoQ9GrMxxxpAWoELCVG2ruEX9BPpwtr3AWiycmZXyzSak9Bj0Gd20uKRrVJcNion0XI8MXESftOJVKkHG0RRhJO7MLNkn02xtjQiySTubY3xmLjUecrG2NR5ysbYADBgwYQEV4uZneyZw1r2ZozHOkQYpUygpuOYSEoJH5oUoE+oHFGUHK1XqHB5PEvNPGTNNNly2EyzIjzXOyxdS9KUlpvYgnSCABYk7Y9JVenw6vSpdKqLCZEOYwtiQ0SQFtrSUqTcbi4J6YpN/wCD/UUZdk5OhcSq0zlKQok011ht0oGvUEpUdwLgHa1zvbF9GUUrXsVTTbNfhC54ei8Psq5ay7mos1TM6oqWqyp3sykx+4TJUU6S2FXBNrADULYRcHc61KXwsz9lmp5hdqdayzHmBmpolFxb7JQstvJdBJO4uDquNvRiVzeA2VqrmiHUswyJNYplPpbNNg015SktsobSEhZUlQJUbb9Ab9Mao4C5YpuZZFTyrJeoUWZS5FNmQmgXW3UuoKdV1kkEEg/o9eJ5qeXKLLO9zzhDzmhvhCnMKeMebEZ3jvJW1THKi+605Z0Cykqum2m6u8SDa1t8TjiZxD4iZd4j5SrLSqmtUbLseo1ujpW4lpSbDnlTPRKgFE3I7lrnZJxZafg65UYyDCoESUuHWoMkSY1fjR0NTErCtQupO5A8N9iARiVjhqw/xEg52qlUVOlMUk019hcdPLkAiylqHhffu9N8WOtTvf4kVTna3wPP/wAJvjJVa9DitcO6xPi0WEGHZ1RhSFMqU88gqQyVJIN0pCrgG1+vTDnxFrNUf+EZW6NMrHEQ0hmC2tuJlh59S0LsnvFtBsE7m5t1tizMx8AcpTuHjuS6K9Io8J2qCordSA64VBKkhFzYlICrC9yLYVZh4S1KVxGn55oGeZ9BnzWEsLSzDadGgAbd8H0Dwwo1Ka2Xf6A4TZVvGyXmKj8N8kRspZizrClVOsLQldZmPNTCVFKUodub6AdwDcWPrwmq/F2t5nzHw1oj0moUHMMPNDMHMEBiQppL45rKbqCTZSFd7Y3G56g4tyv8JKhmSnUCPmLO06pyqNUxPRKXEaQpyxSQ2QiwA7vXrvjrnngvl3MnEmh58ZecptUpsxiU/wAlAKZhaWlaQv0Hu2uPD7MJVafj3G4T8CrOK2W6zQuMGS8uweImeRCr8oplXrb10Aq6IsbDF/Q4iMj5GlFdQq1ZRToz0lT018vyHQlJWU6juelhhrzvw6i5nz9lfNrtSejO0B3mIYS2Cl7e9ifDE4UAtJSoXBFiMUzqZoonGNmzzPwlyvmvi3kyTneucTMzU+ZOfcREj0ucpliIEn8xJAOxtbr6ScQ3N3EnOszgKtmRmCazWKFmlNLeqcGSppUpsIcIupBGobfpsDieZ74O59yhQ6ijg5mqpswZrqlPUQvJTy0q68hxXmn9KTbx2w7ZK4Uxcw8HZWQa/lKdleIxIS/EfcmoekuSAk3fVoJT1JGnpY+nfGjPD2nur/Iryy6C74Rlaq9L4g8Jo9Mqs+CxOzG2zLbjyFtpkNl1gaHAkgKTYkWNxucQv4SWbq3XeILuUcqZyVl05fpT86W43UDG7VI0gojXC0gqPdAB6XJxPqDwaqDmbaPXc7Z5qmahQl66XGfQEIbWmxQ4sp3UsEA3O5IFyemN6Z8H3I7lRqtWzYyvM9SqMxclUiStxsthX5CQlfmjwv4YrjOELdiTjKRCeKfEipV/4KtKzhR6rMp1TdmR2JTsN9bK0upJDg1JsbEi9um+LdzVNlt8CarUW5b7cxGWXn0yEOEOJcEUqCwobhV979b4g0n4O9KVlau5Wp+YZkOj1OoNT2WAylfZFIv3Ukm5BBA39GHpnhnmvyY9RajxRqdQpT1OfgLhrp8dCdDjC2knUlIV3dQUN9ymx8cKTptbPxGlJPdFf0Wl1jMvwaGc5yc85uiVWl0ObISY1WdQH1thxaS5vdR2AvfphRw44fV/NvBaLmJniPnVFeqVOUphTlbfLLTwcuk6dXQ6NJvfZR8bYtSg8OolI4PSOHLVTdcYfp8iEZZQAsB1KklWnpcav+GHjhxlljJmR6XlhmYqWinslpLy0hKl94m5A+3BKts8vPkCp7q/B59yVm3PfFqt0HJLkmqUD4tkuZpmRZKmXX1tkoQ2FIN+/Y33se8d9Ix6jxBcj8PYuVc75qzSzU3ZLmYXELcZWgAM6NXQjr52JySPSMQqyUn+XoShFpbgOpxn9GNUlOpW4xm49IxUTM4MGDCAZsyirJXEkUoLWqOpTjjIUAH0gfyZv0J3sfA28L4j1NXnll+YJDYWVyC633QtBJDfyQJUNDY741WvsTa+xnJ9eIbnPinkDJs1ELMOZ4cOUsX5ICnVgelSUAlP6bYsi29krlM6e+a9jimTnIVsPFl0sqaQ28nljQz31lRQNXyhtpGrY2PS+2HILzbphguMtl19tDpMYEto5SlKURq6lYSLeF/HEU/8QnCDr8cWf/qSP3eHTLXGfhlmOqt0uk5uhOy3SA226lbOsk2CUlxKQVEkWA3OJNTt7JFQV/a8xXWmMxzqZRZXZpSpaac65KZjyjHAk8tspGx3srVYG49OOAZzqJUhgvKdiKnsOCQe6vlp5WtKU+CVHUfUAoW3viadsi/OGvbGM9si/OGvaGK1WS4JPDt+LGChN1JqqpVJj1Aqc7R2px5+7QsscrQm+kApJ6AHbvb4a8q/G7kVxMiO6iS+0uRCclOam2nVatLNrk2R3QSO6bbeOJl2uN84a9sYz2uL/r2vaGFqoei9t2QkrqT0h+DRZNSjSUIYccROd1qDuu5UU3PcI2OmyTuE9Nua2M2yJcyTPblIQtaHGIrTyw2ju+ZrbUlV7+jukk32AOJz2uL84a9sYO2RvnDXtDD1l2I+jvljSl6opzGmQ9HkpjvQG0hsHUht7WokG21wCN8M7lQzq3TC+mCXJIYUsN9nSm7gQk8s9/a51DUNvt2vLhMi/OGvaGDtkb/Xt+0MJVY9iboyfiyJNPZuMqQ+ttywWEaQwNLaOcrdI1d86NJJ22J6kWxu9LzmlLi0tMkNqbCUJj3LoKF6jfV3Tq0eob/aJV2yKP8ASGvaGDtkX5w17Yw9aPYjoS5ZE5pzawYwYaMhl6Y2txKgUqjtiWzcFQVuOWp026WRYgjY9KPNzHU6TMU+hVnacVsLS0GlB46+6LKNxbSQfXiU9si/OGvaGMdri/OGvaGFqx7DVCSfVkZYiZipNPIj6XHBFedWlLrsgrdCfk0pU6skb726G3hji/Kzs4bRW2mkhbCNa4wUVhcgIcXbULaWiVW9X6MS3tkX5w17Qxjtcb5w37Qw9WPYNB8sjbEjN4lNtPNMgXtr5I0rGpQKj3u6QNJA8dvSbJ+3Z4djqe8mMRyotqDekLW2lTraVjzrKKU85XrGj7MSztkX/Xte0MHbIo/0hr2xg1Y9g0Je8yIVtWcZFEc7Om0hEmIWkJTylOJEtsrKiFGyeWFXT6CfsxKqM5LdpUdye3y5ZQOci1rK8QPVfp6sdhIZWCEOoUbeCgcdhvhOaktiUabi7tmqfOVjOMDzlYzgJhgwYMICr+P9QlR6RDhsPLbafcUXQk21gDYH1Y8DIi1jNOZHm4kd6dPkuqVoRuevpPQDbrsMe7vhDfyNM/vL/YMeMOGa1s1PM7rS1IWjL88pUk2KSE7EHGDB15UcTiqi3cVG1+5fXpqdKjF9G2R+TluvRcxIy+/S5CamtQCI9rqVfe4I2Itfe9tj6MNigptxSSClaTY+o49A5Yqc2NmDh1FakKSzOpC0SkkAlxKEKKQSd9iB0xQUwHt0j/aq/acdzAY6riJuE0lZJ7fGSf8Ajuc/E4eNKKlF+P0T+p9N8m5mjROD1DzTmaoJbR5HiyJkp0XKlraRc2AuVKUqwAFySABc4WULPuTq7V4tJpFdizJ0qEZzLLYUVFgK0lR27u+1lWNwdtjiMZYoMjMPAjJsWFIbjzI0Okzo63AS2XGOS6ErA3KTosftvjWjcOq7Sq/TK9GrEAzo7EtD6VtLLalyZaX3NO9wAnUkesg4yOEN+TSnLYkdY4j5Io9bmUWp15iLPhRnJT7K2nNm0NlxZB02UQgFWlJKrAm2E8filkSRJgRmK0px+oOFuO0mC+VlQUEkKTouixUL67WvfphhzXwjbzBWc11WTVXg9VoTsenshagxGccirjl1aB56gFqA32BO198NlG4QVikZ8h5jbr6agIzr6lLlPvokPJccbWC4ttQDhSEadKu4Ra6cNQpWC87kzlcUchR4MSaa826zMabdY7PHdeUtDmvQdKEFW/LXsRcaTe2My+J2RYjaVPVxOtSyjlIivLdCg0l0gtpQVA6FBW4/YcRFHB6RDRIcgVKMp01sz46flIvKj6HwlgOMFKxZUhRuCNhboTjpTeEDkbijTs+GpNIktOvLmMJK1pdC4yWUWKiSVJIV3juQRffBkpcizT4JPH4pZCkUY1duupEMJQpKlxXkKcC1aEaEKQFLKjsAkEnwwqp3EPJVQ5fYa9GkcxuM4jQhZ1JkOhlk9PFwhJHVJ862IdM4U1UM5aehViEmZl+PTksB1lRadcjFYVqF7gKS4q1twQDhnjcB5SM1w8zOZhQmczNiy3Q0hQQ7pmGS81a/mKOjT6CgHDyUuQzT4LOm57yjCqk6mSqw0zMgsuPSG1NLGlLaOYux02UQjvWSSbeGO8HN+XZiqchiaoLqTjrcRDkZ1tTqm0a1iykgiyd7m1/DEIr/AAtqNUzRXKqmqxm2ak1JQhCkrUUF2KWBsTpFiQrUkBVha9icZrXDfMFVqlLqhrjMZ+jrbcgtcx6QgrDwWorU6or3SnTsem3TBp0rLcz6uIu/y/f+iRs8TcjPRDLTWgGg8WSVxHkkKSLq2KAbJG5NrDxIw7zc05eh1gUiXU2WJpcbaDawR33EqUhN7WuoIVbfci3UgYiFW4eVRyKpNOqMWPL8oyprEscxDsdTum2gpO/mkKSbhQNsdc3cNfjHmaZU5NQDUeQWVJDYUl1pbbD6ELSoHZSVuoWD/YwslK/UbqYhL2eB7b4g5OcbcdRWW1IbhmctQYcsGQASq+nrYg6evqxmHxAyhMfhsRaoX3Jh0tBuK6qx16LLsn5PvbHXa32YhUXhPWWKR5MYrkeKyukuQZPJDlpSy3oSpaCdPdO4UBq2te2H7+D5yJW25dPnvOtONcuW5JmPB5xSlqUpZ5ZCVmyrAKFhYbYbp0eSKq4l/wBv38xa/wAT8iNMIfVXEqaXI7KhbcV5aVubWSClBve4sRsfAnCpWesph+My5WmW3JLymmgW1AFSV8s327o1926rAnocM7uSq7NoNApVQqcApolVhSmFtMqBW1H/ACVXPnK9PTDS/wALaoYtThMVaImPV1aJqltKUpDfaVPfJjoFaVFO/jY4FCl9/wChupiF4ffzJFW6jlTN0KXQm5seZKEZ55vSk62VNK0FQNu6pKxYi9/tBwcN5j1QydAkS1l1/l2WtW5VY2ucNWXuHCctZpqWZmpyVok0+Q06wAbcxbpc1pv02sD6TvhZwm/mRB/un9pxz5qMcbHJ0cX5NGylKcsO3UVnclaUJuruj7sGlP5o+7GU+crGcbSAYxjODCAqP4QwPKpn95f7BjwtlyvS8uV16bFZjv60uMPsvt60Otq85Ch6Dj6QZ9ytGzRTUx3VqadbOppxP5J8dvHHmnNvwWqjOqr0ym1uPHDyytba2lEXPUjfxxmwVJU8VWdZXhUS8vBlmIm5UYZH+aLfmUS9n+rqzTTa61HiM+TGizDioQQ02gpKbWvfoeuGWpVczabFhqgQmVMLWovtNBLruo376upt4Yvf/wAKOZvrHA/wFf8AfCyifBSqwqDS6nXoz0ZKwVtNNqQVi+4v4X9OOzD0SlaUFuvj3/lmCSrT2l4/f0PR2VIE2o8AsrR6fEjTJHkumuBiQQG3AlDSlA3BHQHqMR+Zk7ijPysqgTZ8KS23DUwy9IfStZKqc6xuoo1BXOUklYNyCrwuDPaa7XadT2IESn0lmPHbS2023rSlCUiwSAOgAFsKPKWZfmlM9peOZKd3exuSSVrkZp9Bz3HczDOW/wDxqZJjlvly2wtxttKwrSotlLYJKSAUqOkEXub4bIUfjNKoUNReZZkeTY91OPtpWqSW7rU4nlmwCjYpB8NiMTnylmX5rTfaXg8pZl+a0z2l4WbsMhLlC4kUZ2XIpUtha3EtsQ2QoFhK1LbQVuoCQVWSVq1XB7gFyLDDhmjL+fhmWqTctVAMMyWomla30d8tuN8wFJbNlKbDgCr2BV09Em8pZl+aUz2l4PKWZfmtM9peDN2FtyQmDlXiXT3JsiDV2RKnrQ466642pQUltCSV2b797KCQnSEqOqxHdw9roedlDMkZ+rPy47raE0ouPNJUkpsbkhvuquDuQodNsPflLM3zWme0vB5SzL81pntLwZuwbckNqlB4nVSI3TZsqIqJyytxZkJKluCU042kgIHmtoWCRYEnph+m03PZhURlipDmtPLRUVtuoQlxouIssXbJuEBdki2+xJ64dPKWZfmtM9peDylmX5rTPaXgzdg25InQaJxR8tRm6nWixR0BhLiW5LbjqgmO6F2UWr7ulnrc2BN8SLh/BzfClSk5jlF+LyWRGCn0uKSoJAWNkAkXHUkk3wq8pZlt/ktN9peDylmb5pTPaXgzdg25JNgxGfKWZfmtM9peDylmX5rTPaXgzPgNiTYSOTW0ShHtZRIAJPiRt/8A324ZPKWZvmtM9peOPasw8wqMKlm6goglfUdD09WBS7B+481ZgOxHXnFE6GlkBOwI0m1x4264ivCj+ZMH+4f2nCitozNV6aunc6JBbdBQ66yFKXoIIIF9gTfrh2oFMZpNLYgRwQ00nSm5ucUKEpYlVLbJNfNr+CeZKnl8WxcNr+vBgwY2FIYMGDCAb6kmXKfRCivmMhSFKeeRYrQLWGm4IuSepva3Q48XZ3z/AJprWYZj3xgqqIyHlJjtJkFsJbBITcIsCq3U2x7ZZ/zm9/8AH/648e8OHI9MpOesx+ToE2fS47KofbGA8htTkgIUdJ2vY7HwxuwjSvK3Hmcb8UUpuMU7Xv5K5CjmbMf1gq3/ANxz/vhdR875upM1EyHmOqJdQb2XJUtCvUUqJBH2jF1VFumws+s0zLeTqS/mCvRYElIdhIcix21IJeIQdkD0keF/E4prisqhr4j1xWW0sJpPaiGAx/J7AatPhp1arW2t02xupzVR2ynGrUZUFmU+jse0spMLrWWKXWXKjUGlzojUhTYW2QkrQFW8zwvh08iH6WqPtN+5ivqnTqnVuAWXYdOYlSmlMUs1CLFXodkwwpoyGknUndTeoWuLi48cR/LFEzBAzjluY7lfMsePSIktznduL5caKn+RDUlT+kaUFvexuoIFwBccjLe+562FnFXXgXD5DP0vUfab9zB5EP0tUfab9zFe5ryZmKv8ZYNdjPPU6nQmIj3aOe4lSih4rcZSlCwDrSAlWoEaSbYrrKWQq5TMn0uLV8o5hmtIQszokSUY7qpXKbDTt+0EKCVhfe7oBOrTgUbr2iTSXgehvIlv63qPtN+5jPkQ/S1R9pv3Mecqhwr4mP0XM9VclzU1RynoY5LcxanKk52VhB6r0BKXEuK1WCifUcTeDRK/U/hFx85Scv1eJSTBabZMgJ+ScCHUq1BL1k+cnfSu9/DrgcO4bcFreRLD/O9R9pv3MY8iH6XqXtN+5ip52Ts1VWr1dpLVVgznu3LcqKpp5L9lpXBCAFd3QpIv3RYBQub40byrmmZnDL9bq1MmqW44ZUkXDiYrhkakoOlxNtLYTvZQ67HDyfqKHWafsFueQz9L1L2m/cwCiE/1tUfab9zFScO8o5vpXDnM9LqMWY3Ml0QtRY4kFaFvKaWCQSo6XCogG1hsLYUVPK+eqJVKIqix1S4NHkKmlpqYuxS4tKVsI5pJVZoOWuRYr2wZN7ZhazsnkZaRon/u9R9pv3MHkP8A92qPtN+5imc28PM0PUntMdh9faa4H5ENh5xRU0HJB5qklxIuUrQLIKdrYIWRM1y8xVFL0aZDhS4r7LLvOVbV2RCGg4jmEBAc1KFrnUgb+OHpr3iOvLppv5lzeQz9L1H2m/cweQ//AHao+037mKZi5b4mymKlLqLMsLXHEpDCJCUOKW8+2ZDLawe6Qy0pI/2nXHGsZMzZJmtSKVSarFpTCHDCYXMUmRESp5mxRZ3zwnmqSkm2xHowae9swPEO11TZdhoZ+l6l7TfuY4vUoofbYRU6itbgUrz2xYC1/wAj0kYinCqjZipuY6u/mCI4pt9bqoD2oEMtF9Z5ZF7gqulV/EWG1sTiphDq+U49LbA3HIbVv9qgk4ql+V2uaabU45rWIzmqlVZ3K8qpZfzFPYnRmlvModDSmnVo30LGi9jpKbgjrfHThtmJeack0yuOtJadkshTiE9AoGxt92HJ+Q8qmVCMpYUluK6Ckgak2Tte2w6+IHTEN+Dz/wCU9G/2R/5jiaV6bb5Kr5a6S6NPysWFgwYMVmkMGDBhAJ2f85vf/H/648W5GrlBgjNNDzIZrUCtNJZVIiIC3GVNu60nSSL3IHjj2JWHZkKU3PjMKktJQpD7KLa1jqCm5AuCOm179ceSc58LcztZjmqo9GkvQHXlOMa1oCkpJuEqGrqL2/RjdhHDdSduhxvxSNT8sqava/miXv8AEnIlTVmBiQusUoS4celwpkdlLjwiNjvXuoBJV0NvDFV5iZyaxAKKBNqsmUJRCVSWUtpLGkWOxNlatW3othZ/Bnnkdcvv/wCK372FNO4V50lTGmnqM9HaUsBbqloVoHibBW/2Y2w0obqXmcip6TWVpU/JnrDLUuZB4S5XchLLWqJAQ69yFPcpspQFK0DcjwJ6JBKjsk4Qzs7ZohpcYaoT0o6AhiSqA+kLUlKVFxxAF0pWCoJSLqCkkWJIBfMs1OLRcvU+kt06qLbhxm2EKUhFyEJCQT3vVhw+MzH0ZUvYR72OLJNts9dCSjFJkTYzdnWZmClpYoLcaC8+8JbT8d7mNMpdaQkldtIWQpawOluvQ4U/GzM0XNGaIz9ElzocCI7IpzTEVSTIUhAVyw4dipROlI8d/RiRnM7H0XU/8NHv4PjOwf6rqfsI97EcrJZ4kTi5uz4/Jkq+LkTskJjmuq5L6VyCkalJaBFrkDSL372OcfP+a5JYLGWkutuPx0BxLD+laHloQSk6erWsrWTsUJJHpxMPjOx08l1L/DR7+NWMxRGWkMs0ioNtoSEpQlpACQOgA1bDDysM8SG0viLm+pPRLZBqNNadk6V9sZc1Bq6NJ7o2UoLP93Qq+FsjOuao2W6LUXcsOOzZdJcny4jEZ5SmnBHW6hnpcK1JCCDc6lAW3GJOczsDbyXUv8NHv4PjOwP6rqfsI9/CysM8SFSs/Z1U25Dj5MkJkiGtxMvkOlhTqdR0JFtW6G3CL7FRbFzrF+/x6zcwhbs7LKWWe0SdLnJfIS027y0BVkmy13CgrzQkEk23xLjmdjr5Lqf+Gj38IqnUaHVHIrlTyw9NXDfTIiqkRGnCw6ndLiNSjpUPBQ3GDKwzxI/mfPmZKdmIUuLRmENPVPsLD0hl9V0pjPPFdkJ71+VYBN/EnGYWeM3zHXVfFJyG0iPMf0PsuKcQWgkNtm3dUpalXFiO6D9uJO9XoEhxlx+iTXFx3C4ypbLZLaylSdSSVbHSpQuPBRHicdvjMwP6rqX+Gj3sGVhniQil56zy7PS3MywltpxzujssgEJSpCCkd3zllRUkmwCUkk2BIkWQsx5jq8hhmvUUQC9TGJfcacAQ4tIK2lFdrFNwLW6g+iwdPjMx9F1L/DR72AZoY+i6n/ho9/BlYZ4j/jipZCz3v+I9BwzfGdj6LqfsI9/Gi8yNE3FNqXq7iPfwZWGeI5V0nyLOIP8Ao7n/ACnFe/B524UUb/ZH/mOHfOWZ6k7l6ZBodAqD9RlNKZYU7y0tNKVtrWdd7C97AG9sdOF+X3ssZIptFkOJcejMhLik9Co7m334tW1Np8md/mrprok/Nok2DBgxA0BgwYxhAR7PeaoeVaYiTJaU+66opZaH5R9Z8BjyVnT4UecFV+Q3QKbR40JpZQnmsqdLlj517iwPoxffwh92aYP7S/2DHinJ1Ko0uPmCq1xEt2NS2kOcmMsIU4VuBA7xBta+MuDxS9Jrau8YZUl3l/8AdiyvSelTydXfyLBPwn+JR/oaB/8ASV7+FlG+FLn2PUmHajT6LKhpV8qy3HU2pY9StRt6emIjU8qZMo9bUxLcqkwTERnIECPs+UOjclWkg26W6m+Ifn6jx6BnCpUaI8XmYzulC1dbEA2PrF7fox18PicNiZZIxe6vurbbfyYqtKtSV2/Gx9JaC9Vq5RINYgrpSok6M3JZKkOAlC0hSbjwNiMLuw5g9NJ+5zEEiV+blr4PGTZsF9mIXotHhuzX0gtw2niy2t5VyBZKVHqQLkXw00TijUFZxytFn5poTlLmszTNcbUyAQwX9D27mpDa0MlzXYpFrX3vjHoN3aZqzra6LQ7BmD00n7nMHYMwfnUn7nMQDiLxGq9B4jN0iDUqYI+mnFmA4lPOqBkSgytLSiod5KTqFgem+2I47xZzXNyvmaqQ5DUMxZ0V2luOUxwNvwXpQjg3XpCzvr1JuNwMCw8mr3E6kV4FxdgzB6aT9zmDsGYPzqR9zmITlXiHVZXGmdk+apt2lNxuzxJfIUgPzGUpU+Eq8xVwsHQCSnSq+GNXE/Mbbc2oMTKdUBFZkTptOabHOgMxpYQ42tQURqUzrIvY3TsLYFh5PxIyrRj1RaXYMwemk/c5g7BmDxNJ+5zFbQeIeZHcxU1qZPiRIdSirnRkONtIUptS3OSghbgUSpCUeYCbq6Y0h8Scyq4S17MjrrXb4Aglvmxko0l7lFd0hZumzndJIuOuH6NLkreKgvDnyLM7BmDxNJ+5zB2DMHppP3OYhnD3iUag8sZjq9IjIDTnLKn20cxaXVJsFBZSo6dNwknc4Y6RxWzROpkR5ikh+c5UlLVC5KkOOwVMLfToBFyvQg2IBCiLDrg9GnfqR9NpWT5LP7BmD00j7nMHYMwemkfc5ivso59zNUc20mkVqRBgl5Ku0IRy7FxLziOWkrWFKvoCRpBNzcjFx4hOk4OzZdRrRrK8UR3sGYPzqT7LmDyfmD00n7nMSLBiGXuW7EdMDMH51J+5zCWYKzFNlCnOruO4006tQv4kDEswwyZDrUmQpLMt9hbgspCSopI6pAG4At47G/oOGodxSdvAaJs2sRITs9tmmz246VOOtMFYc0pvqtfx2O3qw80SoxqtS2KhEJLL6ApNxY/ZjlT0lqmVFDrfJWpCiEWtto2/4eGGLhIT8RoA/sH9pxnzyjiVTvdNN/Jr+SxRTpZvG5LsYwYMaykMGDBgAqP4Qv8AJ0z+8v8AYMeM8iIizaZmujO1KDAkz2Gkx1THg02ooeCiCo7DYY9r8e6fJkU6HLZaUtthag4QL6QRsT6seAsy02TSa1KgyW1pKHFaVEWC032UPUcYMDRVXGYik3ZvI1+2/wC+/UvxM8lCnJK9syf7lu1ORS5GZ0TqFm6mwqxS40SIH3pKEx3Wgk83So7K8OmIFxOi057MdUrlIm05cB+apDbTTwLmoJGpej80q1WV0OIdYXwsotMqFaqsalUqG7MmyV6GWWk3Us/9vEk7AAk7Y7eG/DfRZqan0Vt0um38bcXfJz6uK1Y5cvV3PpTw0XG/gYyjHmRW5UeXSIMZxpxIUhSXGUJIUDsRvuPHDfV8/wDDWkNyl1xunwVwm+wuB1hu6WTrHLA68spaUdNrKtpSFKsMSDJuX2Y/DWiZarAbdMSnxo73LcKflGkIAUlQIUkhSQQoWIIBFjhS/k/KrydDlLjlFkAJ1qCRpBSLC9hdJKVW84EhVwSMYpTV3ZmtRdhnr2Y4FGzQl+blhpSEOswmak2kLe1uW+TCAkrtp1HYm9rWuRjpS6zl+uSkwkZeaLTb6ILfPihOlAStxI0LSClILQskgWNj4YkEih0R+pmpPxW3ZRKCHFrJ0lKkqBSCbJN0pNwBfSL3thPU8sZfqBcW9GCHltuo5zLykLSXEqSpaSDsuy1AK6jUbEXOI5lyOxEc0Z2hZbrL0BjKDUpTEhCmHGFJB5777LGogIJQVGR525VpWLHD3lSpCqViuw52VIlNWhplcpwOJcMrmNk6VjQkmydu99mHufQqFOlNSpkGM88y6Hm1q6pWFtrCh69TTZ+1Ax1FNp4q66ojuSXEaHSldg4LADUPGwG32nBmXIZSuKXxFyJMgU2dXqNAgSVRXH4SEtokkMtMqePLUEgnShC9kiwKbdSLvDGd8i1ByZSo8WLKRFbUioMNttOchLKSQhbaSTcFJSE2vcbC1jiQ1DKeWJ4iJl01h1MSOqMwkrVpQ0W1NlNr2PcWtNzuAo2647PZeoLyHkOxELbfKy42p1RQdaVJWNN7BKgpV0gWJN7X3wZ1yGXsRipV3Ka6jliB8XYMlmprfjsqejoT2QtX1I0qTYbpc2BAPLUQTtfatZqp1GkVWqyMtxmolLIitVFbrSNUi6G22SSLthReCQroLqvYdZAvK2WlxYsYwGuVFOppIcUO8F6wpVj3lBfygUq5C++CFb46/F7L/lY1UwI5llfM1kmwXtdQTewJ0pJNrkoQTcpFjOuQy9iAS+ImV0KcqqMtw34rDLb8SYC2FBx1bIaDl03Y1rkJspR8Fn8k4lUjP9Faq0KA23Ik+UITUuC4wkKEhLiXFgJBI35bLi97bJPjYF6iUajxEIRHjNoSiSuUkayRzVBQUrc77KO3T7hhLNytlqY6w8/Aa5sdsNMuIdUhTSBewSUkECylp2/JWpPRRBMy5BRt0Q1r4g01usTo647gp8OK3KXUAsFstrCFa7eCUpWFKUdgkE+GFs7O1BgzWIU116PIeZYdS0tuzgDzrbKLo87z3EAm1hc3IscLZFAoL763nIMfmLLepSTpvoKCkbHoNCNum1umE1WypQKjSnaY40pmO7D7CpLTxT8hsCi1yN0jTqtqt0I2wZlyOzG1niTlt5t6Q064YkZhyRLfUUJEZCG0OfKJKtSCQtNgQD6rb41Z4n5ReTBcamPOMzigMvIaKmyVOoZ84bGzjrSbi474IJFyH12gUN55552Mlxb2oOFTyjdKklKkddkEEnSNr2Va4Bxwcynldwxy5TI6zHKS0VKJKSHG3Qbk3J1stqudyUgnxwZlyFmaUyrUfNOWhmCluF6OtlzlOA2vsRvY2PU+m2/Q3wx8Jf5kQP7h/acO1akZfydlOWlrkxm1IWW2gsqcfdULAC5KlKJsL72HqGEXDSG/ByfBYktqbdDd1IUN03N7HGO+bGRt4Rfm0WWtRfdkkwYMGOgZwxi41W8bXxnGn9L/ALuABPVJMSMygylEc1wNNpSkqUtR6AAXJ8T6gCTsCcUlnzi9lCi1t6looUqe+wtTcghSEhtYNim+9zi7UNtuVrmLbSpxiOrlqI3TqIBt9th92PCtNpaKxXJYl1aLBRzllT0pdtSjqIFztckWuSBvjXhaMKjbn4HK/EcVVoqKp9WW5/DhlUf+jZP+Mj/thwoHG3Jbs5LU3LkuCwrq6Clyx+wW2xRtHosOfU2IruYqVGbcJ1OrWoBAsTc3SB4en7N8N09jsspTAeae0hJC2ySk3AItcA+ONvolGWxyf+Txcd215Hu5lAeaQ61Q5q21gFKk8ogg9CDr6Y2EdX0DP+5v38NlDzE3lvg9licuOZT78WnQoscLCC688G20J1HYC6rk+gHHGl8WKXOzJlrLopslup1ntAkMqcSTAUzzApK7XvdTSwLdQL447p9bRPURk2k79R57Ov6Bn/c37+M8hX0DP+5v38N+YeI7dGz6nLLlEkvx0CJ2qeh5ATH7S7yWiUHcjmaQSDtqvbbCSLxZp0lMot0iYOz1Z2nDWpIDgQ0+5zUnxSezrSMGndXyju/eHvs6voGf9zfv4Ozq+gZ33N+/hnd4pR25GVY3kGct/NMWNIpqUKuFcyynUqVaw5TZKz6QNsd8ycTabRa7mCkOU6U85RaM7VFOIUND3LRrU0D4KsU9fzsGnf8AtC794cezq+gZ/wBzfv4OQof1DP8Aua9/EZzLxhZo9cq1Oby3LmIo/PdnOtyEJKI7KGluupSfOsl2+m9zpOOlL4tIquY6TSqZl52QxU6jJgtS+1pSkBgJUtzTa5GhWoDx6Yel+kL/AKiQ9nXf/MM/7mvfwdnV9AT/ALmvfwxZk4tQaHVaxAfpanlU1txZ5UpBWrRy76kWuhJ5gso7G2HVviDCFUoFPdjNqXWQ4UvR5SXmGtKVlHyg2VrLagLeIwaLtfKVKvBu2cUdnV9Az/ub9/GTHV9Az/ub9/DBS+LLEuNSXX8vS4xqsmO1GBeQoKQ7zAF3HoLSgRb0YSwuNNInRGn4tPDZWWUqMyYiOhpbiHV6VrVsLcq3r1J9OHoP3Rek0/fJQI6voGf9zfv4zyFfQM/7m/fwzS+KUeJGqzz9MaSKa4w26DPRdJdWhAUoWulsa76+hAOJzRZvlKkxZ+hCOe2HNKHQ4kX9Ck7KHrGIyp5d3EshUU3aMiP9nUetBn/c37+Ds6unkGf9zfv4lmEM1LvNRZtKwVnTZwoPQ+P2XxG0eCbUl4kSrdXpOXIXlGuwJtOghQSuStjWhBPTVoKikE2FyLXIHjiTRHGHozb0ZxDjLiAptaCClSSLggjqMcK01FmZdqsSQkOMvQ3G3G1OFYUC2dSdz68Qv4Pjil8JaIlR81kgfZqOLFBZLoq1JKqoPe6uT/BgwYiXGLH8440t8r5x83HQ40/pf93ABxYFqq9uT/Fx/wA2PCtHK1VaU0hbyQuQAoNIWsm2s20pIJ+8Y9zh5putclbiUuPR1ctJO6tJGq32XH348IOy6hQq1Uo3LjpeTIW082/HbeAUlRFrLSRcG+4x0MEr5l8Dhfi8suRvl/QeaXMHYQntaFqYBXJW4HVFtsKsVXS7ZRuUgAAXJH24YqpFdcYaqbj7jxeACuYhQVYDSlVze4Ok7+kEeGOzGZ6imWh1YjJQLBYixmoy1J1JVsttIIIKUkHwIGE1RqipccoUg81awp50rJKwBZCbdAlI2AA28LDbG9RaZw5Ti42PZ1Pg0aocEKC1XH340ZuBAebfjg85p5AbU0pqwJLmsJCQASSQADe2OLXCbIU+LSqlCExuZDjuoYqrUkpmKLiFpUtbhGrmBTi1X2KV+G1sPGUqTKlcL8uxUPrp1QjQYq2nXGdZZcS0AdSDa+xUkg26+Bwlb4axXcxIrFWqAqiuZz3Wn4qNLrpQEnV6UAhKkJt3CCQSTfHBlNpuzPb04rJG/BvWOHuXZ+cYNamy6yuYhpm7SH1Bh/sygtpT1k7lKyFgKUASL2NjhDQ+DuQKUljyPFdilhKUOFl8fLLQ241rc23XpdXc7b2wjHByKEj/APNFSkNoS2Vxie8kxzrVZYKjqjg9QO8dut1NR4R0ufMbelTG3W24siMlKogB0usraJ7pCTs4s2Kbd61hhakrWuTyodsu8OqNR1ZfWmp1ecrL4cFOMuQlfLQtoNaNki6QkC2ElZ4T5Hn1aoZhm051dQmdoMuS2o811p2OplbR0i6kaDcJ66gCMN8vhMhMSWzTav2NyQ4pTUpiKhuVF1yS8stvC6gNJKAnYEdcO+YOG1Jq1fVVS+ppK46I5ilsKaQlAOgoH5BCwyrbxZThZ5XvceVDe/weytMaSmVUq8+t3mCY6qbpcnNuBsLbeUEgqSpLSUkCxIuCdzh0ouQcrxKtBrFPVJDlPnzJbKQsBCXX0ht0abeaAnYeHrw3/wAFNMblU6VFlNMvRKmag4sw0KU8TI55Sd7X81IUQSNIIsoAjtVeGNPqdeVUZc0usOSG5DsdxhKwsoWFcsqP9EoXCkWsTpV4YHOT8RZUK69w2y1WX6hJkdqadqKVplOMuBJcSrQdJNjsC2kj0b+nHNfD3LFVkM1WbLmVacw40qPOffS44wWXdYCCE2HeTZW2+4w1QOFrbGce3uyyKYlmQlCI61xpF3XG1hPNaUlQbQGwAi9gD6zjSTwcpUitrqTs5KtbzDhb7KLANTWpQQO9p0q5SUHu3I3v4YepLkr0Kfui6Jw2ylQae1JemVNbVKcbmIdfk6+SlkLISABYIGtZIAub9cKmeGWXY0pM2nyKhAlJDAD8Z1KVXaaWylW6SCShagT444jhdRmqjJmw3ERFSabIgOpZjISF85DaS4bdVfJ336lRw3TOFK1RUNx66W0IXIkclmKllIfcjOsIU2QfkkoS7cAA95IODUnyHo9L3R9f4f01+oPVNys10z1spYRJEzvsoC0LIQbbBSkDUDcEXFgCcP2V6XTKFQotFpNhEhp5SEleoje5ufTc3/TiFUPhJS6XmSFWlVB2WuLLRMKX2tRceSw60VKN9O6neYLJBCgTffDrLyGldZm1mHUkRp7wSlhww0qDA1qUra41agtQ6jwPhhOTasycacIu6RMFPMJfQwp1sOuJUpCCoalBNrkDxAuL/aMDzLbzZbebbcQTfStIIxCMmcOmcs1KJLj1JLwipKEoVFAJQWUNnvFRIUS2k3G1ri298TSUtQRZBso38PUT/wBMRJjRU4CWYlQkNuI0rjLFjuT3Vf8AU/8AC2IX8Hn/AMpqL/sj/wAxxOswusQ8u1KQ+6W2GYjzji1kgJASSSfV1xBvg9pKeE1EuOrJI9o4vj/1v4r6mOS/qI/B/wCUWBgwYMVmk1KE/wBr2jjTQnm/leb+ccdTjT+l/wB3AAkqdMjTUt83WFtOBxtaXFBSFDoQQftHrBIOxIxSHFrL3CmJmFUnOma2ItUfSFLQp9KXVDwUpCE38OpG9vViXcf6jLj0iHBYeW21IWrnBJtrAGwPq9WPnzWZb86qypchZW666pSiTfx6fYOmFga7r4mpRjtkSu/iV4ujBUozmk7/AEPU6YHwe+WknOjV7b/Kr93D1kzLnBGr12PHombIkmeFgssuPi7ivABLibLPqsceMsOVVpNQo/ZnJaENh9JWwtp9DgUAeoKCR1x1pUmtnN3Zz406XVU1t2Ppi3TKqhASnMtSsOn8j+7xt5Oq/wBZal+p/d4R5OrdLicHqJmvNEmIw15HiyZst5CQCpTSCTsNyVHYAXJIAG+O9Lz5w8qtap9GptZpkudUWBIiNMtlXNbIUbggWGyFbE3FiOuOR6zg6ijDk6+Tqx9Zan+p/d4PJ1X+stT/AFP7vCquZkydQ63TaJVqlTIVSqi+XCju6Qt5V7AD0XOwva52FzthupvEDhvUykQMw0WTqmogJ5agdT6yQhA231FJAI2JGxwXqcBkhyd/J1X+stT/AFP7vB5Oq/1lqf6n93hDJ4lcM41QVT367Tm5SGHZCmywq4baCy4rzeieWu/93CuRnnh+whS3azTAEJcUoaLlIbZDy7gC4s2dXrHTB63gMsOTfyfV/rLU/wBT+7xjydV/rLU/1P7vGtbzxw+oi3EVetUqEtuWIa0ugAh3SFaenQJUCT0AO5GFM7NeSoLiUS6lTmdRfAUpNk/ItB13vWtZKCFE+jBepwGWHJx8nVf6y1P9T+7wCnVf6y1P9T+7xo9nnIDOVY+aXKtTxR5LvJalBokFzfukBOoHunYgdMd2M25JfgNT0VGCIrqHVpdW0UJCWkha1ElI0gJUk3Nuo9OD1nArU+Tn5Oq/1lqf6n93g8nVf6y1P9T+7wqy/mTJ+YGo7tGnQJqZLbjrRbR1S2QF3FtiCpNwbHcYb6rn3h7S47MifWKew080282pTJspC76Dsnx0n7sHrb2sJ6aV7nbydV/rJU/1P7vB5Oq/1lqf6n93jaVnDIsSFGmyqtTGI8p4MsrcTpC1lIV4jpZSST0FxcjC5qtZXdqyKS1KgrnLeWwGEpBVrQgLUk7bEJIO/hg9bwHqntfzG7ydV/rLU/1P7vGDS6r+VmWpn7eV7mJT2SJ81Y/wxhsl8pSnGEx4DdyQhxRFun7fVhKU3wScIIjlaymcwROwVur1KfAKgpyMp1KEOW6BWhKSRfexNrgYkkKKzDitxo7aG2m0hKEIFgkDYADwGEGYqXTKvSJcZ2HFHLZWUPJADjToF0qQRuPA39VsI+HE+RUsnU+TLcU6+W7LWo3KrG1zitYiWqqUl4XX1JKjFR1I/AkWDBgxeRMX/snGlzzeh83HTGn9L/u4AKm+EHu3TBa3eX+wY8EIYZcmSHJL4aYaUSuxGtW/mpHiT9w8fX74+EL/ACNNPrX+wY8K0pdFQmqeVkOl8pV2XSm4C9K7X3/O0enYHGT8Kb9NxNv0lmNs6FK/c3lpp0a0l+nhl8IHKipc5javQVqBuCPyk7G/gnCWu/K8uT2xySFqUkFe1yLd5I6BJ2sPAAYcqFV4MBipNvSnnDJYcKLM/lradQUnfpdY3/4Yaqs/FXDhMxnFLU2glwlGmyiE7Dffp1x2qKqOackzBNxyuzPodl7L8rMXAnJMeBIaYmQ41IqEcu35alscpwJXbexCSP0g+GONG4c5jpFbi1iDUac1MQX3pTiHZKEyXHO0KS2toL5ZbS48kgkau5hxybCqVR4CZWi0l1DUs0mnKSpZNrJQ0VXsR+SDthmy/lbilTYymRXV96OsBS5YeJd7GG0qUVoKiQ6kKuDbqSDc4xOo02ka1FNJklk5TrjXESTmemzacGalEjRag2+2vmIQ0sklop8SlShv0NjiFVHgnUa9SqXSMxVanOQ6czFhJ7KwpC1x2WnUBRUSbO/KJIPQFN8S7KtDz3HzbGmV2sLmQI7EtkAvIsvU6CyopShPf5YAJva/QDETj5B4oMB5sZl1IfgGC5/HHUpCVhJW4kXJS4NJSlQIsVlXhbCVWUeg3BM6xuDla+L6YM3MUWRMVlep0V6RyCOY9McUvnWHQDVuPuw11f4P0iZVFVGPX2mXXoMuLIQULLay7B7K2vTewUk3J9IsMTGoZZzq/R82w2Z+iZUKbOYhTBMWCXnC4WFAdGtAUhNwL92+FSqJnpmF2Cn1QRWafCcRCUlTX8ZdSolgOJDdko06UqCbbDa2Gq00LJEjsjhZmbypV8wMVWj+WKw1Ljym3WnFRUNvttIBSm9yRyrkHY3thOeC9QCo0ByfTJlIp8aS3EZkNLCnVPRG4xDuk7JAQVXSQbkWta+HOFlzifGrUqeislRkS461h2UhSC2ClLoCOVsnTzCgA3B06irCmoULik09JRBzIt9jSFR1OLZDgWErI1fJWKCopBGxt0IsbrVkGRGxyBmR3JVKpM/MS506BVFzUPOS30KDRbdQloPIIdOnmecTcgWO2G7MnCCXXZWYH362GxUobAjMqK3WmJKFtuOLIUe8lamGgfGwPpwun5f4mituSo2YHnoxBQ00ZLbYQFuM6lWDRBKUB0pvfew8ScK8g0PP9NqqH69U0yGXmSZKEvpUjnFtsawNF/OSrYEJAPTAqsl0IulF9TnSMi5gp+bXczifTVy5i3+1skOctKHOSPk/G4DXj1Jw3Q+FdWOW5NLm1iGtzk0+LHW2yoDlRZCXgVb+coC22wwsg5c4lyKcBWsxntiS1dUNxDYOl5tSik6Dp1JQoEG471rYdY9FzYzCq0eXL8osuVBt+G0qRy1Ja5mpbetKQQPRe/24erIWhAa8z8OarNq9VqVNqUNLlTiTILqJCFFCGpAQNQA6qGg9djcYxlzhQih55pWZItUUpELmpeaVq+WBYDKFdbBYA3PiLYbJtP4jQhEozc+QtU1h5DXLu4hpR1EB91TarhKNCQpSklRBPeJth0h5e4gtzYrT1VdehoqQfe5swKCme2c6wHLCrhACQNVrXBvtY1p2sR9Gp3vbuWbhtqUB9xC3Ir6G3hu3dsED1b7DfxxWud8p5+qdalIok12nIfkoebqCKgs6UJmQ3NJbOws00+AncHUpJsFG63LeWc9R69GqdWmCStU1bz6TNWWm2lKJCEJFrKSDa+4VpTcDFRe1cm/k3ssCUpbocKmlqVdAF1WO+2w2uMRrhN/MeB/cP7TibVL/ADdJ/wBkr9hxCeE38x4H9w/tOMkt8ZH/AMv/ACi5K1F/FfUlmM4MGNpnNdCf7XtHGmgc38rzfzjhh+PmRvrnlz8TZ97HM57yOp3+eWXdNvpNnf8A/bEsrFdHPP8AlRrNFPQ1zVNONEqaX1FyPEejHmrN/wAFqsTau9MpdaisIeWVrbWyogKJubWPTHp34+5G+umXPxRn3sY+PmRj/wCs8ufibPvYhToqlWdaCtJqz7jnLPBQl0R5KT8FLNSkhXxggbi/+Tr/AO+F1E+CnWU1JlVWrkd2IlQLjbLSkqWL7pub2uPHHqZvPmRg2kfHLLg2H9Zs+9jb4+ZG+ueXPxNn3saniKzXUpVKmjpSXq3TadHp8Sm01mNHbS0y2grCUISLJSB4AAWwr8qZi+ZQPaXhB8e8jn/1ll38TZ97Gfj3kf65Zd/E2fexl0n3L86F3lTMXzOB7S8HlPMXzOB7S8Ifj3kf645d/E2fexkZ6yR9ccu/ibPvYNJ9wzoXCp5h+ZwPaXjBqeYvmcD2l4RfHrJH1xy7+JM+9jPx5yR9cMvfiTPvYWk+486FnlTMXzKB7S8HlPMXzOB7S8I/jxkk9M4Zf/EmfewfHjJP1vy/+JM+9g0n3FqIWeU8xfM4HtLweU8xfM4HtLwk+O+Svrdl/wDEmfexn475L8M3Zf8AxFn3sGk+4ai5FXlTMXzKB7S8HlTMPzOB7S8Jfjtkv620D8RZ97Ac65M+tlA/EWvewaT7hqLlCrypmL5lA9peDypmL5lA9peEozpk362UH8Ra97B8dMnfWug/iLXvYek+4akeUKvKmYvmUD2l4PKmYvmUD2l4S/HPJ31roP4i172M/HLJ/wBa6F+INe9g0n3Fqx5RyrTuZqpT3aegQ4aJCS2483qK0oOx0+g28cOWXqYzR6THp7F9DKNIv1OEXxyyh9aqF+INe9g+OOUPrVQ/xBr3sRjh0p57b9AdZNZb7D7gwx/HHKP1pof4g172D44ZR+tND/EGvexblfBDPHk+XOAWxm2C2O8c0VUeCup1eHTWlpQuU+hhKldAVqCQT9+JBXci1Wn1BmHGcYmKfKktnVySpSV6CkBzTqJVsLXv4Yj1LmPU6pxahH086K8h5vULjUlQIv6rjEmhcRMwxp6p2qO5IUQS4pKgSA4VhJKVAqSCTsbi22MWJ9KUk6FrcMvpaNrVLjevKVUQhl8NfxdxLJ5iloSSXUpICUlV17KHT9NsdHsnV9E4xmIJfJkmO2EuI1qOpSQSkKJSLoVudhY747Rs9V1iG5Ea7KG3G2WlfJndLQSE7XsTZA3IJG9rY7U7PFSarqKjIbZWlTwceQhFtSdbilJF7ix5qx9mKW8euiiTthvFsRNZVrBlPRltMtONQlTjrfRpUyPykqBIN/DfCuqZNrMCZyNDLrZTq54fQlsDSknUSqyD3gLKt1HpGCoZrcVVe00+I0zHFP8AJ/JcFwpog3vbp19N9hud8dUZ4riZjkpCmULcN1hvWi/cSm10qChshPQj7tsPNjnaSS6dO/zK2sNum2bUHJlQqkWc8XURTCkdneS4hRCFgG5WoAhCRaxUdhhHCy3WJsZMmLGbdaKFOFQkN9xKQCoq73csCD3rbb9MKabnGpw1SVBiG+p+aJ2p1skoeF7KTYjpfxvjoM6Vk04U+zHI7KuLayjZCkpSbAqsDZI6AC9zbD/rVN2tbb9ufMr/AKZxV73HCkcPKvU8nRMwQXozqpTzqW45ebRobaAK3XFrUA2kEpF1bXI3uQC25gylmDL7aVVun9hUt5bCW3Hm+YVoNldwK1WB/KtY+BwpomdqtTKTHpLceBJgNIfbXHkMlSXkOlKlJVYg7KQhQIIIKRvjvmHPtczFXKbWauiFKkQJBfbQti7a7uBehab2KNgm35u2Nqz37GSWnbuL8y8Mcx0SrM03+JyHFQEzHnO1NNNsDUlC0LWtQSFIWpKDv1OE8vhznOHE7VJoqmm+aGTqkNakq5vKuU6rhPM7uojTe2++HP8AhVrtQZqCcyMxa25IYcbaVJbvpK5DLykqIIOgco2SCLE3GHGpcZK4+mlyI8KEmoxnA9Jluta1PKTK7SlA37resIJA37o3tiKdXhBJUeWR2Pw8ze8620zSUvF1xDbSmpbK0uqUARoUlZChY3JBIACibBJI7xuH9Z8oUiBMLMV6qVRunM3WFpusNlLgUklKkEODdJPQ4WyeLWcHq5TqymQw3Mp7/OZcCVqUe4UFKlKUVKBQSk3N9+t98cJ/EjMtRrNNq0x1p6RTZ7c6NzNbmlaNGlJK1FSk9wdST13xJanjYplo+FxTWOGNfpMec7KXFCo1WRTEJLoSHlKQpYdCiQkN2Tuomwvvaxwkd4e5vZhyZi6MVR4yFOOLRJaXdCUpUpaQlRK0hKkklNwAQemHB3ivm16dFmPuxXnIqgprW2e6RzrWUFBQI567EG4smxFhjefxVzRPDvPEK7rElhR5alEpfaS05upRJOlIsSSb7m+EtXsRloeFxFTMh1eRBrUyYWYDdJjOurDrrepxxt0MltIKhvrNri/quSAQ8P8ANqXCg0tBOlJQpMtkodKtQSltQXZxRKFDSklV0nbHSdxDrcxclSotMZEkfKpajd1Su0IkFRCiQSXEAnwIuLYcq7xYzNXVr8rx6ZNaIBQ0+yp1Daxr0rAWo3I5irBVx022GD1vYrksP3EL3DrNjUuPFRAakrkBPKLEltSSSzztN77EN3OOjPD/ADGuGl3srfOU5pDfaWdKUhhT5UtfMsizaSqyrbYU07ilmWGUKaZpi1NpQG1ORyShSWSxrHe6lslJ8OhsCL4SjPtd7BKiWiaJWvmHlG/eiKim2/8Aq1n9O/qxL1vYraw/c1OQs2iPMkeSSWYbbjryxIaI0NpC1rT3u+kBSbqTcbgdSMR5OLBpfE1UfKdQpkqmNyKhIhvQWZFgA0062htQ9PRF/Hf0C4NepG2Jwcn7RnrKmrZGdBjdIxpjojFhlZ//2Q==",
+        "password": "$2b$10$Jx40i7NgN36AMEl3Ior4qu9aukrlAQliQenxhzuFBLg3Vx5V45jP6",
         "isActive": true,
         "isSuperAdmin": false,
         "createdAt": "2026-01-01T00:00:00.000Z",
-        "lastLoginAt": "2026-11-13T10:10:48.747Z"
+        "lastLoginAt": "2026-11-27T17:26:25.608Z"
       },
       {
         "id": "usr_prod",
         "username": "mahmud.prod",
         "name": "Mahmud Hasan",
         "email": "production@garmentserp.com",
-        "role": "PRODUCTION_HEAD",
+        "role": "Buyer Representative",
         "department": "Sewing & Assembly Lines",
         "designation": "Chief Production Officer (CPO)",
         "phone": "+880 1744-567890",
@@ -4830,10 +7850,11 @@
         "language": "English (US)",
         "bio": "Industrial Production Engineer with 18+ years leading high-volume garment manufacturing lines, SMV optimization, and line balancing.",
         "avatarUrl": "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&h=100&fit=crop&crop=face",
-        "password": "prod",
+        "password": "$2b$10$Fp/UCxdiI8JgJ2c.LxyTReTPispPTG0YDHiX0EyzNbVQSI6f/jH7G",
         "isActive": true,
         "isSuperAdmin": false,
-        "createdAt": "2026-01-01T00:00:00.000Z"
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "lastLoginAt": "2026-11-27T17:36:50.440Z"
       },
       {
         "id": "usr_operator",
@@ -4852,10 +7873,11 @@
         "language": "Bengali / English",
         "bio": "Sewing Line Quality Auditor specializing in seam puckering detection, broken stitch analysis, and traffic light QC inspection.",
         "avatarUrl": "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=100&h=100&fit=crop&crop=face",
-        "password": "op",
+        "password": "$2b$10$chLbZ.pf0x2.QV8gbeMeeeWNnyjf5E/qifHW8XKsTR70T529j3UUi",
         "isActive": true,
         "isSuperAdmin": false,
-        "createdAt": "2026-01-01T00:00:00.000Z"
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "lastLoginAt": "2026-11-27T17:19:41.219Z"
       }
     ],
     "controlled_documents": [
@@ -4996,7 +8018,49 @@
         "completionEvidenceImages": []
       }
     ],
-    "incoming_qc_lots": [],
+    "incoming_qc_lots": [
+      {
+        "id": "iqc-1795804154495",
+        "lotNumber": "LOT-HG-480",
+        "inventoryItemId": "inv-mwza9019-0549b397ae",
+        "inventorySku": "SKU-FB-8840",
+        "materialCategory": "FABRIC",
+        "materialName": "100% Combed Cotton Single Jersey (180 GSM)",
+        "materialType": "FABRIC",
+        "supplierName": "Pacific Textiles Mills Ltd",
+        "poNumber": "PO-EXP-8975",
+        "styleNumber": "STY-TS-2026",
+        "receivedQuantity": 2100,
+        "unit": "Meters",
+        "inspectedQuantity": 210,
+        "inspectionMethod": "ASTM_D5430_4_POINT",
+        "aqlStandard": "ASTM D5430 4-Point System (Limit: 28 pts/100 sq.yd)",
+        "pointsPer100SqYd": 14,
+        "actualGsm": 180,
+        "targetGsm": 180,
+        "gsmVariancePercent": 0,
+        "rollWidthInches": 60,
+        "deltaE": 0.65,
+        "bowingPercent": 1,
+        "rollsInspected": 5,
+        "washTestRequired": false,
+        "shadeBandGroup": "Band A (Primary Standard Lot)",
+        "shadeRatingGreyScale": 4.5,
+        "shadeRollToRoll": "GOOD",
+        "shadeStatus": "APPROVED",
+        "moistureContentPercent": 7.8,
+        "moistureStatus": "NORMAL",
+        "moistureTestMethod": "Aqua-Boy TEM-I Digital Moisture Meter",
+        "defectCount": 0,
+        "defectsList": [],
+        "result": "ACCEPTED",
+        "qualityGradeAssigned": "GRADE_A",
+        "inspectorName": "Kazi Farhan (Senior QC)",
+        "inspectionDate": "2026-11-27",
+        "shadeEvaluation": "MATCH_APPROVED_SWATCH",
+        "notes": ""
+      }
+    ],
     "production_lines": [
       {
         "id": "line-1792939003660",
@@ -5760,7 +8824,7 @@
         "desiredDirection": "HIGHER_IS_BETTER",
         "toleranceThreshold": 0.5,
         "description": "Evaluates production efficiency and fabric conversion from raw cut parts to final shipped export boxes.",
-        "lastUpdated": "2026-09-22",
+        "lastUpdated": "2026-11-27",
         "history": [
           {
             "id": "h-301",
@@ -5815,14 +8879,14 @@
         "targetValue": 1,
         "unit": "% of FOB",
         "benchmark": "< 1.2% Six Sigma Enterprise",
-        "status": "ON_TRACK",
+        "status": "AT_RISK",
         "trend": "DOWN",
         "frequency": "MONTHLY",
         "formula": "((Appraisal Cost + Prevention Cost + Internal Failure + External Claims) / Total FOB Turnover) * 100",
         "desiredDirection": "LOWER_IS_BETTER",
         "toleranceThreshold": 0.2,
         "description": "Tracks full enterprise expenditure on defect prevention, lab tests, inspection labor, scrap, and customer allowances.",
-        "lastUpdated": "2026-09-20",
+        "lastUpdated": "2026-11-27",
         "history": [
           {
             "id": "h-401",
@@ -6776,6 +9840,642 @@
         ],
         "createdAt": "2023-08-20T08:00:00Z",
         "updatedAt": "2026-09-24T09:15:00Z"
+      }
+    ],
+    "erp_active_sessions": [
+      {
+        "id": "e789149a-e2a3-419e-91a0-620ee8aac5ab",
+        "userId": "usr_admin",
+        "username": "admin",
+        "userName": "Admin User",
+        "role": "Super Admin",
+        "device": "Windows Workstation",
+        "deviceType": "desktop",
+        "ipAddress": "127.0.0.1",
+        "location": "Host PC Console",
+        "loginTime": "2026-11-28T17:44:42.654Z",
+        "lastActiveAt": "2026-11-28T17:44:42.654Z",
+        "revoked": false
+      },
+      {
+        "id": "c04ab31b-5d79-4d35-855d-f139aac46c40",
+        "userId": "usr_admin",
+        "username": "admin",
+        "userName": "Admin User",
+        "role": "Super Admin",
+        "device": "Mobile Floor Device",
+        "deviceType": "mobile",
+        "ipAddress": "192.168.0.105",
+        "location": "LAN (192.168.0.105)",
+        "loginTime": "2026-11-28T16:54:13.688Z",
+        "lastActiveAt": "2026-11-28T16:54:13.688Z",
+        "revoked": false
+      },
+      {
+        "id": "73f394c9-454a-4197-af56-3bd52c3ae613",
+        "userId": "usr_admin",
+        "username": "admin",
+        "userName": "Admin User",
+        "role": "Super Admin",
+        "device": "Windows Workstation",
+        "deviceType": "desktop",
+        "ipAddress": "127.0.0.1",
+        "location": "Host PC Console",
+        "loginTime": "2026-11-28T16:28:14.524Z",
+        "lastActiveAt": "2026-11-28T16:28:14.524Z",
+        "revoked": false
+      },
+      {
+        "id": "784cd383-210a-4258-8fa0-6ea44c040296",
+        "userId": "usr_inspector",
+        "username": "rafiq.wh",
+        "userName": "Rafiqul Islam",
+        "role": "Inspector",
+        "device": "Windows Workstation",
+        "deviceType": "desktop",
+        "ipAddress": "127.0.0.1",
+        "location": "Host PC Console",
+        "loginTime": "2026-11-28T14:13:11.360Z",
+        "lastActiveAt": "2026-11-28T14:13:11.360Z",
+        "revoked": false
+      },
+      {
+        "id": "2d157c98-f0c4-4fcd-9e80-cc507687e2ac",
+        "userId": "usr_admin",
+        "username": "admin",
+        "userName": "Admin User",
+        "role": "Super Admin",
+        "device": "Windows Workstation",
+        "deviceType": "desktop",
+        "ipAddress": "127.0.0.1",
+        "location": "Host PC Console",
+        "loginTime": "2026-11-28T14:13:00.900Z",
+        "lastActiveAt": "2026-11-28T14:13:00.900Z",
+        "revoked": false
+      },
+      {
+        "id": "4747a02e-e974-4304-b5d5-4bf22153592c",
+        "userId": "usr_admin",
+        "username": "admin",
+        "userName": "Admin User",
+        "role": "Super Admin",
+        "device": "Windows Workstation",
+        "deviceType": "desktop",
+        "ipAddress": "127.0.0.1",
+        "location": "Host PC Console",
+        "loginTime": "2026-11-28T14:12:55.171Z",
+        "lastActiveAt": "2026-11-28T14:12:55.171Z",
+        "revoked": false
+      },
+      {
+        "id": "f7484044-cb1b-4b3f-8bd9-355b70e31043",
+        "userId": "usr_inspector",
+        "username": "rafiq.wh",
+        "userName": "Rafiqul Islam",
+        "role": "Inspector",
+        "device": "Windows Workstation",
+        "deviceType": "desktop",
+        "ipAddress": "127.0.0.1",
+        "location": "Host PC Console",
+        "loginTime": "2026-11-28T14:12:48.656Z",
+        "lastActiveAt": "2026-11-28T14:12:48.656Z",
+        "revoked": false
+      },
+      {
+        "id": "d406d60f-8a4a-45d5-b24f-60ef8ee1eda2",
+        "userId": "usr_admin",
+        "username": "admin",
+        "userName": "Admin User",
+        "role": "Super Admin",
+        "device": "Windows Workstation",
+        "deviceType": "desktop",
+        "ipAddress": "127.0.0.1",
+        "location": "Host PC Console",
+        "loginTime": "2026-11-28T14:11:30.471Z",
+        "lastActiveAt": "2026-11-28T14:11:30.471Z",
+        "revoked": false
+      },
+      {
+        "id": "0aa0f778-ef17-46cf-af90-1d99add37bd1",
+        "userId": "usr_admin",
+        "username": "admin",
+        "userName": "Admin User",
+        "role": "Super Admin",
+        "device": "Mobile Floor Device",
+        "deviceType": "mobile",
+        "ipAddress": "192.168.0.105",
+        "location": "LAN (192.168.0.105)",
+        "loginTime": "2026-11-28T14:04:20.202Z",
+        "lastActiveAt": "2026-11-28T14:04:20.202Z",
+        "revoked": false
+      },
+      {
+        "id": "e66828b5-eafc-42f7-866b-b44c81f90401",
+        "userId": "usr_admin",
+        "username": "admin",
+        "userName": "Admin User",
+        "role": "Super Admin",
+        "device": "Windows Workstation",
+        "deviceType": "desktop",
+        "ipAddress": "127.0.0.1",
+        "location": "Host PC Console",
+        "loginTime": "2026-11-28T13:05:00.308Z",
+        "lastActiveAt": "2026-11-28T13:05:00.308Z",
+        "revoked": false
+      },
+      {
+        "id": "4a3f6f3d-4423-428e-872d-d620c08ef1aa",
+        "userId": "usr_admin",
+        "username": "admin",
+        "userName": "Admin User",
+        "role": "Super Admin",
+        "device": "Mobile Floor Device",
+        "deviceType": "mobile",
+        "ipAddress": "192.168.0.101",
+        "location": "LAN (192.168.0.101)",
+        "loginTime": "2026-11-27T18:36:55.743Z",
+        "lastActiveAt": "2026-11-27T18:36:55.743Z",
+        "revoked": false
+      },
+      {
+        "id": "ffd3a059-5884-437f-a4a1-b21c1066b05d",
+        "userId": "usr_admin",
+        "username": "admin",
+        "userName": "Admin User",
+        "role": "Super Admin",
+        "device": "Windows Workstation",
+        "deviceType": "desktop",
+        "ipAddress": "127.0.0.1",
+        "location": "Host PC Console",
+        "loginTime": "2026-11-27T17:37:33.422Z",
+        "lastActiveAt": "2026-11-27T17:37:33.422Z",
+        "revoked": false
+      },
+      {
+        "id": "cd5551ce-3c62-4ec2-8f54-88878beba34d",
+        "userId": "usr_prod",
+        "username": "mahmud.prod",
+        "userName": "Mahmud Hasan",
+        "role": "Buyer Representative",
+        "device": "Windows Workstation",
+        "deviceType": "desktop",
+        "ipAddress": "127.0.0.1",
+        "location": "Host PC Console",
+        "loginTime": "2026-11-27T17:36:50.441Z",
+        "lastActiveAt": "2026-11-27T17:36:50.441Z",
+        "revoked": false
+      },
+      {
+        "id": "15197ada-684f-48e8-8788-b04edad3c2ea",
+        "userId": "usr_admin",
+        "username": "admin",
+        "userName": "Admin User",
+        "role": "Super Admin",
+        "device": "Windows Workstation",
+        "deviceType": "desktop",
+        "ipAddress": "127.0.0.1",
+        "location": "Host PC Console",
+        "loginTime": "2026-11-27T17:35:09.238Z",
+        "lastActiveAt": "2026-11-27T17:35:09.238Z",
+        "revoked": false
+      },
+      {
+        "id": "eda51111-936a-42cf-b7ec-bbd0ecc2c0f7",
+        "userId": "usr_inspector",
+        "username": "rafiq.wh",
+        "userName": "Rafiqul Islam",
+        "role": "Inspector",
+        "device": "Windows Workstation",
+        "deviceType": "desktop",
+        "ipAddress": "127.0.0.1",
+        "location": "Host PC Console",
+        "loginTime": "2026-11-27T17:26:25.609Z",
+        "lastActiveAt": "2026-11-27T17:26:25.609Z",
+        "revoked": false
+      },
+      {
+        "id": "31b43c5f-8c3c-4015-ae96-b1f51bfd18db",
+        "userId": "usr_admin",
+        "username": "admin",
+        "userName": "Admin User",
+        "role": "Super Admin",
+        "device": "Windows Workstation",
+        "deviceType": "desktop",
+        "ipAddress": "127.0.0.1",
+        "location": "Host PC Console",
+        "loginTime": "2026-11-27T17:19:55.602Z",
+        "lastActiveAt": "2026-11-27T17:19:55.602Z",
+        "revoked": false
+      },
+      {
+        "id": "06595a35-3670-47da-823c-58107c6a0108",
+        "userId": "usr_operator",
+        "username": "shirin.op",
+        "userName": "Shirin Akter",
+        "role": "Viewer",
+        "device": "Windows Workstation",
+        "deviceType": "desktop",
+        "ipAddress": "127.0.0.1",
+        "location": "Host PC Console",
+        "loginTime": "2026-11-27T17:19:41.221Z",
+        "lastActiveAt": "2026-11-27T17:19:41.221Z",
+        "revoked": false
+      },
+      {
+        "id": "8a575ac4-f0dc-4535-a9a7-d8dbac1a6981",
+        "userId": "usr_qa",
+        "username": "tania.qa",
+        "userName": "Tania Ahmed",
+        "role": "QC Manager",
+        "device": "Windows Workstation",
+        "deviceType": "desktop",
+        "ipAddress": "127.0.0.1",
+        "location": "Host PC Console",
+        "loginTime": "2026-11-27T17:19:01.902Z",
+        "lastActiveAt": "2026-11-27T17:19:01.902Z",
+        "revoked": false
+      },
+      {
+        "id": "32161171-0389-4e0f-83ca-2848601d5551",
+        "userId": "usr_admin",
+        "username": "admin",
+        "userName": "Admin User",
+        "role": "Super Admin",
+        "device": "Windows Workstation",
+        "deviceType": "desktop",
+        "ipAddress": "127.0.0.1",
+        "location": "Host PC Console",
+        "loginTime": "2026-11-27T17:15:36.004Z",
+        "lastActiveAt": "2026-11-27T17:15:36.004Z",
+        "revoked": false
+      }
+    ],
+    "inventory_issue_records": [
+      {
+        "id": "siv-1795804765640",
+        "sivNumber": "SIV-2026-3945",
+        "date": "2026-11-27",
+        "itemId": "inv-mwza9019-0549b397ae",
+        "sku": "SKU-FB-8840",
+        "category": "FABRIC",
+        "itemName": "100% Combed Cotton Single Jersey (180 GSM)",
+        "issuedTo": "SEWING_LINE",
+        "departmentDetail": "Sewing Line 05 (Precision Knit) (Sewing Floor • Unit 01 (Dhaka Complex))",
+        "poNumber": "PO-EXP-8975",
+        "styleNumber": "STY-TS-2026",
+        "buyerName": "H&M Hennes & Mauritz",
+        "requisitionNumber": "REQ-8007",
+        "issuedQty": 100,
+        "unit": "Meters",
+        "issuedBy": "Admin User",
+        "receivedByFloor": "Faruk Ahmed",
+        "purpose": "Bulk production material requisition",
+        "notes": "",
+        "approvalStatus": "APPROVED",
+        "approvedBy": "Admin User",
+        "approvedById": "usr_admin",
+        "approvedByRole": "Super Admin",
+        "approvedAt": "2026-11-27 18:39",
+        "approvalNotes": "Requisition verified against production line quota. Authorized for dispatch."
+      },
+      {
+        "id": "siv-1795804176183",
+        "sivNumber": "SIV-2026-9722",
+        "date": "2026-11-27",
+        "itemId": "inv-mwza9019-0549b397ae",
+        "sku": "SKU-FB-8840",
+        "category": "FABRIC",
+        "itemName": "100% Combed Cotton Single Jersey (180 GSM)",
+        "issuedTo": "SEWING_LINE",
+        "departmentDetail": "Sewing Line 01 (Knit Tops) (Sewing Floor • Unit 01 (Dhaka Complex))",
+        "poNumber": "PO-EXP-8975",
+        "styleNumber": "STY-TS-2026",
+        "buyerName": "H&M Hennes & Mauritz",
+        "requisitionNumber": "REQ-3415",
+        "issuedQty": 100,
+        "unit": "Meters",
+        "issuedBy": "Admin User",
+        "receivedByFloor": "Kabir Hossain",
+        "purpose": "Bulk production material requisition",
+        "notes": "",
+        "approvalStatus": "APPROVED",
+        "approvedBy": "Admin User",
+        "approvedById": "usr_admin",
+        "approvedByRole": "Super Admin",
+        "approvedAt": "2026-11-27 18:29",
+        "approvalNotes": "Requisition verified against production line quota. Authorized for dispatch."
+      }
+    ],
+    "inventory_receive_records": [
+      {
+        "id": "grn-1795804668043-679",
+        "grnNumber": "GRN-2026-3091",
+        "date": "2026-11-27",
+        "itemId": "inv-mwza9019-0549b397ae",
+        "sku": "SKU-FB-8840",
+        "category": "FABRIC",
+        "itemName": "100% Combed Cotton Single Jersey (180 GSM)",
+        "supplierName": "Pacific Textiles Mills Ltd",
+        "poNumber": "PO-EXP-8975",
+        "styleNumber": "STY-TS-2026",
+        "buyerOrderId": "ord-1792643359369",
+        "buyerName": "H&M Hennes & Mauritz",
+        "bomItemId": "bom-init-2",
+        "challanNumber": "CH-48177",
+        "receivedQty": 100,
+        "unit": "Meters",
+        "rollsReceived": 10,
+        "batchLot": "LOT-HG-480",
+        "qcStatus": "QUARANTINE",
+        "qualityGrade": "PENDING",
+        "warehouseLocation": "WH-R02-B05",
+        "receivedBy": "Admin User",
+        "inspectedBy": "Admin User",
+        "notes": "",
+        "approvalStatus": "APPROVED",
+        "approvedBy": "Admin User",
+        "approvedById": "usr_admin",
+        "approvedByRole": "Super Admin",
+        "approvedAt": "2026-11-27 18:38",
+        "approvalNotes": "Physical fabric/raw material inspection passed. Authorized for inventory intake."
+      },
+      {
+        "id": "grn-1795804082024-874",
+        "grnNumber": "GRN-2026-2908",
+        "date": "2026-11-27",
+        "itemId": "inv-mwza9019-0549b397ae",
+        "sku": "SKU-FB-8840",
+        "category": "FABRIC",
+        "itemName": "100% Combed Cotton Single Jersey (180 GSM)",
+        "supplierName": "Pacific Textiles Mills Ltd",
+        "poNumber": "PO-EXP-8975",
+        "styleNumber": "STY-TS-2026",
+        "buyerOrderId": "ord-1792643359369",
+        "buyerName": "H&M Hennes & Mauritz",
+        "bomItemId": "bom-init-2",
+        "challanNumber": "CH-75383",
+        "receivedQty": 1000,
+        "unit": "Meters",
+        "rollsReceived": 10,
+        "batchLot": "LOT-HG-480",
+        "qcStatus": "QUARANTINE",
+        "qualityGrade": "PENDING",
+        "warehouseLocation": "WH-R02-B05",
+        "receivedBy": "Admin User",
+        "inspectedBy": "Admin User",
+        "notes": "",
+        "approvalStatus": "APPROVED",
+        "approvedBy": "Admin User",
+        "approvedById": "usr_admin",
+        "approvedByRole": "Super Admin",
+        "approvedAt": "2026-11-27 18:28",
+        "approvalNotes": "Physical fabric/raw material inspection passed. Authorized for inventory intake."
+      },
+      {
+        "id": "grn-1795803835961-789",
+        "grnNumber": "GRN-2026-4533",
+        "date": "2026-11-27",
+        "itemId": "inv-mwza9019-0549b397ae",
+        "sku": "SKU-FB-8840",
+        "category": "FABRIC",
+        "itemName": "100% Combed Cotton Single Jersey (180 GSM)",
+        "supplierName": "Pacific Textiles Mills Ltd",
+        "poNumber": "PO-EXP-8975",
+        "styleNumber": "STY-TS-2026",
+        "buyerOrderId": "ord-1792643359369",
+        "buyerName": "H&M Hennes & Mauritz",
+        "bomItemId": "bom-init-2",
+        "challanNumber": "CH-38383",
+        "receivedQty": 1000,
+        "unit": "Meters",
+        "rollsReceived": 10,
+        "batchLot": "LOT-HG-480",
+        "qcStatus": "QUARANTINE",
+        "qualityGrade": "PENDING",
+        "warehouseLocation": "WH-R02-B05",
+        "receivedBy": "Admin User",
+        "inspectedBy": "Admin User",
+        "notes": "",
+        "approvalStatus": "APPROVED",
+        "approvedBy": "Admin User",
+        "approvedById": "usr_admin",
+        "approvedByRole": "Super Admin",
+        "approvedAt": "2026-11-27 18:28",
+        "approvalNotes": "Physical fabric/raw material inspection passed. Authorized for inventory intake."
+      },
+      {
+        "id": "grn-1795803020412",
+        "grnNumber": "GRN-2026-2128",
+        "date": "2026-11-27",
+        "itemId": "inv-0412",
+        "sku": "SKU-FB-8840",
+        "category": "FABRIC",
+        "itemName": "100% Combed Cotton Single Jersey (180 GSM)",
+        "supplierName": "Pacific Textiles Mills Ltd",
+        "poNumber": "PO-EXP-8975",
+        "styleNumber": "STY-TS-2026",
+        "buyerOrderId": "ord-1792643359369",
+        "buyerName": "H&M Hennes & Mauritz",
+        "bomItemId": "bom-init-2",
+        "bomItemCode": "THR-POLY-120",
+        "challanNumber": "CH-86416",
+        "receivedQty": 100,
+        "unit": "Meters",
+        "rollsReceived": 10,
+        "batchLot": "LOT-HG-480",
+        "qcStatus": "QUARANTINE",
+        "qualityGrade": "PENDING",
+        "warehouseLocation": "WH-R02-B05",
+        "receivedBy": "Rafiqul Islam (Store Officer)",
+        "inspectedBy": "Kazi Farhan (Senior QC)",
+        "notes": "GRN linked to BOM line [THR-POLY-120] Spun Polyester Sewing Thread 120s. Auto-sync to Buyer Order PO-EXP-8975.",
+        "approvalStatus": "APPROVED",
+        "approvedBy": "Admin User",
+        "approvedById": "usr_admin",
+        "approvedByRole": "Super Admin",
+        "approvedAt": "2026-11-27 18:15",
+        "approvalNotes": "Physical fabric/raw material inspection passed. Authorized for inventory intake."
+      }
+    ],
+    "erp_buyers_list": [
+      {
+        "id": "byr-01",
+        "code": "BYR-HM",
+        "name": "H&M Hennes & Mauritz",
+        "brandDivision": "Divided & H&M Basics",
+        "country": "Sweden",
+        "segment": "FAST_FASHION",
+        "aqlStandard": "AQL 1.5 Major / 4.0 Minor",
+        "complianceRating": "A+",
+        "auditScore": 96.5,
+        "contactPerson": "Karin Lindqvist (Country Merchandiser)",
+        "email": "karin.lindqvist@hm-sourcing.se",
+        "phone": "+46 8 796 5500",
+        "merchandiserName": "Farhan Rahman (Senior Merchandiser)",
+        "merchandiserEmail": "farhan.merchandising@texexport.com",
+        "merchandiserPhone": "+880 1711 982341",
+        "paymentTerms": "LC 60 Days / Open Account",
+        "activeOrdersCount": 4,
+        "totalOrderUnits": 145000,
+        "totalFobValueUSD": 703250,
+        "passRatePercent": 98.4,
+        "logoUrl": "https://images.unsplash.com/photo-1544816155-12df9643f363?w=150&auto=format&fit=crop&q=60",
+        "specialProtocols": [
+          "Chemical Restrictions per H&M RSL 2026",
+          "Needle Broken Part Tracking 9-point rule",
+          "Child Labor & HIGG FEM Level 3",
+          "Barcode 128 Carton Label Verification"
+        ],
+        "status": "ACTIVE"
+      },
+      {
+        "id": "byr-02",
+        "code": "BYR-ITX",
+        "name": "Inditex / Zara",
+        "brandDivision": "Zara Man & Pull&Bear",
+        "country": "Spain",
+        "segment": "FAST_FASHION",
+        "aqlStandard": "Inditex The List AQL 1.5 Strict",
+        "complianceRating": "A+",
+        "auditScore": 98,
+        "contactPerson": "Alejandro Morales (Global QA Lead)",
+        "email": "alejandro.morales@inditex.com",
+        "phone": "+34 981 185 400",
+        "merchandiserName": "Tanvir Hossain (Denim Merchandiser)",
+        "merchandiserEmail": "tanvir.denim@texexport.com",
+        "merchandiserPhone": "+880 1819 443210",
+        "paymentTerms": "CAD / TT 45 Days",
+        "activeOrdersCount": 3,
+        "totalOrderUnits": 88000,
+        "totalFobValueUSD": 985600,
+        "passRatePercent": 99.1,
+        "logoUrl": "https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=150&auto=format&fit=crop&q=60",
+        "specialProtocols": [
+          "Clear to Wear (CTW) & Safe to Wear (STW)",
+          "100% Metal Detection in Closed QC Tunnel",
+          "Shade Sorting 4-5 on Gray Scale",
+          "Sustainable Cotton Traceability (Better Cotton)"
+        ],
+        "status": "ACTIVE"
+      },
+      {
+        "id": "byr-03",
+        "code": "BYR-PVH",
+        "name": "PVH Tommy Hilfiger",
+        "brandDivision": "Tommy Hilfiger Sport & Tailored",
+        "country": "USA",
+        "segment": "PREMIUM_APPAREL",
+        "aqlStandard": "PVH Global QA Manual AQL 1.5",
+        "complianceRating": "A",
+        "auditScore": 94.2,
+        "contactPerson": "Marcus Vance (Senior Regional QA)",
+        "email": "marcus.vance@pvh.com",
+        "phone": "+1 212 381 3500",
+        "merchandiserName": "Nusrat Jahan (Knitwear Merchandiser)",
+        "merchandiserEmail": "nusrat.jahan@texexport.com",
+        "merchandiserPhone": "+880 1912 776543",
+        "paymentTerms": "LC at Sight / Wire Transfer",
+        "activeOrdersCount": 2,
+        "totalOrderUnits": 62000,
+        "totalFobValueUSD": 489800,
+        "passRatePercent": 97.6,
+        "logoUrl": "https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=150&auto=format&fit=crop&q=60",
+        "specialProtocols": [
+          "Flat-Knit Collar Wash & Torque Resistance",
+          "Embroidery Backing Softness Audit",
+          "RFID Tag Encoding Compliance",
+          "Color Fastness to Perspiration Grade 4.0"
+        ],
+        "status": "ACTIVE"
+      },
+      {
+        "id": "byr-04",
+        "code": "BYR-LSCO",
+        "name": "Levi Strauss & Co",
+        "brandDivision": "Levi 511 & Signature Denim",
+        "country": "USA",
+        "segment": "DENIM_CASUAL",
+        "aqlStandard": "Levi Strauss Global Standard AQL 2.5",
+        "complianceRating": "A+",
+        "auditScore": 97.2,
+        "contactPerson": "Elena Rostova (Quality Operations)",
+        "email": "elena.rostova@levi.com",
+        "phone": "+1 415 501 6000",
+        "merchandiserName": "Kamrul Hasan (Bottoms Merchandiser)",
+        "merchandiserEmail": "kamrul.hasan@texexport.com",
+        "merchandiserPhone": "+880 1713 554321",
+        "paymentTerms": "Open Account 60 Days",
+        "activeOrdersCount": 2,
+        "totalOrderUnits": 35000,
+        "totalFobValueUSD": 787500,
+        "passRatePercent": 98.9,
+        "logoUrl": "https://images.unsplash.com/photo-1576995853123-5a10305d93c0?w=150&auto=format&fit=crop&q=60",
+        "specialProtocols": [
+          "100% Broken Needle Search and Lock System",
+          "Wet Processing Effluent Water Clearance",
+          "Rivets and Shank Button Pull-Strength > 90N",
+          "Zipper Cross-Seam Strength Standard"
+        ],
+        "status": "ACTIVE"
+      },
+      {
+        "id": "byr-05",
+        "code": "BYR-DEC",
+        "name": "Decathlon Sport",
+        "brandDivision": "Kalenji Running & Quechua Outing",
+        "country": "France",
+        "segment": "SPORTSWEAR",
+        "aqlStandard": "Decathlon Quality Matrix Level 2",
+        "complianceRating": "A",
+        "auditScore": 95,
+        "contactPerson": "Julien Bernard (Supply Chain Lead)",
+        "email": "julien.bernard@decathlon.com",
+        "phone": "+33 3 20 33 50 00",
+        "merchandiserName": "Zubair Al-Mamun (Sportswear Desk)",
+        "merchandiserEmail": "zubair.sports@texexport.com",
+        "merchandiserPhone": "+880 1618 339012",
+        "paymentTerms": "LC 60 Days",
+        "activeOrdersCount": 3,
+        "totalOrderUnits": 120000,
+        "totalFobValueUSD": 768000,
+        "passRatePercent": 99.4,
+        "logoUrl": "https://images.unsplash.com/photo-1517838277536-f5f99be501cd?w=150&auto=format&fit=crop&q=60",
+        "specialProtocols": [
+          "Poly-Spandex Stretch Recovery Test > 90%",
+          "Anti-Pilling ISO 12945-2 Grade 4.0",
+          "Moisture Management Wicking < 3 sec",
+          "Eco-Design Recycled PET Certification"
+        ],
+        "status": "ACTIVE"
+      },
+      {
+        "id": "byr-06",
+        "code": "BYR-MS",
+        "name": "Marks & Spencer",
+        "brandDivision": "M&S Collection & Autograph",
+        "country": "United Kingdom",
+        "segment": "PREMIUM_APPAREL",
+        "aqlStandard": "M&S Plan A Quality Manual AQL 1.0",
+        "complianceRating": "A+",
+        "auditScore": 98.5,
+        "contactPerson": "Edward Sterling (Quality Director)",
+        "email": "edward.sterling@marks-and-spencer.co.uk",
+        "phone": "+44 20 7935 4422",
+        "merchandiserName": "Rashed Chowdhury (Casuals Lead)",
+        "merchandiserEmail": "rashed.casuals@texexport.com",
+        "merchandiserPhone": "+880 1812 665544",
+        "paymentTerms": "LC 90 Days",
+        "activeOrdersCount": 2,
+        "totalOrderUnits": 50000,
+        "totalFobValueUSD": 625000,
+        "passRatePercent": 99,
+        "specialProtocols": [
+          "StayNEW Technology Finish Verification",
+          "Ethical Trading Initiative (ETI) Base Code",
+          "Nickel-Free Hardware Certification",
+          "Strict Child Safety Choking Hazard Tests"
+        ],
+        "status": "ACTIVE"
       }
     ]
   },

@@ -33,6 +33,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { useErpAuth } from '@/hooks/use-erp-auth';
+import { useErpFeedback } from '@/components/ui/ErpFeedbackProvider';
 import {
   NotificationService,
   NotificationConfig,
@@ -43,6 +44,7 @@ import {
 
 export function NotificationTab() {
   const { user, roles, can } = useErpAuth();
+  const { confirmAction } = useErpFeedback();
   const isSuperAdmin = Boolean(user?.isSuperAdmin || user?.role === 'Super Admin' || user?.role === 'ADMIN');
 
   const [config, setConfig] = useState<NotificationConfig>(() => NotificationService.getConfig());
@@ -83,8 +85,14 @@ export function NotificationTab() {
     setTimeout(() => setSavedNotice(false), 3000);
   };
 
-  const handleResetDefaults = () => {
-    if (!confirm('Reset all notification rules, role matrix, and thresholds to factory defaults?')) return;
+  const handleResetDefaults = async () => {
+    const confirmed = await confirmAction({
+      title: 'Reset Notification Defaults',
+      message: 'Reset all notification rules, role matrix, and thresholds to factory defaults?',
+      confirmLabel: 'Reset Defaults',
+      tone: 'warning',
+    });
+    if (!confirmed) return;
     const defaults = buildDefaultNotificationConfig();
     setConfig(defaults);
     NotificationService.saveConfig(defaults);

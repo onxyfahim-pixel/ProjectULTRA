@@ -78,6 +78,8 @@ export function DailyProductionReportPage({ onBack }: DailyProductionReportPageP
       handleRefreshSync();
     };
 
+    window.addEventListener('erp_production_records_updated', handleManagementUpdate);
+    window.addEventListener('erp_production_orders_updated', handleManagementUpdate);
     window.addEventListener('erp_production_management_updated', handleManagementUpdate);
     window.addEventListener('erp_sewing_track_updated', handleManagementUpdate);
     window.addEventListener('erp_inspection_records_updated', handleManagementUpdate);
@@ -88,6 +90,8 @@ export function DailyProductionReportPage({ onBack }: DailyProductionReportPageP
     window.addEventListener('keydown', handleKeyDown);
 
     return () => {
+      window.removeEventListener('erp_production_records_updated', handleManagementUpdate);
+      window.removeEventListener('erp_production_orders_updated', handleManagementUpdate);
       window.removeEventListener('erp_production_management_updated', handleManagementUpdate);
       window.removeEventListener('erp_sewing_track_updated', handleManagementUpdate);
       window.removeEventListener('erp_inspection_records_updated', handleManagementUpdate);

@@ -187,7 +187,10 @@ export function GeneralTab() {
           }
         }
 
-        const res = await fetch('/api/modules/system_settings');
+        const storedToken = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
+        const res = await fetch('/api/modules/system_settings', {
+          headers: storedToken ? { Authorization: `Bearer ${storedToken}` } : {},
+        });
         if (res.ok) {
           const json = await res.json();
           if (isMounted && json.data && typeof json.data === 'object') {
@@ -242,9 +245,13 @@ export function GeneralTab() {
         window.dispatchEvent(new CustomEvent('erp_general_settings_updated', { detail: payload }));
       }
 
+      const storedToken = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
       const res = await fetch('/api/modules/system_settings', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
+        },
         body: JSON.stringify({ data: payload }),
       });
 

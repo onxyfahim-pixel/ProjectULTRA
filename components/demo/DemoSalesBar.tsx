@@ -20,6 +20,7 @@ import { useErpAuth } from '@/hooks/use-erp-auth';
 import { Role } from '@/lib/types/erp';
 import { CommercialInquiryModal } from './CommercialInquiryModal';
 import { DemoTourModal } from './DemoTourModal';
+import { useErpFeedback } from '@/components/ui/ErpFeedbackProvider';
 
 interface DemoSalesBarProps {
   onNavigateTab: (tab: any) => void;
@@ -72,6 +73,7 @@ const DEMO_PERSONAS: Array<{
 
 export function DemoSalesBar({ onNavigateTab, onResetData }: DemoSalesBarProps) {
   const { user, switchRole } = useErpAuth();
+  const { confirmAction, toast } = useErpFeedback();
   const isSuperAdmin = Boolean(
     user?.isSuperAdmin ||
       user?.role === 'Super Admin' ||
@@ -93,7 +95,13 @@ export function DemoSalesBar({ onNavigateTab, onResetData }: DemoSalesBarProps) 
   };
 
   const handleReset = async () => {
-    if (!window.confirm('Restore factory sample data? This clears demo modifications and resets to fresh records.')) {
+    const confirmed = await confirmAction({
+      title: 'Restore Factory Sample Data',
+      message: 'Restore factory sample data? This clears demo modifications and resets to fresh records.',
+      confirmLabel: 'Restore Defaults',
+      tone: 'warning',
+    });
+    if (!confirmed) {
       return;
     }
 

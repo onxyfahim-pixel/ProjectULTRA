@@ -1,4 +1,5 @@
 import { MeetingMinutesItem, MeetingStatus } from '@/lib/types/modules';
+import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
   loadPdfHeaderSettings,
   renderPdfHeaderHtml,
@@ -85,7 +86,7 @@ export function exportMeetingRegisterPdf(
 ): void {
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
-    alert('Please allow pop-ups to generate PDF exports.');
+    erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
     return;
   }
 
@@ -482,7 +483,7 @@ export function exportMeetingRegisterExcel(meetings: MeetingMinutesItem[]): void
 export function exportSingleMeetingPdf(meeting: MeetingMinutesItem): void {
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
-    alert('Please allow pop-ups to generate PDF exports.');
+    erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
     return;
   }
 

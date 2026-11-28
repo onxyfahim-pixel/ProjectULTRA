@@ -1,4 +1,5 @@
 import { SubSupplier } from '@/lib/types/modules';
+import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
   loadPdfHeaderSettings,
   renderPdfHeaderHtml,
@@ -98,7 +99,7 @@ export function exportSubSupplierSummaryPdf(
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
-      alert('Please allow popups to generate the printable PDF report.');
+      erpToast('Please allow popups to generate the printable PDF report.', 'warning', 'Popups Blocked');
       return;
     }
 
@@ -492,7 +493,7 @@ export function exportSingleSupplierPdf(
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
-      alert('Please allow popups to generate the printable profile.');
+      erpToast('Please allow popups to generate the printable profile.', 'warning', 'Popups Blocked');
       return;
     }
 

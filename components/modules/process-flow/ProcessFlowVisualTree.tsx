@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { ProcessFlowChart, ProcessFlowStep } from '@/lib/types/modules';
 import { useModulePermission } from '@/hooks/use-module-permission';
+import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 
 export interface ProcessFlowVisualTreeProps {
   flow: ProcessFlowChart;
@@ -324,7 +325,7 @@ export function ProcessFlowVisualTree({
   const handleDeleteStep = (stepId: string) => {
     const steps = (activeFlow.steps || []).filter((s) => s.id !== stepId);
     if (steps.length === 0) {
-      alert('A flowchart must have at least one stage.');
+      erpToast('A flowchart must have at least one stage.', 'warning');
       return;
     }
     const renumbered = steps.map((s, idx) => ({ ...s, stepNumber: idx + 1 }));

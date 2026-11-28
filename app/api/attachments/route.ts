@@ -1,21 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { erpStore } from '@/lib/db/store';
 import { mysqlManager } from '@/lib/db/mysql-client';
-import { verifyToken, DEMO_USERS } from '@/lib/auth/jwt';
-
-function getUserFromRequest(req: NextRequest) {
-  const authHeader = req.headers.get('authorization');
-  let token = '';
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    token = authHeader.split(' ')[1];
-  } else {
-    token = req.cookies.get('erp_token')?.value || '';
-  }
-  return (token ? verifyToken(token) : null) || DEMO_USERS[0];
-}
+import { requireAuth } from '@/lib/auth/server-auth';
+import { normalizeRoleKey } from '@/lib/auth/jwt';
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = requireAuth(req);
+    if (auth.errorResponse) return auth.errorResponse;
     const url = new URL(req.url);
     const entityType = url.searchParams.get('entityType') || undefined;
     const entityId = url.searchParams.get('entityId') || undefined;
@@ -43,7 +35,13 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const user = getUserFromRequest(req);
+    const auth = requireAuth(req);
+    if (auth.errorResponse) return auth.errorResponse;
+    const user = auth.user;
+    const normRole = normalizeRoleKey(user.role);
+    if (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY') {
+      return NextResponse.json({ success: false, error: 'Forbidden: Read-only role cannot upload attachments.' }, { status: 403 });
+    }
     const body = await req.json();
     const att = body.attachment || body;
 

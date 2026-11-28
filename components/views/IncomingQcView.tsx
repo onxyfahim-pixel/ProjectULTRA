@@ -36,6 +36,12 @@ import { IncomingQCLot } from '@/lib/types/modules';
 import { MOCK_INCOMING_QC } from '@/lib/db/modules-mock-data';
 import { useLiveModuleData } from '@/hooks/use-live-module-data';
 import { useModulePermission } from '@/hooks/use-module-permission';
+import { useErpAuth } from '@/hooks/use-erp-auth';
+import {
+  trackEntityCreate,
+  trackEntityUpdate,
+  trackEntityDelete,
+} from '@/lib/services/audit-trail-service';
 import { InventoryItem, MaterialCategory, QualityGrade } from '@/lib/types/erp';
 import { INITIAL_INVENTORY } from '@/lib/db/mock-data';
 import { getInventoryItems, syncQcResultToInventory, subscribeToInventory } from '@/lib/db/inventory-store';
@@ -137,6 +143,9 @@ export function IncomingQcView({
 
   // Handler: Save or Update Inspection
   const handleSaveInspection = (savedLot: IncomingQCLot, syncToInventory: boolean = true) => {
+    const existingLot = lots.find(
+      (l) => l.id === savedLot.id || (savedLot.lotNumber && l.lotNumber === savedLot.lotNumber)
+    );
     setLots((prev) => {
       const existsIndex = prev.findIndex(
         (l) => l.id === savedLot.id || (savedLot.lotNumber && l.lotNumber === savedLot.lotNumber)
@@ -148,6 +157,22 @@ export function IncomingQcView({
       }
       return [savedLot, ...prev];
     });
+
+    if (existingLot) {
+      trackEntityUpdate('IncomingQC', savedLot.id, savedLot.lotNumber, existingLot, savedLot, {
+        userName: savedLot.inspectorName || 'IQC Inspector',
+        userRole: 'QA_INSPECTOR',
+        moduleName: 'Incoming QC',
+        summary: `Updated Incoming QC inspection for lot ${savedLot.lotNumber} (${savedLot.result})`,
+      });
+    } else {
+      trackEntityCreate('IncomingQC', savedLot.id, savedLot.lotNumber, savedLot, {
+        userName: savedLot.inspectorName || 'IQC Inspector',
+        userRole: 'QA_INSPECTOR',
+        moduleName: 'Incoming QC',
+        summary: `Logged Incoming QC inspection for lot ${savedLot.lotNumber} (${savedLot.result})`,
+      });
+    }
 
     if (lotToEdit) {
       if (qcSubView.type === 'details' && qcSubView.lot.id === lotToEdit.id) {
@@ -181,6 +206,12 @@ export function IncomingQcView({
     };
 
     setLots((prev) => prev.map((l) => (l.id === lot.id ? updatedLot : l)));
+    trackEntityUpdate('IncomingQC', lot.id, lot.lotNumber, lot, updatedLot, {
+      userName: lot.inspectorName || 'IQC Inspector',
+      userRole: 'QA_INSPECTOR',
+      moduleName: 'Incoming QC',
+      summary: `Marked Incoming QC lot ${lot.lotNumber} as ${newResult}`,
+    });
     if (qcSubView.type === 'details') {
       setQcSubView({ type: 'details', lot: updatedLot });
     }
@@ -201,6 +232,14 @@ export function IncomingQcView({
   const confirmDelete = () => {
     if (!deleteModal) return;
     const ids = new Set(deleteModal.items.map((i) => i.id));
+    for (const item of deleteModal.items) {
+      trackEntityDelete('IncomingQC', item.id, item.lotNumber, item, {
+        userName: item.inspectorName || 'IQC Inspector',
+        userRole: 'QA_INSPECTOR',
+        moduleName: 'Incoming QC',
+        summary: `Deleted Incoming QC record ${item.lotNumber}`,
+      });
+    }
     setLots((prev) => prev.filter((l) => !ids.has(l.id)));
     if (qcSubView.type === 'details' && ids.has(qcSubView.lot.id)) {
       setQcSubView({ type: 'none' });
@@ -516,7 +555,7 @@ export function IncomingQcView({
     <div className="space-y-6">
       {/* Toast Notification matching Buyer & Order module */}
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
+        <div className="fixed top-16 sm:top-5 inset-x-3 sm:inset-x-auto sm:right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-400" />
           <span>{toastMessage}</span>
         </div>
@@ -882,7 +921,7 @@ export function IncomingQcView({
               {/* Toolbar matching Buyer & Order module */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
                 <div className="flex flex-wrap items-center gap-2 flex-1">
-                  <div className="relative flex-1 min-w-[200px] max-w-xs">
+                  <div className="relative w-full sm:flex-1 sm:min-w-[200px] sm:max-w-xs">
                     <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                     <input
                       type="text"

@@ -35,6 +35,12 @@ import { FactoryCertificate } from '@/lib/types/modules';
 import { MOCK_CERTIFICATES } from '@/lib/db/modules-mock-data';
 import { useLiveModuleData } from '@/hooks/use-live-module-data';
 import { useModulePermission } from '@/hooks/use-module-permission';
+import { useErpAuth } from '@/hooks/use-erp-auth';
+import {
+  trackEntityCreate,
+  trackEntityUpdate,
+  trackEntityDelete,
+} from '@/lib/services/audit-trail-service';
 
 // Subcomponents (Separate Pages)
 import { CertificateEntryPage } from '../modules/certificate/CertificateEntryPage';
@@ -50,6 +56,7 @@ type CertificateSubView =
   | { type: 'edit'; cert: FactoryCertificate };
 
 export function CertificateView() {
+  const { user } = useErpAuth();
   const { canCreate, canEdit, canDelete, canExport } = useModulePermission('certificate');
   const [viewMode, setViewMode] = useState<ModuleViewMode>('summary');
 
@@ -116,11 +123,25 @@ export function CertificateView() {
 
   // CRUD Handlers
   const handleSaveCert = (certToSave: FactoryCertificate) => {
-    const exists = certs.some((c) => c.id === certToSave.id);
-    if (exists) {
+    const existing = certs.find((c) => c.id === certToSave.id);
+    if (existing) {
       setCerts((prev) => prev.map((c) => (c.id === certToSave.id ? certToSave : c)));
+      trackEntityUpdate('FactoryCertificate', certToSave.id, certToSave.certificateNumber, existing, certToSave, {
+        userName: user?.name || 'Compliance Officer',
+        userRole: user?.role || 'COMPLIANCE_MANAGER',
+        userId: user?.id,
+        moduleName: 'Inspection & Compliance Certificates',
+        summary: `Updated certificate ${certToSave.certificateNumber} (${certToSave.name})`,
+      });
     } else {
       setCerts((prev) => [certToSave, ...prev]);
+      trackEntityCreate('FactoryCertificate', certToSave.id, certToSave.certificateNumber, certToSave, {
+        userName: user?.name || 'Compliance Officer',
+        userRole: user?.role || 'COMPLIANCE_MANAGER',
+        userId: user?.id,
+        moduleName: 'Inspection & Compliance Certificates',
+        summary: `Registered certificate ${certToSave.certificateNumber} (${certToSave.name})`,
+      });
     }
     setSubView({ type: 'details', cert: certToSave });
   };
@@ -135,6 +156,15 @@ export function CertificateView() {
   const confirmDelete = () => {
     if (!deleteModal || deleteModal.certificates.length === 0) return;
     const idsToDelete = new Set(deleteModal.certificates.map((c) => c.id));
+    for (const c of deleteModal.certificates) {
+      trackEntityDelete('FactoryCertificate', c.id, c.certificateNumber, c, {
+        userName: user?.name || 'Compliance Officer',
+        userRole: user?.role || 'COMPLIANCE_MANAGER',
+        userId: user?.id,
+        moduleName: 'Inspection & Compliance Certificates',
+        summary: `Deleted certificate ${c.certificateNumber} (${c.name})`,
+      });
+    }
     setCerts((prev) => prev.filter((c) => !idsToDelete.has(c.id)));
 
     if (subView.type === 'details' && idsToDelete.has(subView.cert.id)) {

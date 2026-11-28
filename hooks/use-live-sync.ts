@@ -48,6 +48,22 @@ export function useLiveSync(onEventReceived?: (event: RealTimeEvent) => void): L
             if (modEvent.moduleKey === 'sub_suppliers') {
               window.dispatchEvent(new CustomEvent('erp_sub_suppliers_updated', { detail: modEvent.data }));
             }
+            if (modEvent.moduleKey === 'system_settings' && modEvent.data && !Array.isArray(modEvent.data)) {
+              localStorage.setItem('garments_erp_general_settings', JSON.stringify(modEvent.data));
+              window.dispatchEvent(new CustomEvent('erp_general_settings_updated', { detail: modEvent.data }));
+            }
+            if (modEvent.moduleKey === 'pdf_header_settings' && modEvent.data && !Array.isArray(modEvent.data)) {
+              localStorage.setItem('garments_erp_pdf_header_settings', JSON.stringify(modEvent.data));
+              window.dispatchEvent(new CustomEvent('erp_pdf_header_updated', { detail: modEvent.data }));
+            }
+            if (modEvent.moduleKey === 'notification_config' && modEvent.data && !Array.isArray(modEvent.data)) {
+              localStorage.setItem('garments_erp_notifications_config_v2', JSON.stringify(modEvent.data));
+              window.dispatchEvent(new CustomEvent('erp_notification_config_updated', { detail: modEvent.data }));
+            }
+            if (modEvent.moduleKey === 'security_settings' && modEvent.data && !Array.isArray(modEvent.data)) {
+              localStorage.setItem('garments_erp_security_settings', JSON.stringify(modEvent.data));
+              window.dispatchEvent(new CustomEvent('erp_security_settings_updated', { detail: modEvent.data }));
+            }
           } catch {}
         }
       } else if ((event as any).type === 'PRODUCTION_RECORD_UPSERTED' || (event as any).type === 'PRODUCTION_RECORD_DELETED') {
@@ -57,6 +73,33 @@ export function useLiveSync(onEventReceived?: (event: RealTimeEvent) => void): L
       } else if ((event as any).type === 'BUYER_ORDER_UPSERTED' || (event as any).type === 'BUYER_ORDER_DELETED') {
         try {
           window.dispatchEvent(new CustomEvent('erp_buyer_orders_updated'));
+        } catch {}
+      } else if (
+        (event as any).type === 'USER_PROFILE_UPDATED' ||
+        (event as any).type === 'USER_PASSWORD_CHANGED' ||
+        (event as any).type === 'USER_SESSION_UPDATED'
+      ) {
+        try {
+          window.dispatchEvent(new CustomEvent('erp_module_erp_users_list_updated', { detail: event }));
+          window.dispatchEvent(new CustomEvent('erp_user_live_activity', { detail: event }));
+        } catch {}
+      } else if ((event as any).type === 'AUDIT_LOG_ADDED') {
+        const log = (event as any).log;
+        if (log && log.id && typeof window !== 'undefined') {
+          try {
+            const raw = localStorage.getItem('erp_universal_audit_logs_v1');
+            const current = raw ? JSON.parse(raw) : [];
+            const list = Array.isArray(current) ? current : [];
+            if (!list.some((l: any) => l.id === log.id)) {
+              const updated = [log, ...list].slice(0, 500);
+              localStorage.setItem('erp_universal_audit_logs_v1', JSON.stringify(updated));
+              window.dispatchEvent(new CustomEvent('erp_audit_logs_updated', { detail: updated }));
+            }
+          } catch {}
+        }
+      } else if ((event as any).type === 'ATTACHMENT_UPSERTED' || (event as any).type === 'ATTACHMENT_DELETED') {
+        try {
+          window.dispatchEvent(new CustomEvent('erp_attachments_updated', { detail: event }));
         } catch {}
       } else if ((event as any).type === 'SYSTEM_RESET') {
         const sysEvent = event as any;
@@ -95,7 +138,10 @@ export function useLiveSync(onEventReceived?: (event: RealTimeEvent) => void): L
 
     // 2. Try native WebSocket first
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${protocol}//${window.location.host}/ws`;
+    const wsToken = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
+    const wsUrl = wsToken
+      ? `${protocol}//${window.location.host}/ws?token=${encodeURIComponent(wsToken)}`
+      : `${protocol}//${window.location.host}/ws`;
 
     let ws: WebSocket | null = null;
     let sseSource: EventSource | null = null;
@@ -110,6 +156,9 @@ export function useLiveSync(onEventReceived?: (event: RealTimeEvent) => void): L
         setStatus('connected');
         pingStartRef.current = Date.now();
         ws?.send(JSON.stringify({ type: 'PING' }));
+        try {
+          window.dispatchEvent(new CustomEvent('erp_live_reconnected'));
+        } catch {}
 
         // Send ping every 10 seconds to compute latency
         pingInterval = setInterval(() => {

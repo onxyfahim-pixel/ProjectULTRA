@@ -21,6 +21,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { StatCard } from '@/components/ui/StatCard';
+import { useErpFeedback } from '@/components/ui/ErpFeedbackProvider';
 import {
   ProductionUnit,
   ProductionSection,
@@ -72,6 +73,7 @@ export function ProductionManagementView({ showToast }: ProductionManagementView
   const [unitFilter, setUnitFilter] = useState('ALL');
   const [floorFilter, setFloorFilter] = useState('ALL');
   const [sectionFilter, setSectionFilter] = useState('ALL');
+  const { confirmAction } = useErpFeedback();
   const [statusFilter, setStatusFilter] = useState('ALL');
 
   // Filters for Defects tab
@@ -356,12 +358,15 @@ export function ProductionManagementView({ showToast }: ProductionManagementView
   };
 
   // Reset to default standard defects
-  const handleResetDefects = () => {
-    if (
-      window.confirm(
-        'Reset common QC defect list to factory garment defaults? Custom entries will be restored to the 19 standard defects.'
-      )
-    ) {
+  const handleResetDefects = async () => {
+    const confirmed = await confirmAction({
+      title: 'Reset Common QC Defects',
+      message:
+        'Reset common QC defect list to factory garment defaults? Custom entries will be restored to the 19 standard defects.',
+      confirmLabel: 'Reset Defects',
+      tone: 'warning',
+    });
+    if (confirmed) {
       const reset = resetProductionDefectsToDefault();
       setDefects(reset);
       showToast('Reset defect list to factory defaults (19 standard defects)');

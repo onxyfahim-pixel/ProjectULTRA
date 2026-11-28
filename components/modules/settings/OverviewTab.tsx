@@ -46,8 +46,10 @@ export function OverviewTab({ onNavigateTab, allowedTabs }: OverviewTabProps) {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    fetch('/api/system-telemetry')
-      .then((res) => (res.ok ? res : fetch('/api/host-info')))
+    const storedToken = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
+    const headers: Record<string, string> = storedToken ? { Authorization: `Bearer ${storedToken}` } : {};
+    fetch('/api/system-telemetry', { headers })
+      .then((res) => (res.ok ? res : fetch('/api/host-info', { headers })))
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data) {

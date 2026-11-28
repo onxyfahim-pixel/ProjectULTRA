@@ -1,4 +1,5 @@
 import { CalibrationDevice } from '@/lib/types/modules';
+import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import { loadPdfHeaderSettings, renderPdfHeaderHtml, getModuleExportConfig } from '@/lib/pdf/pdf-header-store';
 
 /**
@@ -70,7 +71,7 @@ export function exportCalibrationSummaryPdf(
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
-      alert('Please allow popups to generate the printable PDF report.');
+      erpToast('Please allow popups to generate the printable PDF report.', 'warning', 'Popups Blocked');
       return;
     }
 
@@ -456,7 +457,7 @@ export function exportSingleCalibrationPdf(device: CalibrationDevice): void {
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
-      alert('Please allow popups to generate the printable certificate.');
+      erpToast('Please allow popups to generate the printable certificate.', 'warning', 'Popups Blocked');
       return;
     }
 

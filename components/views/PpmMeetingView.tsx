@@ -48,7 +48,7 @@ import { DeletePpmModal } from '../modules/ppm-meeting/DeletePpmModal';
 import { PpmExportModal } from '../modules/ppm-meeting/PpmExportModal';
 import { PpmSingleExportModal } from '../modules/ppm-meeting/PpmSingleExportModal';
 import { PpmAuditTrailsPage } from '../modules/ppm-meeting/PpmAuditTrailsPage';
-import { trackEntityDelete, trackEntityCreate } from '@/lib/services/audit-trail-service';
+import { trackEntityDelete, trackEntityCreate, trackEntityUpdate } from '@/lib/services/audit-trail-service';
 import { NotificationService } from '@/lib/notifications/notification-service';
 
 type PpmSubView =
@@ -485,6 +485,9 @@ export function PpmMeetingView({ orders = [] }: PpmMeetingViewProps) {
         initialMeeting={subView.meeting}
         orders={orders}
         onSave={(updatedMeeting) => {
+          const existing = meetings.find(
+            (m) => m.id === updatedMeeting.id || (updatedMeeting.meetingCode && m.meetingCode === updatedMeeting.meetingCode)
+          );
           setMeetings((prev) => {
             const existsIndex = prev.findIndex(
               (m) => m.id === updatedMeeting.id || (updatedMeeting.meetingCode && m.meetingCode === updatedMeeting.meetingCode)
@@ -496,6 +499,21 @@ export function PpmMeetingView({ orders = [] }: PpmMeetingViewProps) {
             }
             return [updatedMeeting, ...prev];
           });
+          if (existing) {
+            trackEntityUpdate('PpmMeeting', updatedMeeting.id, updatedMeeting.meetingCode, existing, updatedMeeting, {
+              userName: updatedMeeting.chairperson || 'QA Manager',
+              userRole: 'QA_MANAGER',
+              moduleName: 'PPM Meeting Management',
+              summary: `Updated PPM Meeting ${updatedMeeting.meetingCode} (${updatedMeeting.styleNumber})`,
+            });
+          } else {
+            trackEntityCreate('PpmMeeting', updatedMeeting.id, updatedMeeting.meetingCode, updatedMeeting, {
+              userName: updatedMeeting.chairperson || 'QA Manager',
+              userRole: 'QA_MANAGER',
+              moduleName: 'PPM Meeting Management',
+              summary: `Created PPM Meeting ${updatedMeeting.meetingCode} (${updatedMeeting.styleNumber})`,
+            });
+          }
           setSubView({ type: 'details', meeting: updatedMeeting });
           showToast(`PPM Meeting ${updatedMeeting.meetingCode} updated!`);
         }}

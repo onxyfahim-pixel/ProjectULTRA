@@ -21,7 +21,11 @@ import {
 import { useModulePermission } from '@/hooks/use-module-permission';
 import { useLiveModuleData } from '@/hooks/use-live-module-data';
 import { useErpAuth } from '@/hooks/use-erp-auth';
-import { trackEntityDelete } from '@/lib/services/audit-trail-service';
+import {
+  trackEntityCreate,
+  trackEntityUpdate,
+  trackEntityDelete,
+} from '@/lib/services/audit-trail-service';
 
 import {
   MachineMasterRecord,
@@ -132,11 +136,28 @@ export function MachineMaintenanceView() {
   // --- Handlers: Machine Master ---
   const handleSaveNewMachine = (newMachine: MachineMasterRecord) => {
     setMachines((prev) => [newMachine, ...prev]);
+    trackEntityCreate('MachineMaster', newMachine.id, newMachine.machineId, newMachine, {
+      userName: user?.name || 'Maintenance Engineer',
+      userRole: user?.role || 'MAINTENANCE_ENGINEER',
+      userId: user?.id,
+      moduleName: 'Machine Maintenance Management',
+      summary: `Registered machine asset ${newMachine.machineId} (${newMachine.brand} ${newMachine.model})`,
+    });
     showToast(`Machine ${newMachine.machineId} registered successfully in Master Database.`);
   };
 
   const handleUpdateMachine = (updated: MachineMasterRecord) => {
+    const existing = machines.find((m) => m.id === updated.id);
     setMachines((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+    if (existing) {
+      trackEntityUpdate('MachineMaster', updated.id, updated.machineId, existing, updated, {
+        userName: user?.name || 'Maintenance Engineer',
+        userRole: user?.role || 'MAINTENANCE_ENGINEER',
+        userId: user?.id,
+        moduleName: 'Machine Maintenance Management',
+        summary: `Updated machine asset ${updated.machineId} specifications`,
+      });
+    }
     showToast(`Machine ${updated.machineId} specifications updated successfully.`);
   };
 
@@ -165,11 +186,28 @@ export function MachineMaintenanceView() {
   // --- Handlers: Preventive Maintenance ---
   const handleSaveNewPm = (newPm: PreventiveMaintenanceRecord) => {
     setPmRecords((prev) => [newPm, ...prev]);
+    trackEntityCreate('PreventiveMaintenance', newPm.id, newPm.pmCode, newPm, {
+      userName: user?.name || 'Maintenance Engineer',
+      userRole: user?.role || 'MAINTENANCE_ENGINEER',
+      userId: user?.id,
+      moduleName: 'Machine Maintenance Management',
+      summary: `Scheduled PM ${newPm.pmCode} for machine ${newPm.machineId}`,
+    });
     showToast(`Preventive Maintenance schedule ${newPm.pmCode} recorded successfully.`);
   };
 
   const handleUpdatePm = (updated: PreventiveMaintenanceRecord) => {
+    const existing = pmRecords.find((p) => p.id === updated.id);
     setPmRecords((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    if (existing) {
+      trackEntityUpdate('PreventiveMaintenance', updated.id, updated.pmCode, existing, updated, {
+        userName: user?.name || 'Maintenance Engineer',
+        userRole: user?.role || 'MAINTENANCE_ENGINEER',
+        userId: user?.id,
+        moduleName: 'Machine Maintenance Management',
+        summary: `Updated PM schedule ${updated.pmCode}`,
+      });
+    }
     showToast(`PM schedule ${updated.pmCode} updated successfully.`);
   };
 
@@ -198,6 +236,13 @@ export function MachineMaintenanceView() {
   // --- Handlers: Breakdown & Repairs ---
   const handleSaveNewBreakdown = (newBreakdown: BreakdownRepairRecord) => {
     setBreakdownRecords((prev) => [newBreakdown, ...prev]);
+    trackEntityCreate('BreakdownRepair', newBreakdown.id, newBreakdown.breakdownTicket, newBreakdown, {
+      userName: user?.name || 'Maintenance Engineer',
+      userRole: user?.role || 'MAINTENANCE_ENGINEER',
+      userId: user?.id,
+      moduleName: 'Machine Maintenance Management',
+      summary: `Reported breakdown ticket ${newBreakdown.breakdownTicket} for machine ${newBreakdown.machineId}`,
+    });
 
     // Automatically update target machine's condition in Machine Master to 'BREAKDOWN'
     setMachines((prev) =>
@@ -216,7 +261,17 @@ export function MachineMaintenanceView() {
   };
 
   const handleUpdateBreakdown = (updated: BreakdownRepairRecord) => {
+    const existing = breakdownRecords.find((b) => b.id === updated.id);
     setBreakdownRecords((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+    if (existing) {
+      trackEntityUpdate('BreakdownRepair', updated.id, updated.breakdownTicket, existing, updated, {
+        userName: user?.name || 'Maintenance Engineer',
+        userRole: user?.role || 'MAINTENANCE_ENGINEER',
+        userId: user?.id,
+        moduleName: 'Machine Maintenance Management',
+        summary: `Updated breakdown work order ${updated.breakdownTicket}`,
+      });
+    }
 
     // If repair is verified and closed, restore machine condition in Machine Master to 'OPERATIONAL'
     if (updated.repairStatus === 'VERIFIED_CLOSED' || updated.repairStatus === 'REPAIRED') {
@@ -271,7 +326,7 @@ export function MachineMaintenanceView() {
   // 1. Machine Master Separate Pages
   if (machineSubView.type === 'add') {
     return (
-      <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto min-h-screen">
+      <div className="max-w-[1600px] mx-auto">
         <MachineEntryPage
           existingMachines={machines}
           onSave={handleSaveNewMachine}
@@ -283,7 +338,7 @@ export function MachineMaintenanceView() {
 
   if (machineSubView.type === 'details') {
     return (
-      <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto min-h-screen">
+      <div className="max-w-[1600px] mx-auto">
         <MachineDetailsPage
           machine={machineSubView.machine}
           pmRecords={pmRecords}
@@ -308,7 +363,7 @@ export function MachineMaintenanceView() {
 
   if (machineSubView.type === 'edit') {
     return (
-      <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto min-h-screen">
+      <div className="max-w-[1600px] mx-auto">
         <MachineEditPage
           machine={machineSubView.machine}
           existingMachines={machines}
@@ -322,7 +377,7 @@ export function MachineMaintenanceView() {
   // 2. Preventive Maintenance Separate Pages
   if (pmSubView.type === 'add') {
     return (
-      <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto min-h-screen">
+      <div className="max-w-[1600px] mx-auto">
         <PreventiveMaintenanceEntryPage
           machines={machines}
           initialMachineId={pmSubView.preselectedMachineId}
@@ -335,7 +390,7 @@ export function MachineMaintenanceView() {
 
   if (pmSubView.type === 'details') {
     return (
-      <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto min-h-screen">
+      <div className="max-w-[1600px] mx-auto">
         <PreventiveMaintenanceDetailsPage
           record={pmSubView.record}
           canEdit={canEdit}
@@ -349,7 +404,7 @@ export function MachineMaintenanceView() {
   // 3. Breakdown & Repair Separate Pages
   if (breakdownSubView.type === 'add') {
     return (
-      <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto min-h-screen">
+      <div className="max-w-[1600px] mx-auto">
         <BreakdownReportEntryPage
           machines={machines}
           initialMachineId={breakdownSubView.preselectedMachineId}
@@ -362,7 +417,7 @@ export function MachineMaintenanceView() {
 
   if (breakdownSubView.type === 'details') {
     return (
-      <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto min-h-screen">
+      <div className="max-w-[1600px] mx-auto">
         <BreakdownDetailsPage
           record={breakdownSubView.record}
           canEdit={canEdit}
@@ -375,7 +430,7 @@ export function MachineMaintenanceView() {
 
   if (breakdownSubView.type === 'edit') {
     return (
-      <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto min-h-screen">
+      <div className="max-w-[1600px] mx-auto">
         <BreakdownEditPage
           record={breakdownSubView.record}
           onSave={handleUpdateBreakdown}
@@ -389,24 +444,24 @@ export function MachineMaintenanceView() {
   // MAIN HUB & SUBMODULE TABS VIEW
   // -------------------------------------------------------------
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto min-h-screen space-y-8 animate-in fade-in duration-200">
+    <div className="max-w-[1600px] mx-auto space-y-6 sm:space-y-8 animate-in fade-in duration-200">
       {/* Toast feedback */}
       {toastMsg && (
-        <div className="fixed bottom-6 right-6 z-50 p-4 rounded-2xl bg-slate-900 text-white border border-slate-700 shadow-2xl text-xs font-bold flex items-center gap-2 animate-in slide-in-from-bottom duration-200">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+        <div className="fixed bottom-20 lg:bottom-6 inset-x-3 sm:inset-x-auto sm:right-6 z-50 p-3.5 sm:p-4 rounded-2xl bg-slate-900 text-white border border-slate-700 shadow-2xl text-xs font-bold flex items-center gap-2 animate-in slide-in-from-bottom duration-200">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>{toastMsg}</span>
         </div>
       )}
 
       {/* Module Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 sm:pb-6 border-b border-slate-200 dark:border-slate-800">
         <div>
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-cyan-500 text-white flex items-center justify-center shadow-lg shadow-blue-500/20">
-              <Wrench className="w-6 h-6" />
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-cyan-500 text-white flex items-center justify-center shadow-lg shadow-blue-500/20 shrink-0">
+              <Wrench className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
                 Machine Maintenance Management
               </h1>
               <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">

@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAppearance } from '@/hooks/use-appearance';
 import { useErpAuth } from '@/hooks/use-erp-auth';
 import {
@@ -42,11 +42,13 @@ import {
   ChevronRight,
   Lightbulb,
   X,
-  User,
-  HelpCircle as LifeBuoy,
   Sliders,
   Lock,
   Wrench,
+  Search,
+  Download,
+  Smartphone,
+  CheckCircle2,
 } from 'lucide-react';
 
 export type NavTab =
@@ -56,7 +58,6 @@ export type NavTab =
   | 'customer_complaint'
   | 'inventory'
   | 'incoming_qc'
-  | 'planning_ie'
   | 'production'
   | 'ppm_meeting'
   | 'inspections'
@@ -116,7 +117,20 @@ export function ErpSidebar({
   isCollapsed = false,
   onToggleCollapse,
 }: ErpSidebarProps) {
-  const { can } = useErpAuth();
+  const { can, user } = useErpAuth();
+  const [mobileMenuFilter, setMobileMenuFilter] = useState('');
+
+  useEffect(() => {
+    if (!isOpenMobile) {
+      setMobileMenuFilter('');
+      return;
+    }
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseMobile();
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [isOpenMobile, onCloseMobile]);
 
   // Navigation organized exactly as shown in the reference QMS design with all ERP modules included
   const navGroups: NavGroup[] = [
@@ -137,12 +151,6 @@ export function ErpSidebar({
           id: 'inventory',
           label: 'All Inventory',
           icon: Boxes,
-        },
-        {
-          id: 'planning_ie',
-          label: 'Planning & IE',
-          icon: Sliders,
-          hasChevron: true,
         },
         {
           id: 'production',
@@ -362,16 +370,15 @@ export function ErpSidebar({
       {isOpenMobile && (
         <div
           onClick={onCloseMobile}
-          className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-30 lg:hidden"
+          className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs z-40 lg:hidden animate-in fade-in duration-150"
         />
       )}
 
       {/* Sidebar Container */}
       <aside
         id="erp-main-sidebar"
-        className={`fixed top-0 bottom-0 left-0 ${asideBg} z-40 transition-all duration-300 ease-in-out lg:translate-x-0 lg:static lg:z-auto flex flex-col shadow-xs h-full shrink-0 ${
-          isOpenMobile ? 'translate-x-0 w-64' : '-translate-x-full lg:translate-x-0'
-        } ${isCollapsed ? 'lg:w-20' : 'lg:w-64'}`}
+        className={`fixed top-0 bottom-0 left-0 ${asideBg} z-50 transition-all duration-300 ease-in-out lg:translate-x-0 lg:static lg:z-auto flex flex-col shadow-xl lg:shadow-xs h-full shrink-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] lg:pt-0 lg:pb-0 ${isOpenMobile ? 'translate-x-0 w-[82vw] max-w-[300px]' : '-translate-x-full w-[82vw] max-w-[300px] lg:translate-x-0'
+          } ${isCollapsed ? 'lg:w-20' : 'lg:w-64'}`}
       >
         {/* Brand Header matching QMS ERP reference design */}
         <div className={`border-b ${isDarkSidebar ? 'border-slate-800' : 'border-slate-100 dark:border-slate-800'} ${isCollapsed ? 'p-2.5' : 'px-4 py-3.5'}`}>
@@ -442,11 +449,49 @@ export function ErpSidebar({
           )}
         </div>
 
+        {/* Mobile Drawer Quick Module Filter */}
+        <div className={`lg:hidden px-3 pt-2.5 pb-1.5 border-b ${isDarkSidebar ? 'border-slate-800' : 'border-slate-100 dark:border-slate-800'}`}>
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={mobileMenuFilter}
+              onChange={(e) => setMobileMenuFilter(e.target.value)}
+              placeholder="Filter modules..."
+              className={`w-full pl-8 pr-7 py-2 text-xs rounded-xl border focus:outline-hidden focus:ring-2 focus:ring-blue-500 ${isDarkSidebar
+                  ? 'bg-slate-800/80 border-slate-700 text-white placeholder:text-slate-400'
+                  : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100'
+                }`}
+            />
+            {mobileMenuFilter && (
+              <button
+                type="button"
+                onClick={() => setMobileMenuFilter('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                aria-label="Clear module filter"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
         {/* Navigation Groups with clean uppercase section titles */}
         <div className={`flex-1 overflow-y-auto space-y-4 pb-6 ${isCollapsed ? 'p-2' : 'px-3 py-3'}`}>
           {navGroups.map((group, gIdx) => {
-            // Filter items: Only show modules the user has view permission for (totally hide unauthorized modules)
-            const visibleItems = group.items.filter((item) => can(item.id, 'view'));
+            const filterText = mobileMenuFilter.trim().toLowerCase();
+            // Filter items: Only show modules the user has view permission for (Settings is always accessible for Appearance & Profile)
+            const visibleItems = group.items.filter((item) => {
+              const permitted = item.id === 'settings' || can(item.id, 'view');
+              if (!permitted) return false;
+              if (filterText) {
+                return (
+                  item.label.toLowerCase().includes(filterText) ||
+                  group.groupTitle.toLowerCase().includes(filterText)
+                );
+              }
+              return true;
+            });
 
             // If no items in this group are permitted for the user's role, hide the entire group
             if (visibleItems.length === 0) return null;
@@ -454,9 +499,8 @@ export function ErpSidebar({
             return (
               <div key={gIdx} className="space-y-0.5">
                 {!isCollapsed ? (
-                  <div className={`px-3 pt-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider select-none ${
-                    isDarkSidebar ? 'text-slate-400' : 'text-slate-400 dark:text-slate-500'
-                  }`}>
+                  <div className={`px-3 pt-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider select-none ${isDarkSidebar ? 'text-slate-400' : 'text-slate-400 dark:text-slate-500'
+                    }`}>
                     {group.groupTitle}
                   </div>
                 ) : (
@@ -487,20 +531,18 @@ export function ErpSidebar({
                           onSelectTab(item.id);
                           onCloseMobile();
                         }}
-                        className={`w-full rounded-xl transition-all duration-150 flex items-center justify-between cursor-pointer ${
-                          isCollapsed
-                            ? 'justify-center p-2'
-                            : 'px-3 py-2 text-left'
-                        } ${isActive ? activeClasses : inactiveClasses}`}
+                        className={`w-full rounded-xl transition-all duration-150 flex items-center justify-between cursor-pointer ${isCollapsed
+                          ? 'justify-center p-2'
+                          : 'px-3 py-2 text-left'
+                          } ${isActive ? activeClasses : inactiveClasses}`}
                         title={isCollapsed ? item.label : undefined}
                       >
                         <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3 min-w-0'}`}>
                           <Icon
-                            className={`w-4 h-4 shrink-0 transition-colors ${
-                              isActive
-                                ? isDarkSidebar ? 'text-white' : 'text-blue-600 dark:text-blue-400'
-                                : isDarkSidebar ? 'text-slate-400 group-hover:text-white' : 'text-slate-400 group-hover:text-slate-600'
-                            }`}
+                            className={`w-4 h-4 shrink-0 transition-colors ${isActive
+                              ? isDarkSidebar ? 'text-white' : 'text-blue-600 dark:text-blue-400'
+                              : isDarkSidebar ? 'text-slate-400 group-hover:text-white' : 'text-slate-400 group-hover:text-slate-600'
+                              }`}
                           />
 
                           {!isCollapsed && (
@@ -510,11 +552,10 @@ export function ErpSidebar({
 
                         {!isCollapsed && item.hasChevron && (
                           <ChevronRight
-                            className={`w-3.5 h-3.5 shrink-0 ${
-                              isActive
-                                ? isDarkSidebar ? 'text-white/60' : 'text-blue-400'
-                                : isDarkSidebar ? 'text-slate-500 group-hover:text-slate-300' : 'text-slate-300 group-hover:text-slate-400'
-                            }`}
+                            className={`w-3.5 h-3.5 shrink-0 ${isActive
+                              ? isDarkSidebar ? 'text-white/60' : 'text-blue-400'
+                              : isDarkSidebar ? 'text-slate-500 group-hover:text-slate-300' : 'text-slate-300 group-hover:text-slate-400'
+                              }`}
                           />
                         )}
                       </button>
@@ -533,54 +574,22 @@ export function ErpSidebar({
           })}
         </div>
 
-        {/* Bottom Quick Links matching screenshot: only shown when permitted */}
-        {!isCollapsed && (can('settings', 'view') || can('communication', 'view')) && (
-          <div className="p-3 border-t border-slate-100 dark:border-slate-800/80 space-y-0.5 bg-slate-50/40 dark:bg-slate-900/40">
-            {can('settings', 'view') && (
-              <button
-                type="button"
-                onClick={() => {
-                  onSelectTab('settings');
-                  onCloseMobile();
-                }}
-                className="w-full flex items-center gap-3 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100/70 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
-              >
-                <Settings className="w-4 h-4 text-slate-400" />
-                <span>Settings</span>
-              </button>
-            )}
-            {can('communication', 'view') && (
-              <button
-                type="button"
-                onClick={() => {
-                  onSelectTab('communication');
-                  onCloseMobile();
-                }}
-                className="w-full flex items-center gap-3 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100/70 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
-              >
-                <LifeBuoy className="w-4 h-4 text-slate-400" />
-                <span>Help &amp; Support</span>
-              </button>
-            )}
-            {can('settings', 'view') && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (typeof window !== 'undefined') {
-                    localStorage.setItem('settings_active_tab', 'user_profile');
-                    window.dispatchEvent(new CustomEvent('navigate-settings-subtab', { detail: 'user_profile' }));
-                  }
-                  onSelectTab('settings');
-                  onCloseMobile();
-                }}
-                className="w-full flex items-center gap-3 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100/70 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
-              >
-                <User className="w-4 h-4 text-slate-400" />
-                <span>Profile</span>
-              </button>
-            )}
+        {/* Mobile Drawer Footer: Active User Role + PWA App Install */}
+        <div className={`lg:hidden px-3 py-3 border-t space-y-2 ${isDarkSidebar ? 'border-slate-800 bg-slate-950/40' : 'border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/80'}`}>
+          <div className="flex items-center gap-2.5 px-1">
+            <div className="w-8 h-8 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center shrink-0">
+              {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className={`text-xs font-bold truncate ${isDarkSidebar ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
+                {user?.name || 'User'}
+              </div>
+              <div className={`text-[10px] truncate ${isDarkSidebar ? 'text-slate-400' : 'text-slate-500 dark:text-slate-400'}`}>
+                {user?.role || 'Viewer'}
+              </div>
+            </div>
           </div>
-        )}
+        </div>
       </aside>
     </>
   );

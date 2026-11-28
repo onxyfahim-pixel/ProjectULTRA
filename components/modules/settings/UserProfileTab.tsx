@@ -30,27 +30,26 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { useErpAuth } from '@/hooks/use-erp-auth';
+import { getClientAuthHeaders } from '@/lib/auth/client-auth';
 import { RoleBadge } from '@/components/ui/Badge';
 
 export function UserProfileTab() {
   const { user, updateUserProfile } = useErpAuth();
 
-  // Profile Identity State
+  // Profile Identity State (initialized from authenticated user, no hardcoded foreign defaults)
+  const [username, setUsername] = useState(user.username || '');
   const [name, setName] = useState(user.name || '');
-  const [designation, setDesignation] = useState(user.designation || 'Director of Quality & Enterprise Compliance');
-  const [department, setDepartment] = useState(user.department || 'Executive Operations & QMS');
-  const [email, setEmail] = useState(user.email || 'fahim.qms@valiantgarments.com');
-  const [phone, setPhone] = useState(user.phone || '+880 1711-234567');
-  const [employeeId, setEmployeeId] = useState(user.employeeId || 'VG-QMS-2024-001');
+  const [designation, setDesignation] = useState(user.designation || '');
+  const [department, setDepartment] = useState(user.department || 'Operations');
+  const [email, setEmail] = useState(user.email || '');
+  const [phone, setPhone] = useState(user.phone || '');
+  const [employeeId, setEmployeeId] = useState(user.employeeId || '');
   const [factoryUnit, setFactoryUnit] = useState(user.factoryUnit || 'Unit 01 — Gazipur Industrial Complex');
   const [workShift, setWorkShift] = useState(user.workShift || 'General Shift (08:00 - 17:00)');
-  const [emergencyContact, setEmergencyContact] = useState(user.emergencyContact || '+880 1819-876543 (Factory Security Ops)');
+  const [emergencyContact, setEmergencyContact] = useState(user.emergencyContact || '');
   const [timezone, setTimezone] = useState(user.timezone || 'Asia/Dhaka (GMT+6)');
   const [language, setLanguage] = useState(user.language || 'English (US)');
-  const [bio, setBio] = useState(
-    user.bio ||
-      'Lead Garments Quality Director with 14+ years experience overseeing ISO 9001:2015, AQL 1.5/2.5 audits, Lean Six Sigma deployment, and buyer compliance protocols across international apparel brands.'
-  );
+  const [bio, setBio] = useState(user.bio || '');
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl || '');
 
   // UI status states
@@ -92,19 +91,20 @@ export function UserProfileTab() {
   // Synchronize initial user state when auth context changes
   useEffect(() => {
     if (user) {
-      if (user.name) setName(user.name);
-      if (user.designation) setDesignation(user.designation);
-      if (user.department) setDepartment(user.department);
-      if (user.email) setEmail(user.email);
-      if (user.phone) setPhone(user.phone);
-      if (user.employeeId) setEmployeeId(user.employeeId);
-      if (user.factoryUnit) setFactoryUnit(user.factoryUnit);
-      if (user.workShift) setWorkShift(user.workShift);
-      if (user.emergencyContact) setEmergencyContact(user.emergencyContact);
-      if (user.timezone) setTimezone(user.timezone);
-      if (user.language) setLanguage(user.language);
-      if (user.bio) setBio(user.bio);
-      if (user.avatarUrl) setAvatarUrl(user.avatarUrl);
+      setUsername(user.username || '');
+      setName(user.name || '');
+      setDesignation(user.designation || '');
+      setDepartment(user.department || 'Operations');
+      setEmail(user.email || '');
+      setPhone(user.phone || '');
+      setEmployeeId(user.employeeId || '');
+      setFactoryUnit(user.factoryUnit || 'Unit 01 — Gazipur Industrial Complex');
+      setWorkShift(user.workShift || 'General Shift (08:00 - 17:00)');
+      setEmergencyContact(user.emergencyContact || '');
+      setTimezone(user.timezone || 'Asia/Dhaka (GMT+6)');
+      setLanguage(user.language || 'English (US)');
+      setBio(user.bio || '');
+      setAvatarUrl(user.avatarUrl || '');
     }
   }, [user]);
 
@@ -132,24 +132,46 @@ export function UserProfileTab() {
     },
   ];
 
-  // Handle local file selection and convert to Base64 data URL
+  // Handle local file selection, resize on canvas, and convert to compact Data URL
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Check size limit: max 2.5MB
-    if (file.size > 2.5 * 1024 * 1024) {
-      setProfileMsg({ type: 'error', text: 'Image size exceeds 2.5 MB. Please select a smaller photo.' });
+    if (file.size > 5 * 1024 * 1024) {
+      setProfileMsg({ type: 'error', text: 'Image size exceeds 5 MB. Please select a smaller photo.' });
       return;
     }
 
     const reader = new FileReader();
     reader.onload = (uploadEvent) => {
-      const result = uploadEvent.target?.result as string;
-      if (result) {
-        setAvatarUrl(result);
-        setProfileMsg({ type: 'success', text: 'Local photo loaded! Click "Save Profile Changes" to apply.' });
-      }
+      const rawDataUrl = uploadEvent.target?.result as string;
+      if (!rawDataUrl) return;
+
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxDim = 256;
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, w, h);
+            const compressed = canvas.toDataURL('image/jpeg', 0.85);
+            setAvatarUrl(compressed);
+          } else {
+            setAvatarUrl(rawDataUrl);
+          }
+          setProfileMsg({ type: 'success', text: 'Photo ready! Click "Save Profile Changes" to update everywhere.' });
+        } catch {
+          setAvatarUrl(rawDataUrl);
+        }
+      };
+      img.onerror = () => setAvatarUrl(rawDataUrl);
+      img.src = rawDataUrl;
     };
     reader.onerror = () => {
       setProfileMsg({ type: 'error', text: 'Failed to read image file.' });
@@ -165,6 +187,7 @@ export function UserProfileTab() {
 
     const payload = {
       id: user.id,
+      username: username.trim().toLowerCase(),
       name: name.trim(),
       designation: designation.trim(),
       department: department.trim(),
@@ -181,43 +204,38 @@ export function UserProfileTab() {
     };
 
     try {
-      // 1. Immediately update client-side auth context & localStorage
-      updateUserProfile(payload);
-
-      // 2. Persist to API
       const res = await fetch('/api/auth/profile', {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getClientAuthHeaders(true),
         body: JSON.stringify(payload),
       });
 
-      const data = await res.json().catch(() => ({ success: true }));
+      const data = await res.json().catch(() => ({ success: false, error: 'Invalid server response' }));
 
-      if (res.ok && data.success !== false) {
+      if (res.ok && data.success) {
+        updateUserProfile(data.user || payload);
         setProfileMsg({
           type: 'success',
-          text: 'Profile changes successfully synchronized across the entire ERP and Topbar!',
+          text: 'Profile saved! Your updated username, info, and photo are now live across the ERP & Super Admin Settings.',
         });
         setClientMeta((prev) => ({
           ...prev,
           lastUpdated: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
         }));
       } else {
-        // Still saved locally
         setProfileMsg({
-          type: 'success',
-          text: 'Profile updated locally in active session!',
+          type: 'error',
+          text: data.error || 'Failed to save profile changes. Please check your inputs.',
         });
       }
-    } catch {
-      // Even if network fails, client update is intact
+    } catch (err: any) {
       setProfileMsg({
-        type: 'success',
-        text: 'Profile updated and saved to local active session.',
+        type: 'error',
+        text: err?.message || 'Network error while saving profile to server.',
       });
     } finally {
       setIsSavingProfile(false);
-      setTimeout(() => setProfileMsg(null), 5000);
+      setTimeout(() => setProfileMsg(null), 6000);
     }
   };
 
@@ -241,7 +259,7 @@ export function UserProfileTab() {
     try {
       const res = await fetch('/api/auth/change-password', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getClientAuthHeaders(true),
         body: JSON.stringify({
           userId: user.id,
           currentPassword,
@@ -427,6 +445,24 @@ export function UserProfileTab() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Login Username <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <span className="text-xs font-mono font-bold text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2">@</span>
+                    <input
+                      type="text"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value.replace(/\s+/g, ''))}
+                      placeholder="e.g. john.qa"
+                      minLength={3}
+                      className="w-full pl-8 pr-3.5 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all font-mono font-semibold"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
                     Full Name <span className="text-rose-500">*</span>
                   </label>
                   <input
@@ -441,7 +477,7 @@ export function UserProfileTab() {
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                    Official Job Title / Designation <span className="text-rose-500">*</span>
+                    Official Job Title / Designation
                   </label>
                   <input
                     type="text"
@@ -449,7 +485,6 @@ export function UserProfileTab() {
                     onChange={(e) => setDesignation(e.target.value)}
                     placeholder="e.g. Lead QA Director & Auditor"
                     className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all font-semibold"
-                    required
                   />
                 </div>
 
@@ -463,7 +498,7 @@ export function UserProfileTab() {
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="e.g. fahim@valiantgarments.com"
+                      placeholder="e.g. user@valiantgarments.com"
                       className="w-full pl-9 pr-3.5 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all font-semibold"
                       required
                     />
@@ -472,7 +507,7 @@ export function UserProfileTab() {
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                    Mobile / Phone Number <span className="text-rose-500">*</span>
+                    Mobile / Phone Number
                   </label>
                   <div className="relative">
                     <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -482,14 +517,13 @@ export function UserProfileTab() {
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="e.g. +880 1711-234567"
                       className="w-full pl-9 pr-3.5 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all font-semibold"
-                      required
                     />
                   </div>
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                    Corporate Employee ID <span className="text-rose-500">*</span>
+                    Corporate Employee ID
                   </label>
                   <input
                     type="text"
@@ -497,7 +531,6 @@ export function UserProfileTab() {
                     onChange={(e) => setEmployeeId(e.target.value)}
                     placeholder="e.g. VG-QMS-2024-001"
                     className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all font-mono font-semibold"
-                    required
                   />
                 </div>
 

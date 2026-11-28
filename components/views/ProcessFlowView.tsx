@@ -30,6 +30,11 @@ import { ProcessFlowSingleExportModal } from '../modules/process-flow/ProcessFlo
 import { ProcessFlowExportModal } from '../modules/process-flow/ProcessFlowExportModal';
 import { DeleteProcessFlowModal } from '../modules/process-flow/DeleteProcessFlowModal';
 import { useModulePermission } from '@/hooks/use-module-permission';
+import {
+  trackEntityCreate,
+  trackEntityUpdate,
+  trackEntityDelete,
+} from '@/lib/services/audit-trail-service';
 
 export function ProcessFlowView() {
   const { canCreate, canEdit, canDelete, canExport } = useModulePermission('process_flow');
@@ -109,13 +114,28 @@ export function ProcessFlowView() {
 
   // Update a flow directly from canvas or edit
   const handleUpdateFlow = (updated: ProcessFlowChart) => {
+    const existing = flows.find((f) => f.id === updated.id);
     setFlows((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+    if (existing) {
+      trackEntityUpdate('ProcessEngineeringFlows', updated.id, updated.flowCode, existing, updated, {
+        userName: updated.author || 'IE Engineer',
+        userRole: 'IE_ENGINEER',
+        moduleName: 'Process Engineering Flows',
+        summary: `Updated process flowchart ${updated.flowCode} (${updated.title})`,
+      });
+    }
     showToast(`Updated "${updated.title}" successfully`);
   };
 
   // Create new flow
   const handleCreateFlow = (newFlow: ProcessFlowChart) => {
     setFlows((prev) => [newFlow, ...prev]);
+    trackEntityCreate('ProcessEngineeringFlows', newFlow.id, newFlow.flowCode, newFlow, {
+      userName: newFlow.author || 'IE Engineer',
+      userRole: 'IE_ENGINEER',
+      moduleName: 'Process Engineering Flows',
+      summary: `Created process flowchart ${newFlow.flowCode} (${newFlow.title})`,
+    });
     setSelectedFlowId(newFlow.id);
     setActiveTab('tree');
     showToast(`Created "${newFlow.title}" • Opened in Visual Tree`);
@@ -132,6 +152,12 @@ export function ProcessFlowView() {
       updatedAt: new Date().toISOString(),
     };
     setFlows((prev) => [duplicated, ...prev]);
+    trackEntityCreate('ProcessEngineeringFlows', duplicated.id, duplicated.flowCode, duplicated, {
+      userName: duplicated.author || 'IE Engineer',
+      userRole: 'IE_ENGINEER',
+      moduleName: 'Process Engineering Flows',
+      summary: `Duplicated process flowchart as ${duplicated.flowCode}`,
+    });
     setSelectedFlowId(duplicated.id);
     setActiveTab('tree');
     showToast(`Duplicated flowchart as ${duplicated.flowCode}`);
@@ -141,6 +167,14 @@ export function ProcessFlowView() {
   const confirmDelete = () => {
     if (!deleteModal || deleteModal.flows.length === 0) return;
     const ids = new Set(deleteModal.flows.map((f) => f.id));
+    for (const f of deleteModal.flows) {
+      trackEntityDelete('ProcessEngineeringFlows', f.id, f.flowCode, f, {
+        userName: f.author || 'IE Engineer',
+        userRole: 'IE_ENGINEER',
+        moduleName: 'Process Engineering Flows',
+        summary: `Deleted process flowchart ${f.flowCode} (${f.title})`,
+      });
+    }
     setFlows((prev) => prev.filter((f) => !ids.has(f.id)));
     if (ids.has(selectedFlowId)) {
       setSelectedFlowId('pfc-sew-01');

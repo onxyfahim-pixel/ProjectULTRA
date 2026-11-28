@@ -35,6 +35,12 @@ import { ControlledDocument } from '@/lib/types/modules';
 import { MOCK_CONTROLLED_DOCS } from '@/lib/db/modules-mock-data';
 import { useLiveModuleData } from '@/hooks/use-live-module-data';
 import { useModulePermission } from '@/hooks/use-module-permission';
+import { useErpAuth } from '@/hooks/use-erp-auth';
+import {
+  trackEntityCreate,
+  trackEntityUpdate,
+  trackEntityDelete,
+} from '@/lib/services/audit-trail-service';
 
 // Subcomponents matching Certificate module architecture
 import { DocumentControlDetailsPage } from '../modules/document-control/DocumentControlDetailsPage';
@@ -151,11 +157,23 @@ export function DocumentControlView() {
 
   // CRUD Handlers
   const handleSaveDoc = (docToSave: ControlledDocument) => {
-    const exists = docs.some((d) => d.id === docToSave.id);
-    if (exists) {
+    const existing = docs.find((d) => d.id === docToSave.id);
+    if (existing) {
       setDocs((prev) => prev.map((d) => (d.id === docToSave.id ? docToSave : d)));
+      trackEntityUpdate('DocumentControlISO', docToSave.id, docToSave.docNumber, existing, docToSave, {
+        userName: docToSave.preparedBy || docToSave.approvedBy || 'Document Controller',
+        userRole: 'QA_MANAGER',
+        moduleName: 'Document Control & ISO',
+        summary: `Updated controlled document ${docToSave.docNumber} (${docToSave.title})`,
+      });
     } else {
       setDocs((prev) => [docToSave, ...prev]);
+      trackEntityCreate('DocumentControlISO', docToSave.id, docToSave.docNumber, docToSave, {
+        userName: docToSave.preparedBy || docToSave.approvedBy || 'Document Controller',
+        userRole: 'QA_MANAGER',
+        moduleName: 'Document Control & ISO',
+        summary: `Created controlled document ${docToSave.docNumber} (${docToSave.title})`,
+      });
     }
     setSubView({ type: 'details', doc: docToSave });
   };
@@ -170,6 +188,14 @@ export function DocumentControlView() {
   const confirmDelete = () => {
     if (!deleteModal || deleteModal.documents.length === 0) return;
     const idsToDelete = new Set(deleteModal.documents.map((d) => d.id));
+    for (const d of deleteModal.documents) {
+      trackEntityDelete('DocumentControlISO', d.id, d.docNumber, d, {
+        userName: d.preparedBy || d.approvedBy || 'Document Controller',
+        userRole: 'QA_MANAGER',
+        moduleName: 'Document Control & ISO',
+        summary: `Deleted controlled document ${d.docNumber} (${d.title})`,
+      });
+    }
     setDocs((prev) => prev.filter((d) => !idsToDelete.has(d.id)));
 
     if (subView.type === 'details' && idsToDelete.has(subView.doc.id)) {

@@ -32,6 +32,12 @@ import { JobDescriptionItem, JobDescriptionStatus } from '@/lib/types/modules';
 import { INITIAL_JOB_DESCRIPTIONS } from '../modules/job-description/job-description-data';
 import { useLiveModuleData } from '@/hooks/use-live-module-data';
 import { useModulePermission } from '@/hooks/use-module-permission';
+import { useErpAuth } from '@/hooks/use-erp-auth';
+import {
+  trackEntityCreate,
+  trackEntityUpdate,
+  trackEntityDelete,
+} from '@/lib/services/audit-trail-service';
 import { JobDescriptionDetailsPage } from '../modules/job-description/JobDescriptionDetailsPage';
 import { JobDescriptionEntryPage } from '../modules/job-description/JobDescriptionEntryPage';
 import { DeleteJobDescriptionModal } from '../modules/job-description/DeleteJobDescriptionModal';
@@ -104,13 +110,28 @@ export function JobDescriptionView() {
   const handleCreateJob = (newJob: JobDescriptionItem) => {
     const updated = [newJob, ...jobs];
     setJobs(updated);
+    trackEntityCreate('JobDescriptions', newJob.id, newJob.roleCode, newJob, {
+      userName: 'HR & Compliance',
+      userRole: 'ADMIN',
+      moduleName: 'Job Descriptions',
+      summary: `Created job profile ${newJob.roleCode} (${newJob.title})`,
+    });
     setSubView({ type: 'details', job: newJob });
     showToast(`Successfully created job profile ${newJob.roleCode}`);
   };
 
   const handleUpdateJob = (updatedJob: JobDescriptionItem) => {
+    const existing = jobs.find((j) => j.id === updatedJob.id);
     const updated = jobs.map((j) => (j.id === updatedJob.id ? updatedJob : j));
     setJobs(updated);
+    if (existing) {
+      trackEntityUpdate('JobDescriptions', updatedJob.id, updatedJob.roleCode, existing, updatedJob, {
+        userName: 'HR & Compliance',
+        userRole: 'ADMIN',
+        moduleName: 'Job Descriptions',
+        summary: `Updated job profile ${updatedJob.roleCode} (${updatedJob.title})`,
+      });
+    }
     if (subView.type === 'edit' || subView.type === 'details') {
       setSubView({ type: 'details', job: updatedJob });
     }
@@ -132,6 +153,12 @@ export function JobDescriptionView() {
     };
     const updated = [duplicated, ...jobs];
     setJobs(updated);
+    trackEntityCreate('JobDescriptions', duplicated.id, duplicated.roleCode, duplicated, {
+      userName: 'HR & Compliance',
+      userRole: 'ADMIN',
+      moduleName: 'Job Descriptions',
+      summary: `Duplicated job profile as ${duplicated.roleCode}`,
+    });
     setSubView({ type: 'details', job: duplicated });
     showToast(`Duplicated job profile as ${duplicated.roleCode}`);
   };
@@ -139,6 +166,14 @@ export function JobDescriptionView() {
   const confirmDeleteJobs = () => {
     if (!deleteModal) return;
     const idsToDelete = new Set(deleteModal.jobs.map((j) => j.id));
+    for (const j of deleteModal.jobs) {
+      trackEntityDelete('JobDescriptions', j.id, j.roleCode, j, {
+        userName: 'HR & Compliance',
+        userRole: 'ADMIN',
+        moduleName: 'Job Descriptions',
+        summary: `Deleted job profile ${j.roleCode} (${j.title})`,
+      });
+    }
     const updated = jobs.filter((j) => !idsToDelete.has(j.id));
     setJobs(updated);
 

@@ -457,7 +457,7 @@ export function SubSupplierView() {
     <div className="space-y-6">
       {/* Toast Notification matching Buyer & Order module */}
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
+        <div className="fixed top-16 sm:top-5 inset-x-3 sm:inset-x-auto sm:right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-400" />
           <span>{toastMessage}</span>
         </div>
@@ -784,7 +784,7 @@ export function SubSupplierView() {
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
                     <div className="flex flex-wrap items-center gap-2 flex-1">
                       {/* Search */}
-                      <div className="relative flex-1 min-w-[200px] max-w-xs">
+                      <div className="relative w-full sm:flex-1 sm:min-w-[200px] sm:max-w-xs">
                         <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                         <input
                           type="text"

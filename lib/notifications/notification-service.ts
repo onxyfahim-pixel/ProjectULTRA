@@ -124,15 +124,6 @@ export const MODULE_ALERT_CATALOG: ModuleAlertDefinition[] = [
     defaultRoles: ['Super Admin', 'QC Manager', 'Inspector'],
   },
   {
-    id: 'low_line_efficiency',
-    name: 'Low Line Efficiency Alert (< 60%)',
-    module: 'planning_ie',
-    category: 'PRODUCTION_IE',
-    description: 'Alert when line balancing efficiency drops below the critical 60% threshold during active shift.',
-    defaultSeverity: 'warning',
-    defaultRoles: ['Super Admin', 'QC Manager'],
-  },
-  {
     id: 'machine_breakdown_alert',
     name: 'Critical Sewing Machine Breakdown',
     module: 'production',
@@ -511,6 +502,17 @@ export class NotificationService {
       localStorage.setItem(STORAGE_KEY_CONFIG, JSON.stringify(cfg));
       window.dispatchEvent(new CustomEvent('erp_notification_config_updated', { detail: cfg }));
     } catch {}
+
+    const token = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
+    // Persist to shared server store so all users receive Super Admin notification rules
+    fetch('/api/modules/notification_config', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ data: cfg }),
+    }).catch(() => {});
   }
 
   // Filter notifications strictly based on the user's role and module permissions

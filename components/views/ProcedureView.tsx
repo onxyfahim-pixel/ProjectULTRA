@@ -29,6 +29,12 @@ import { DeleteProcedureModal } from '../modules/procedure/DeleteProcedureModal'
 import { ProcedureExportModal } from '../modules/procedure/ProcedureExportModal';
 import { ProcedureSingleExportModal } from '../modules/procedure/ProcedureSingleExportModal';
 import { useModulePermission } from '@/hooks/use-module-permission';
+import { useErpAuth } from '@/hooks/use-erp-auth';
+import {
+  trackEntityCreate,
+  trackEntityUpdate,
+  trackEntityDelete,
+} from '@/lib/services/audit-trail-service';
 
 type ProcedureSubView =
   | { type: 'none' }
@@ -86,13 +92,28 @@ export function ProcedureView() {
   const handleCreateProcedure = (newProcedure: ProcedureItem) => {
     const updated = [newProcedure, ...procedures];
     setProcedures(updated);
+    trackEntityCreate('StandardProcedures', newProcedure.id, newProcedure.procedureCode, newProcedure, {
+      userName: newProcedure.authorName || newProcedure.approvedByName || 'QMS Officer',
+      userRole: 'QA_MANAGER',
+      moduleName: 'Standard Procedures',
+      summary: `Created standard procedure ${newProcedure.procedureCode} (${newProcedure.title})`,
+    });
     setSubView({ type: 'details', procedure: newProcedure });
     showToast(`Successfully created procedure ${newProcedure.procedureCode}`);
   };
 
   const handleUpdateProcedure = (updatedProcedure: ProcedureItem) => {
+    const existing = procedures.find((p) => p.id === updatedProcedure.id);
     const updated = procedures.map((p) => (p.id === updatedProcedure.id ? updatedProcedure : p));
     setProcedures(updated);
+    if (existing) {
+      trackEntityUpdate('StandardProcedures', updatedProcedure.id, updatedProcedure.procedureCode, existing, updatedProcedure, {
+        userName: updatedProcedure.authorName || updatedProcedure.approvedByName || 'QMS Officer',
+        userRole: 'QA_MANAGER',
+        moduleName: 'Standard Procedures',
+        summary: `Updated standard procedure ${updatedProcedure.procedureCode} (${updatedProcedure.title})`,
+      });
+    }
     if (subView.type === 'edit' || subView.type === 'details') {
       setSubView({ type: 'details', procedure: updatedProcedure });
     }
@@ -113,6 +134,12 @@ export function ProcedureView() {
     };
     const updated = [duplicated, ...procedures];
     setProcedures(updated);
+    trackEntityCreate('StandardProcedures', duplicated.id, duplicated.procedureCode, duplicated, {
+      userName: duplicated.authorName || duplicated.approvedByName || 'QMS Officer',
+      userRole: 'QA_MANAGER',
+      moduleName: 'Standard Procedures',
+      summary: `Duplicated procedure as ${duplicated.procedureCode}`,
+    });
     setSubView({ type: 'details', procedure: duplicated });
     showToast(`Duplicated procedure as ${duplicated.procedureCode}`);
   };
@@ -120,6 +147,14 @@ export function ProcedureView() {
   const confirmDeleteProcedures = () => {
     if (!deleteModal || deleteModal.procedures.length === 0) return;
     const idsToDelete = new Set(deleteModal.procedures.map((p) => p.id));
+    for (const p of deleteModal.procedures) {
+      trackEntityDelete('StandardProcedures', p.id, p.procedureCode, p, {
+        userName: p.authorName || p.approvedByName || 'QMS Officer',
+        userRole: 'QA_MANAGER',
+        moduleName: 'Standard Procedures',
+        summary: `Deleted procedure ${p.procedureCode} (${p.title})`,
+      });
+    }
     setProcedures((prev) => prev.filter((p) => !idsToDelete.has(p.id)));
 
     if (

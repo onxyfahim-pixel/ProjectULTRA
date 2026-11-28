@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Building2,
@@ -37,32 +37,42 @@ export function AddBuyerModal({
   onSave,
   initialData,
 }: AddBuyerModalProps) {
-  const [formData, setFormData] = useState<Partial<BuyerProfile>>(() => ({
-    logoUrl: initialData?.logoUrl || SAMPLE_BUYER_LOGOS[0].url,
-    code: initialData?.code || 'BYR-901',
-    name: initialData?.name || '',
-    brandDivision: initialData?.brandDivision || '',
-    country: initialData?.country || 'United States',
-    segment: initialData?.segment || 'FAST_FASHION',
-    aqlStandard: initialData?.aqlStandard || 'AQL 1.5 Major / 4.0 Minor',
-    complianceRating: initialData?.complianceRating || 'A+',
-    auditScore: initialData?.auditScore || 95.0,
-    contactPerson: initialData?.contactPerson || '',
-    email: initialData?.email || '',
-    phone: initialData?.phone || '',
-    merchandiserName: initialData?.merchandiserName || '',
-    merchandiserEmail: initialData?.merchandiserEmail || '',
-    merchandiserPhone: initialData?.merchandiserPhone || '',
-    paymentTerms: initialData?.paymentTerms || 'LC 60 Days',
-    specialProtocols: initialData?.specialProtocols || [
+  const buildInitialForm = (src?: BuyerProfile | null): Partial<BuyerProfile> => ({
+    logoUrl: src?.logoUrl || SAMPLE_BUYER_LOGOS[0].url,
+    code: src?.code || 'BYR-901',
+    name: src?.name || '',
+    brandDivision: src?.brandDivision || '',
+    country: src?.country || 'United States',
+    segment: src?.segment || 'FAST_FASHION',
+    aqlStandard: src?.aqlStandard || 'AQL 1.5 Major / 4.0 Minor',
+    complianceRating: src?.complianceRating || 'A+',
+    auditScore: src?.auditScore ?? 95.0,
+    contactPerson: src?.contactPerson || '',
+    email: src?.email || '',
+    phone: src?.phone || '',
+    merchandiserName: src?.merchandiserName || '',
+    merchandiserEmail: src?.merchandiserEmail || '',
+    merchandiserPhone: src?.merchandiserPhone || '',
+    paymentTerms: src?.paymentTerms || 'LC 60 Days',
+    specialProtocols: src?.specialProtocols ? [...src.specialProtocols] : [
       'Chemical Restrictions & OEKO-TEX Standard 100',
       '100% Metal Detection in Closed QC Tunnel',
     ],
-    status: initialData?.status || 'ACTIVE',
-  }));
+    status: src?.status || 'ACTIVE',
+  });
+
+  const [formData, setFormData] = useState<Partial<BuyerProfile>>(() => buildInitialForm(initialData));
 
   const [newProtocolInput, setNewProtocolInput] = useState('');
   const [customLogoInput, setCustomLogoInput] = useState('');
+
+  useEffect(() => {
+    if (isOpen) {
+      setFormData(buildInitialForm(initialData));
+      setNewProtocolInput('');
+      setCustomLogoInput('');
+    }
+  }, [isOpen, initialData]);
 
   if (!isOpen) return null;
 
@@ -97,8 +107,8 @@ export function AddBuyerModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in duration-150">
-      <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 z-50 animate-in fade-in duration-150">
+      <div className="bg-white rounded-t-3xl sm:rounded-2xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[92dvh] overflow-y-auto pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6">
         <div className="flex items-center justify-between border-b border-slate-200 pb-4">
           <div className="flex items-center gap-2">
             <Building2 className="w-5 h-5 text-blue-600" />

@@ -291,14 +291,14 @@ export function InspectionsView({
     if (propRecords !== undefined) {
       return propRecords.map((r) => reconcileInspectionRecord(r, seedOrders));
     }
-    return INITIAL_INSPECTIONS.map((r) => reconcileInspectionRecord(r, seedOrders));
+    return [];
   });
   const { user, permissions } = useErpAuth();
   const { canCreate, canEdit, canDelete, canExport } = useModulePermission('inspections');
 
-  // Sync prop records with quantity reconciliation
+  // Sync prop records with quantity reconciliation (including empty array when server has 0 records)
   useEffect(() => {
-    if (propRecords && propRecords.length > 0) {
+    if (propRecords !== undefined) {
       const seedOrders = orders || [];
       const reconciled = propRecords.map((r) => reconcileInspectionRecord(r, seedOrders));
       setRecords(reconciled);
@@ -465,8 +465,10 @@ export function InspectionsView({
               };
             });
             setRecords(reconciled);
+            return;
           }
         }
+        setRecords([]);
       } catch (err) {
         console.error('Failed to sync inspections from localStorage', err);
       }
@@ -965,27 +967,51 @@ export function InspectionsView({
     // Persist locally and trigger reactive cross-module sync
     broadcastInspectionsSync(updatedList);
 
-    // Attempt backend persistence
+    // Attempt backend persistence and reconcile canonical server record
     try {
-      if (existingIndex >= 0) {
-        await fetch('/api/qms/inspections', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(recordData),
-        });
-      } else {
-        await fetch('/api/qms/inspections', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(recordData),
-        });
+      const storedToken = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
+      const authHeaders: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
+      };
+      const res = existingIndex >= 0
+        ? await fetch('/api/qms/inspections', {
+            method: 'PUT',
+            headers: authHeaders,
+            body: JSON.stringify(reconciledData),
+          })
+        : await fetch('/api/qms/inspections', {
+            method: 'POST',
+            headers: authHeaders,
+            body: JSON.stringify(reconciledData),
+          });
+      if (res.ok) {
+        const resBody = await res.json().catch(() => null);
+        const savedRecord: InspectionRecord | undefined = resBody?.record;
+        if (savedRecord && savedRecord.id) {
+          const syncedList = updatedList.map((r) =>
+            r.id === reconciledData.id ? savedRecord : r
+          );
+          setRecords(syncedList);
+          if (onUpdateRecords) {
+            onUpdateRecords(syncedList);
+          }
+          broadcastInspectionsSync(syncedList);
+          if (existingIndex >= 0) {
+            setSubView((prev) =>
+              prev.type === 'details' && prev.record.id === savedRecord.id
+                ? { type: 'details', record: savedRecord }
+                : prev
+            );
+          }
+        }
       }
     } catch {
       // Offline fallback
     }
   };
 
-  const handleDuplicateInspection = (rec: InspectionRecord) => {
+  const handleDuplicateInspection = async (rec: InspectionRecord) => {
     const duplicated: InspectionRecord = {
       ...rec,
       id: `insp-dup-${Date.now()}`,
@@ -996,7 +1022,43 @@ export function InspectionsView({
     setRecords(updated);
     if (onUpdateRecords) onUpdateRecords(updated);
     broadcastInspectionsSync(updated);
+    trackEntityCreate(
+      'INSPECTION',
+      duplicated.id,
+      duplicated.inspectionCode,
+      duplicated,
+      {
+        userName: user?.name || duplicated.inspectorName || 'QA Auditor',
+        userRole: user?.role || 'QA_MANAGER',
+        userId: user?.id,
+        summary: `Duplicated Inspection ${duplicated.inspectionCode} from ${rec.inspectionCode}`,
+      }
+    );
     showToast(`Duplicated audit as ${duplicated.inspectionCode}`);
+
+    try {
+      const storedToken = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
+      const res = await fetch('/api/qms/inspections', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
+        },
+        body: JSON.stringify(duplicated),
+      });
+      if (res.ok) {
+        const resBody = await res.json().catch(() => null);
+        const savedRecord: InspectionRecord | undefined = resBody?.record;
+        if (savedRecord && savedRecord.id) {
+          const synced = updated.map((r) => (r.id === duplicated.id ? savedRecord : r));
+          setRecords(synced);
+          if (onUpdateRecords) onUpdateRecords(synced);
+          broadcastInspectionsSync(synced);
+        }
+      }
+    } catch {
+      // Offline fallback
+    }
   };
 
   const handleConfirmDelete = async () => {
@@ -1031,8 +1093,12 @@ export function InspectionsView({
 
     // Backend deletion
     try {
+      const storedToken = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
       for (const r of deleteModal.records) {
-        await fetch(`/api/qms/inspections?id=${r.id}`, { method: 'DELETE' });
+        await fetch(`/api/qms/inspections?id=${r.id}`, {
+          method: 'DELETE',
+          headers: storedToken ? { Authorization: `Bearer ${storedToken}` } : {},
+        });
       }
     } catch {
       // ignore
@@ -1393,7 +1459,7 @@ export function InspectionsView({
     <div className="space-y-6">
       {/* Toast Notification Matching Buyer & Order Module */}
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
+        <div className="fixed top-16 sm:top-5 inset-x-3 sm:inset-x-auto sm:right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-400" />
           <span>{toastMessage}</span>
         </div>
@@ -3053,6 +3119,10 @@ export function InspectionsView({
 
               <DataTable
                 id="qms-inspections-table"
+            emptyTitle="No QC inspections recorded yet"
+            emptyMessage="Launch an inline sewing check, 4-point fabric roll audit, or final AQL 2.5 inspection to begin live DHU monitoring."
+            emptyActionLabel={canCreate ? 'Create First Inspection' : undefined}
+            onEmptyAction={canCreate ? () => setSubView({ type: 'add' }) : undefined}
                 data={filteredRecords}
                 columns={columns}
                 searchPlaceholder="Search audit code, style#, PO#, buyer, auditor, or lot..."

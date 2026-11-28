@@ -392,6 +392,13 @@ class ErpDataStore {
       this.productionRecords.unshift(saved);
     }
 
+    // Clear zero-state flag whenever a real production record is created or saved
+    if (this.modulesData._is_zero_state || this.modulesData.system_zero_state) {
+      delete this.modulesData._is_zero_state;
+      delete this.modulesData.system_zero_state;
+    }
+    this.modulesData.production_records = this.productionRecords;
+
     this.persistToDisk();
 
     mysqlManager.upsertProductionRecord(saved).catch((err) => {
@@ -409,11 +416,16 @@ class ErpDataStore {
   }
 
   public deleteProductionRecord(id: string, user?: UserSession): boolean {
-    const index = this.productionRecords.findIndex((r) => r.id === id || r.orderNumber === id);
+    let index = this.productionRecords.findIndex((r) => r.id === id);
+    if (index === -1) {
+      // Fallback only if legacy caller passed an orderNumber when ID doesn't match
+      index = this.productionRecords.findIndex((r) => r.orderNumber === id);
+    }
     if (index === -1) return false;
 
     const removed = this.productionRecords[index];
     this.productionRecords.splice(index, 1);
+    this.modulesData.production_records = this.productionRecords;
     this.persistToDisk();
 
     mysqlManager.deleteProductionRecord(removed.id).catch((err) => {
@@ -457,8 +469,48 @@ class ErpDataStore {
     user: UserSession
   ): InventoryItem {
     const index = this.inventory.findIndex((item) => item.id === id);
+    const nowIso = new Date().toISOString();
+
     if (index === -1) {
-      throw new Error(`Inventory item with id ${id} not found`);
+      // Upsert gracefully if item existed on client/legacy cache before host sync
+      const created: InventoryItem = {
+        id,
+        sku: updates.sku || `SKU-${id.slice(-6).toUpperCase()}`,
+        category: updates.category || 'FABRIC',
+        styleNumber: updates.styleNumber || 'GENERAL-STOCK',
+        fabricType: updates.fabricType || 'Raw Material Item',
+        color: updates.color || 'Standard',
+        batchLot: updates.batchLot || 'LOT-001',
+        rollCount: Number(updates.rollCount) || 0,
+        quantityMeters: Number(updates.quantityMeters) || 0,
+        unit: updates.unit || 'Meters',
+        qualityGrade: updates.qualityGrade || 'PENDING',
+        warehouseLocation: updates.warehouseLocation || 'WH-R01-B01',
+        status: updates.status || 'IN_STOCK',
+        unitCost: Number(updates.unitCost) || 0,
+        supplierName: updates.supplierName,
+        poNumber: updates.poNumber,
+        buyerOrderId: updates.buyerOrderId,
+        buyerName: updates.buyerName,
+        bomItemId: updates.bomItemId,
+        linkedOrderNumber: updates.linkedOrderNumber,
+        ...updates,
+        updatedBy: user.name,
+        createdAt: nowIso,
+        lastUpdatedAt: nowIso,
+      };
+      this.inventory.unshift(created);
+      this.persistToDisk();
+      mysqlManager.upsertInventoryItem(created).catch((err) => {
+        console.error('[MySQL Error] Failed upserting inventory item:', err);
+      });
+      this.broadcast({
+        type: 'STOCK_UPDATED',
+        item: created,
+        user: user.name,
+        timestamp: nowIso,
+      });
+      return created;
     }
 
     const previous = this.inventory[index];
@@ -466,7 +518,7 @@ class ErpDataStore {
       ...previous,
       ...updates,
       updatedBy: user.name,
-      lastUpdatedAt: new Date().toISOString(),
+      lastUpdatedAt: nowIso,
     };
 
     this.inventory[index] = updated;
@@ -547,12 +599,14 @@ class ErpDataStore {
   }
 
   public addInventoryItem(
-    item: Omit<InventoryItem, 'id' | 'createdAt' | 'lastUpdatedAt'>,
+    item: Omit<InventoryItem, 'id' | 'createdAt' | 'lastUpdatedAt'> & { id?: string },
     user: UserSession
   ): InventoryItem {
+    const requestedId = typeof item.id === 'string' && item.id.trim() ? item.id.trim() : '';
+    const hasCollision = requestedId ? this.inventory.some((i) => i.id === requestedId) : false;
     const newItem: InventoryItem = {
       ...item,
-      id: generateEntityId('inv'),
+      id: requestedId && !hasCollision ? requestedId : generateEntityId('inv'),
       updatedBy: user.name,
       createdAt: new Date().toISOString(),
       lastUpdatedAt: new Date().toISOString(),
@@ -572,7 +626,7 @@ class ErpDataStore {
       entityId: newItem.id,
       performedBy: user.name,
       userRole: user.role,
-      details: `Inward stock registered for SKU ${newItem.sku} (${newItem.quantityMeters}m)`,
+      details: `Inward stock registered for SKU ${newItem.sku} (${newItem.quantityMeters} ${newItem.unit || 'Meters'})`,
     });
 
     this.broadcast({
@@ -585,16 +639,53 @@ class ErpDataStore {
     return newItem;
   }
 
+  public deleteInventoryItem(id: string, user: UserSession): boolean {
+    const idx = this.inventory.findIndex((i) => i.id === id);
+    if (idx === -1) return false;
+    const [removed] = this.inventory.splice(idx, 1);
+    this.persistToDisk();
+
+    mysqlManager.deleteInventoryItem(id).catch((err) => {
+      console.error('[MySQL Error] Failed deleting inventory item from MySQL:', err);
+    });
+
+    this.addAuditLog({
+      action: 'DELETE_INVENTORY',
+      entity: 'InventoryItem',
+      entityId: id,
+      performedBy: user.name,
+      userRole: user.role,
+      details: `Deleted inventory item SKU ${removed.sku} (${removed.fabricType})`,
+    });
+
+    this.broadcast({
+      type: 'INVENTORY_DELETED',
+      itemId: id,
+      user: user.name,
+      timestamp: new Date().toISOString(),
+    });
+
+    return true;
+  }
+
   // --- QMS Inspection Operations ---
   public getInspections(): InspectionRecord[] {
     return [...this.inspections];
   }
 
   public addInspection(
-    data: Omit<InspectionRecord, 'id' | 'createdAt' | 'inspectionCode'>,
+    data: Omit<InspectionRecord, 'id' | 'createdAt' | 'inspectionCode'> & {
+      id?: string;
+      inspectionCode?: string;
+    },
     user: UserSession
   ): InspectionRecord {
-    const code = `QMS-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const requestedId = typeof data.id === 'string' && data.id.trim() ? data.id.trim() : '';
+    const idExists = requestedId ? this.inspections.some((i) => i.id === requestedId) : false;
+    const code =
+      typeof data.inspectionCode === 'string' && data.inspectionCode.trim()
+        ? data.inspectionCode.trim()
+        : `QMS-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
     const lot = Number(data.lotQuantity) || 0;
     const ord = Number(data.orderQuantity) || 0;
     const diff = lot - ord;
@@ -614,7 +705,7 @@ class ErpDataStore {
         data.quantityVariance !== undefined && data.quantityVariance !== null
           ? Number(data.quantityVariance)
           : diff,
-      id: generateEntityId('insp'),
+      id: requestedId && !idExists ? requestedId : generateEntityId('insp'),
       inspectionCode: code,
       inspectorId: user.id,
       inspectorName: user.name,
@@ -1124,13 +1215,18 @@ class ErpDataStore {
     return [...this.auditLogs];
   }
 
-  public addAuditLog(log: Omit<AuditLog, 'id' | 'timestamp'>): AuditLog {
+  public addAuditLog(log: Omit<AuditLog, 'id' | 'timestamp'> & { id?: string; timestamp?: string }): AuditLog {
     const newLog: AuditLog = {
       ...log,
-      id: `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      timestamp: new Date().toISOString(),
+      id: log.id || `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      timestamp: log.timestamp || new Date().toISOString(),
     };
-    this.auditLogs.unshift(newLog);
+    const existingIdx = this.auditLogs.findIndex((l) => l.id === newLog.id);
+    if (existingIdx >= 0) {
+      this.auditLogs[existingIdx] = newLog;
+    } else {
+      this.auditLogs.unshift(newLog);
+    }
     if (this.auditLogs.length > 500) {
       this.auditLogs.pop();
     }
@@ -1141,6 +1237,13 @@ class ErpDataStore {
       if (err?.code !== 'ECONNRESET' && err?.code !== 'PROTOCOL_CONNECTION_LOST') {
         console.warn('[MySQL Warning] Audit log sync deferred:', err?.message || err);
       }
+    });
+
+    // Broadcast live audit log event to all connected clients
+    this.broadcast({
+      type: 'AUDIT_LOG_ADDED',
+      log: newLog,
+      timestamp: newLog.timestamp,
     });
 
     return newLog;

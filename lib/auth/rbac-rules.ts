@@ -90,7 +90,6 @@ export const ERP_MODULE_CATALOG: ModuleCategoryGroup[] = [
       { id: 'kpi_management', name: 'KPI Management' },
       { id: 'quality_goals', name: 'Quality Goals' },
       { id: 'report_analysis', name: 'Reports & Analysis' },
-      { id: 'planning_ie', name: 'Planning & IE' },
     ],
   },
   {
@@ -189,7 +188,6 @@ export const DEFAULT_SYSTEM_ROLES: RoleDefinition[] = [
         'calibration',
         'buyer_order',
         'inventory',
-        'planning_ie',
         'audit',
         'report_analysis',
         'capa',
@@ -206,41 +204,6 @@ export const DEFAULT_SYSTEM_ROLES: RoleDefinition[] = [
           edit: false,
           delete: false,
           export: true,
-        };
-      });
-      return p;
-    })(),
-    createdAt: '2026-01-01T00:00:00Z',
-    updatedAt: '2026-01-01T00:00:00Z',
-  },
-  {
-    id: 'planning_ie_manager',
-    name: 'Planning & IE Manager',
-    description: 'Can manage Master Production Schedules, Operation Bulletins, line capacity and IE analytics.',
-    isSystemRole: false,
-    permissions: (() => {
-      const p = createEmptyPermissions();
-      const operational = [
-        'dashboard',
-        'planning_ie',
-        'production',
-        'buyer_order',
-        'inventory',
-        'kpi_management',
-        'report_analysis',
-        'quality_goals',
-        'audit',
-        'ppm_meeting',
-      ];
-      operational.forEach((id) => {
-        p[id] = {
-          view: true,
-          create: true,
-          edit: true,
-          delete: id !== 'dashboard',
-          export: true,
-          approve: id === 'inventory' || id === 'planning_ie',
-          review: id === 'production' || id === 'planning_ie',
         };
       });
       return p;
@@ -315,9 +278,8 @@ const ROLE_ID_ALIASES: Record<string, string> = {
   qualitymanager: 'qc_manager',
   warehouseinspector: 'inspector',
   qcinspector: 'inspector',
-  productionhead: 'planning_ie_manager',
-  productionmanager: 'planning_ie_manager',
-  planningmanager: 'planning_ie_manager',
+  productionhead: 'qc_manager',
+  productionmanager: 'qc_manager',
   operator: 'viewer',
   readonly: 'viewer',
   buyerrep: 'buyer_rep',

@@ -39,6 +39,7 @@ import {
   AlignRight,
   FileCode,
 } from 'lucide-react';
+import { useErpFeedback } from '@/components/ui/ErpFeedbackProvider';
 import {
   PdfHeaderSettings,
   DEFAULT_PDF_HEADER_SETTINGS,
@@ -247,6 +248,7 @@ export function ExportTemplatesTab() {
   const [activeSection, setActiveSection] = useState<'branding' | 'layout' | 'signatures' | 'doc_codes' | 'all'>('branding');
   const [selectedSampleDoc, setSelectedSampleDoc] = useState(0);
   const [canvasViewMode, setCanvasViewMode] = useState<'portrait' | 'landscape'>('landscape');
+  const { confirmAction, toast } = useErpFeedback();
   const [saving, setSaving] = useState(false);
   const [signatureScope, setSignatureScope] = useState<'global' | string>('global');
   const [moduleSearchQuery, setModuleSearchQuery] = useState('');
@@ -556,7 +558,7 @@ export function ExportTemplatesTab() {
 
     const printWin = window.open('', '_blank');
     if (!printWin) {
-      alert('Please allow popups to preview the printable PDF document.');
+      toast('Please allow popups to preview the printable PDF document.', 'warning', 'Popups Blocked');
       return;
     }
 
@@ -1256,8 +1258,14 @@ export function ExportTemplatesTab() {
                   {isGlobalScope ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        if (window.confirm('Reset Global Default Signatures to factory standard ISO defaults?')) {
+                      onClick={async () => {
+                        const confirmed = await confirmAction({
+                          title: 'Reset Global Signatures',
+                          message: 'Reset Global Default Signatures to factory standard ISO defaults?',
+                          confirmLabel: 'Reset Signatures',
+                          tone: 'warning',
+                        });
+                        if (confirmed) {
                           setSettings((prev) => ({
                             ...prev,
                             signatureSettings: DEFAULT_PDF_SIGNATURE_SETTINGS,
@@ -1280,8 +1288,14 @@ export function ExportTemplatesTab() {
                       {isModuleCustomized && (
                         <button
                           type="button"
-                          onClick={() => {
-                            if (window.confirm(`Revert signatures for ${activeModuleDef?.name || signatureScope} to Global Defaults?`)) {
+                          onClick={async () => {
+                            const confirmed = await confirmAction({
+                              title: 'Revert Module Signatures',
+                              message: `Revert signatures for ${activeModuleDef?.name || signatureScope} to Global Defaults?`,
+                              confirmLabel: 'Revert Signatures',
+                              tone: 'warning',
+                            });
+                            if (confirmed) {
                               setSettings((prev) => {
                                 const copy = { ...(prev.moduleWiseSignatures || {}) };
                                 delete copy[signatureScope];
@@ -1864,8 +1878,14 @@ export function ExportTemplatesTab() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (window.confirm(`Reset all ${DEFAULT_MODULE_HEADER_CONFIGS.length} modules to standard ISO QMS Record Names and Document Codes?`)) {
+                  onClick={async () => {
+                    const confirmed = await confirmAction({
+                      title: 'Reset Module Export Headers',
+                      message: `Reset all ${DEFAULT_MODULE_HEADER_CONFIGS.length} modules to standard ISO QMS Record Names and Document Codes?`,
+                      confirmLabel: 'Reset All Modules',
+                      tone: 'warning',
+                    });
+                    if (confirmed) {
                       setSettings((prev) => ({
                         ...prev,
                         moduleWiseConfigs: {},

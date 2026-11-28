@@ -46,6 +46,8 @@ export interface UserSession {
   timezone?: string;
   language?: string;
   bio?: string;
+  passwordUpdatedAt?: string;
+  profileUpdatedAt?: string;
 }
 
 export interface AppUser extends UserSession {
@@ -54,6 +56,7 @@ export interface AppUser extends UserSession {
   isActive: boolean;
   createdAt: string;
   lastLoginAt?: string;
+  lastActiveAt?: string;
 }
 
 
@@ -623,6 +626,7 @@ export interface AttachmentRecord {
 
 export type RealTimeEvent =
   | { type: 'STOCK_UPDATED'; item: InventoryItem; user: string; timestamp: string }
+  | { type: 'INVENTORY_DELETED'; itemId: string; user: string; timestamp: string }
   | { type: 'BATCH_GRADE_CHANGED'; ids: string[]; grade: QualityGrade; user: string; timestamp: string }
   | { type: 'INSPECTION_RECORDED'; record: InspectionRecord; user: string; timestamp: string }
   | { type: 'INSPECTION_DELETED'; id: string; user: string; timestamp: string }
@@ -634,5 +638,9 @@ export type RealTimeEvent =
   | { type: 'ATTACHMENT_UPSERTED'; attachment: AttachmentRecord; user?: string; timestamp: string }
   | { type: 'ATTACHMENT_DELETED'; id: string; user?: string; timestamp: string }
   | { type: 'SYSTEM_RESET'; mode: 'blank' | 'defaults'; user: string; timestamp: string }
+  | { type: 'USER_PROFILE_UPDATED'; user: Omit<AppUser, 'password'>; updatedBy?: string; timestamp: string }
+  | { type: 'USER_PASSWORD_CHANGED'; userId: string; username?: string; name?: string; passwordUpdatedAt: string; timestamp: string }
+  | { type: 'USER_SESSION_UPDATED'; userId: string; username?: string; name?: string; timestamp: string }
+  | { type: 'AUDIT_LOG_ADDED'; log: AuditLog; timestamp: string }
   | { type: 'WAREHOUSE_ACTIVITY'; message: string; user: string; timestamp: string; location: string };
 

@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { erpStore } from '@/lib/db/store';
 import { CentralStorageManager } from '@/lib/db/central-storage';
+import { requireAdmin } from '@/lib/auth/server-auth';
 
 const BACKUP_DIR = path.join(process.cwd(), 'data', 'backups');
 
@@ -12,9 +13,11 @@ function ensureBackupDir() {
   }
 }
 
-// GET: Download or fetch backups list / dump
+// GET: Download or fetch backups list / dump (Super Admin only)
 export async function GET(req: NextRequest) {
   try {
+    const auth = requireAdmin(req);
+    if (auth.errorResponse) return auth.errorResponse;
     ensureBackupDir();
     const url = new URL(req.url);
     const action = url.searchParams.get('action');
@@ -69,9 +72,11 @@ export async function GET(req: NextRequest) {
   }
 }
 
-// POST: Create a new server-side backup file
-export async function POST() {
+// POST: Create a new server-side backup file (Super Admin only)
+export async function POST(req: NextRequest) {
   try {
+    const auth = requireAdmin(req);
+    if (auth.errorResponse) return auth.errorResponse;
     ensureBackupDir();
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     const fileName = `erp-backup-${timestamp}.json`;

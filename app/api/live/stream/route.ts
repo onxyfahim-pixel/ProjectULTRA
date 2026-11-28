@@ -1,8 +1,12 @@
+import { NextRequest } from 'next/server';
 import { erpStore } from '@/lib/db/store';
+import { requireAuth } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const auth = requireAuth(req);
+  if (auth.errorResponse) return auth.errorResponse;
   const encoder = new TextEncoder();
 
   let unsubscribe: (() => void) | null = null;

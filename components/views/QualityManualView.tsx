@@ -37,6 +37,11 @@ import { DeleteQualityManualModal } from '../modules/quality-manual/DeleteQualit
 import { QualityManualExportModal } from '../modules/quality-manual/QualityManualExportModal';
 import { QualityManualSingleExportModal } from '../modules/quality-manual/QualityManualSingleExportModal';
 import { useModulePermission } from '@/hooks/use-module-permission';
+import {
+  trackEntityCreate,
+  trackEntityUpdate,
+  trackEntityDelete,
+} from '@/lib/services/audit-trail-service';
 
 type QualityManualSubView =
   | { type: 'none' }
@@ -108,14 +113,29 @@ export function QualityManualView() {
   const handleCreateSection = (newSection: QualityManualSection) => {
     const updated = [newSection, ...sections];
     setSections(updated);
+    trackEntityCreate('QualityManual', newSection.id, newSection.chapterNumber, newSection, {
+      userName: newSection.author || 'Quality Manual Editor',
+      userRole: 'QA_MANAGER',
+      moduleName: 'Quality Manual',
+      summary: `Created Quality Manual chapter ${newSection.chapterNumber} (${newSection.title})`,
+    });
     setSubView({ type: 'details', section: newSection });
     setSelectedSummarySection(newSection);
     showToast(`Successfully created chapter ${newSection.chapterNumber}`);
   };
 
   const handleUpdateSection = (updatedSection: QualityManualSection) => {
+    const existing = sections.find((s) => s.id === updatedSection.id);
     const updated = sections.map((s) => (s.id === updatedSection.id ? updatedSection : s));
     setSections(updated);
+    if (existing) {
+      trackEntityUpdate('QualityManual', updatedSection.id, updatedSection.chapterNumber, existing, updatedSection, {
+        userName: updatedSection.author || 'Quality Manual Editor',
+        userRole: 'QA_MANAGER',
+        moduleName: 'Quality Manual',
+        summary: `Updated Quality Manual chapter ${updatedSection.chapterNumber} (${updatedSection.title})`,
+      });
+    }
     if (subView.type === 'edit' || subView.type === 'details') {
       setSubView({ type: 'details', section: updatedSection });
     }
@@ -138,6 +158,12 @@ export function QualityManualView() {
     };
     const updated = [duplicated, ...sections];
     setSections(updated);
+    trackEntityCreate('QualityManual', duplicated.id, duplicated.chapterNumber, duplicated, {
+      userName: duplicated.author || 'Quality Manual Editor',
+      userRole: 'QA_MANAGER',
+      moduleName: 'Quality Manual',
+      summary: `Duplicated Quality Manual chapter as ${duplicated.chapterNumber}`,
+    });
     setSubView({ type: 'details', section: duplicated });
     showToast(`Duplicated chapter as ${duplicated.chapterNumber}`);
   };
@@ -145,6 +171,14 @@ export function QualityManualView() {
   const confirmDeleteSections = () => {
     if (!deleteModal) return;
     const idsToDelete = new Set(deleteModal.sections.map((s) => s.id));
+    for (const s of deleteModal.sections) {
+      trackEntityDelete('QualityManual', s.id, s.chapterNumber, s, {
+        userName: s.author || 'Quality Manual Editor',
+        userRole: 'QA_MANAGER',
+        moduleName: 'Quality Manual',
+        summary: `Deleted Quality Manual chapter ${s.chapterNumber} (${s.title})`,
+      });
+    }
     const updated = sections.filter((s) => !idsToDelete.has(s.id));
     setSections(updated);
 

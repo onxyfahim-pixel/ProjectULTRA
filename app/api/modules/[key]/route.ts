@@ -1,38 +1,43 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { erpStore } from '@/lib/db/store';
-import { verifyToken, DEMO_USERS, isAdminRole, normalizeRoleKey } from '@/lib/auth/jwt';
+import { isAdminRole, normalizeRoleKey } from '@/lib/auth/jwt';
+import { requireAuth } from '@/lib/auth/server-auth';
+import { UserSession } from '@/lib/types/erp';
 
-const RESTRICTED_ADMIN_MODULE_KEYS = new Set(['erp_users_list', 'erp_roles_matrix']);
-
-function getUserFromRequest(req: NextRequest) {
-  const authHeader = req.headers.get('authorization');
-  let token = '';
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    token = authHeader.split(' ')[1];
-  } else {
-    token = req.cookies.get('erp_token')?.value || '';
-  }
-  const verified = token ? verifyToken(token) : null;
-  return { user: verified || DEMO_USERS[0], isVerified: Boolean(verified) };
-}
+const RESTRICTED_ADMIN_MODULE_KEYS = new Set([
+  'erp_users_list',
+  'erp_roles_matrix',
+  'erp_totp_root_secret',
+  'erp_active_sessions',
+  'cloud_integration',
+]);
+const ADMIN_ONLY_WRITE_KEYS = new Set([
+  'system_settings',
+  'pdf_header_settings',
+  'notification_config',
+  'security_settings',
+  'cloud_integration',
+]);
 
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ key: string }> }
 ) {
   try {
+    const auth = requireAuth(req);
+    if (auth.errorResponse) return auth.errorResponse;
+    const user = auth.user;
+
     const { key } = await params;
-    if (RESTRICTED_ADMIN_MODULE_KEYS.has(key)) {
-      const { user, isVerified } = getUserFromRequest(req);
-      if (!isVerified || !isAdminRole(user.role)) {
-        return NextResponse.json({ success: false, error: 'Forbidden: Admin access required.' }, { status: 403 });
-      }
+    if (RESTRICTED_ADMIN_MODULE_KEYS.has(key) && !isAdminRole(user.role) && !user.isSuperAdmin) {
+      return NextResponse.json({ success: false, error: 'Forbidden: Admin access required.' }, { status: 403 });
     }
     const data = erpStore.getModuleData(key, null);
     return NextResponse.json({
       success: true,
       moduleKey: key,
       data,
+      isZeroState: erpStore.isZeroState(),
       isMysqlConnected: erpStore.isMysqlActive(),
     });
   } catch (err: any) {
@@ -40,33 +45,38 @@ export async function GET(
   }
 }
 
-function authorizeModuleWrite(req: NextRequest, key: string) {
-  const { user, isVerified } = getUserFromRequest(req);
+function authorizeModuleWrite(
+  req: NextRequest,
+  key: string
+): { errorResponse: NextResponse; user?: never } | { errorResponse?: never; user: UserSession } {
+  const auth = requireAuth(req);
+  if (auth.errorResponse) {
+    return { errorResponse: auth.errorResponse };
+  }
+  const user = auth.user;
 
-  if (RESTRICTED_ADMIN_MODULE_KEYS.has(key)) {
-    if (!isVerified || !isAdminRole(user.role)) {
+  if (RESTRICTED_ADMIN_MODULE_KEYS.has(key) || ADMIN_ONLY_WRITE_KEYS.has(key)) {
+    if (!isAdminRole(user.role) && !user.isSuperAdmin) {
       return {
         errorResponse: NextResponse.json(
-          { success: false, error: 'Forbidden: Restricted system key requires Super Admin.' },
+          { success: false, error: 'Forbidden: System configuration requires Super Admin.' },
           { status: 403 }
         ),
-        user,
       };
     }
   }
 
   const normRole = normalizeRoleKey(user.role);
-  if (isVerified && (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY')) {
+  if (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY') {
     return {
       errorResponse: NextResponse.json(
         { success: false, error: `Forbidden: Role '${user.role}' cannot modify module data.` },
         { status: 403 }
       ),
-      user,
     };
   }
 
-  return { errorResponse: null, user };
+  return { user };
 }
 
 export async function POST(

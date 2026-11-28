@@ -1,6 +1,7 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { erpStore } from '@/lib/db/store';
 import { mysqlManager } from '@/lib/db/mysql-client';
+import { requireAdmin } from '@/lib/auth/server-auth';
 import {
   INITIAL_INVENTORY,
   INITIAL_INSPECTIONS,
@@ -38,8 +39,10 @@ import {
   MOCK_SYSTEM_SETTINGS,
 } from '@/lib/db/modules-mock-data';
 
-export async function POST() {
+export async function POST(req: NextRequest) {
   try {
+    const auth = requireAdmin(req);
+    if (auth.errorResponse) return auth.errorResponse;
     const isConnected = await mysqlManager.checkConnection();
     if (!isConnected) {
       return NextResponse.json(

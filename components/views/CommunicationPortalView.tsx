@@ -30,6 +30,12 @@ import { DataTable, ColumnDef, BatchAction } from '@/components/ui/DataTable';
 import { StatCard } from '@/components/ui/StatCard';
 import { StatusBadge } from '@/components/ui/Badge';
 import { ModuleHeader, ModuleViewMode } from '@/components/ui/ModuleHeader';
+import { useErpAuth } from '@/hooks/use-erp-auth';
+import {
+  trackEntityCreate,
+  trackEntityUpdate,
+  trackEntityDelete,
+} from '@/lib/services/audit-trail-service';
 import {
   CommunicationNotice,
   NoticeCategory,
@@ -115,17 +121,35 @@ export function CommunicationPortalView() {
       comments: [],
     };
     setNotices([duplicated, ...notices]);
+    trackEntityCreate('CommunicationNotice', duplicated.id, duplicated.noticeNumber, duplicated, {
+      userName: duplicated.author || 'Operations Admin',
+      userRole: duplicated.authorRole || 'ADMIN',
+      moduleName: 'Communication & Floor Notices',
+      summary: `Duplicated notice ${duplicated.noticeNumber} (${duplicated.title})`,
+    });
     showToast(`Duplicated notice as ${duplicated.noticeNumber}`);
   };
 
   // Save / Update Notice from Entry Page
   const handleSaveNotice = (saved: CommunicationNotice) => {
-    const exists = notices.some((n) => n.id === saved.id);
-    if (exists) {
+    const existing = notices.find((n) => n.id === saved.id);
+    if (existing) {
       setNotices(notices.map((n) => (n.id === saved.id ? saved : n)));
+      trackEntityUpdate('CommunicationNotice', saved.id, saved.noticeNumber, existing, saved, {
+        userName: saved.author || 'Operations Admin',
+        userRole: saved.authorRole || 'ADMIN',
+        moduleName: 'Communication & Floor Notices',
+        summary: `Updated notice ${saved.noticeNumber} (${saved.title})`,
+      });
       showToast(`Updated notice ${saved.noticeNumber}`);
     } else {
       setNotices([saved, ...notices]);
+      trackEntityCreate('CommunicationNotice', saved.id, saved.noticeNumber, saved, {
+        userName: saved.author || 'Operations Admin',
+        userRole: saved.authorRole || 'ADMIN',
+        moduleName: 'Communication & Floor Notices',
+        summary: `Broadcasted new bulletin ${saved.noticeNumber} (${saved.title})`,
+      });
       showToast(`Broadcasted new bulletin ${saved.noticeNumber}`);
     }
     setSubView({ type: 'none' });
@@ -135,6 +159,14 @@ export function CommunicationPortalView() {
   const handleConfirmDelete = () => {
     if (!deleteModal || deleteModal.notices.length === 0) return;
     const deleteIds = new Set(deleteModal.notices.map((n) => n.id));
+    for (const n of deleteModal.notices) {
+      trackEntityDelete('CommunicationNotice', n.id, n.noticeNumber, n, {
+        userName: 'Operations Admin',
+        userRole: 'ADMIN',
+        moduleName: 'Communication & Floor Notices',
+        summary: `Deleted notice ${n.noticeNumber} (${n.title})`,
+      });
+    }
     setNotices((prev) => prev.filter((n) => !deleteIds.has(n.id)));
 
     if (subView.type === 'details' && deleteIds.has(subView.notice.id)) {
@@ -391,7 +423,7 @@ export function CommunicationPortalView() {
     <div className="space-y-6">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
+        <div className="fixed top-16 sm:top-5 inset-x-3 sm:inset-x-auto sm:right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-400" />
           <span>{toastMessage}</span>
         </div>

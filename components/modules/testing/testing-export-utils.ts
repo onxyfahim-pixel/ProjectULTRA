@@ -1,4 +1,5 @@
 import { LabTestRecord } from '@/lib/types/modules';
+import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
   loadPdfHeaderSettings,
   renderPdfHeaderHtml,
@@ -78,7 +79,7 @@ export function exportTestingSummaryPdf(
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
-      alert('Please allow popups to generate the printable PDF report.');
+      erpToast('Please allow popups to generate the printable PDF report.', 'warning', 'Popups Blocked');
       return;
     }
 
@@ -116,13 +117,12 @@ export function exportTestingSummaryPdf(
             <div><span style="font-weight: 700; color: #0f172a;">Act:</span> ${t.actualResult}</div>
           </td>
           <td style="padding: 7px 8px; text-align: center;">
-            <span style="display: inline-block; padding: 2px 7px; border-radius: 9999px; font-size: 9px; font-weight: 700; ${
-              t.verdict === 'PASS'
-                ? 'background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0;'
-                : t.verdict === 'FAIL'
-                ? 'background: #ffe4e6; color: #be123c; border: 1px solid #fecdd3;'
-                : 'background: #fef3c7; color: #b45309; border: 1px solid #fde68a;'
-            }">
+            <span style="display: inline-block; padding: 2px 7px; border-radius: 9999px; font-size: 9px; font-weight: 700; ${t.verdict === 'PASS'
+            ? 'background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0;'
+            : t.verdict === 'FAIL'
+              ? 'background: #ffe4e6; color: #be123c; border: 1px solid #fecdd3;'
+              : 'background: #fef3c7; color: #b45309; border: 1px solid #fde68a;'
+          }">
               ${t.verdict}
             </span>
           </td>
@@ -283,20 +283,20 @@ export function exportTestingSummaryPdf(
         </table>
 
         ${renderPdfFooterSignaturesHtml(pdfSettings, {
-          signatureMode: options?.signatureMode,
-          slot1Override: {
-            title: 'Lab Testing Technician',
-            designation: 'Physical & Chemical Testing Lab',
-          },
-          slot2Override: {
-            title: 'Senior QA Lab Chemist / Manager',
-            designation: 'Accredited ISO/IEC 17025 Lead',
-          },
-          slot3Override: {
-            title: 'Head of Quality Assurance',
-            designation: 'Factory Compliance & Technical Sign-off',
-          },
-        })}
+      signatureMode: options?.signatureMode,
+      slot1Override: {
+        title: 'Lab Testing Technician',
+        designation: 'Physical & Chemical Testing Lab',
+      },
+      slot2Override: {
+        title: 'Senior QA Lab Chemist / Manager',
+        designation: 'Accredited ISO/IEC 17025 Lead',
+      },
+      slot3Override: {
+        title: 'Head of Quality Assurance',
+        designation: 'Factory Compliance & Technical Sign-off',
+      },
+    })}
 
         <script>
           window.onload = function() {
@@ -342,10 +342,9 @@ export function exportTestingSummaryExcel(
           <td style="border: 1px solid #cbd5e1; font-family: monospace;">${t.testStandard}</td>
           <td style="border: 1px solid #cbd5e1;">${t.requirement}</td>
           <td style="border: 1px solid #cbd5e1; font-weight: bold;">${t.actualResult}</td>
-          <td style="text-align: center; border: 1px solid #cbd5e1; font-weight: bold; ${
-            t.verdict === 'PASS'
-              ? 'background-color: #dcfce7; color: #15803d;'
-              : t.verdict === 'FAIL'
+          <td style="text-align: center; border: 1px solid #cbd5e1; font-weight: bold; ${t.verdict === 'PASS'
+            ? 'background-color: #dcfce7; color: #15803d;'
+            : t.verdict === 'FAIL'
               ? 'background-color: #ffe4e6; color: #be123c;'
               : 'background-color: #fef3c7; color: #b45309;'
           }">
@@ -458,7 +457,7 @@ export function exportSingleTestPdf(
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
-      alert('Please allow popups to generate the printable certificate.');
+      erpToast('Please allow popups to generate the printable certificate.', 'warning', 'Popups Blocked');
       return;
     }
 
@@ -514,13 +513,12 @@ export function exportSingleTestPdf(
             padding: 6px 18px;
             border-radius: 9999px;
             letter-spacing: 0.5px;
-            ${
-              isPassed
-                ? 'background: #15803d; color: white;'
-                : isFailed
-                ? 'background: #be123c; color: white;'
-                : 'background: #d97706; color: white;'
-            }
+            ${isPassed
+        ? 'background: #15803d; color: white;'
+        : isFailed
+          ? 'background: #be123c; color: white;'
+          : 'background: #d97706; color: white;'
+      }
           }
           .section-title {
             font-size: 11px;
@@ -702,44 +700,42 @@ export function exportSingleTestPdf(
           </tbody>
         </table>
 
-        ${
-          test.remarks
-            ? `
+        ${test.remarks
+        ? `
           <div class="section-title">4. Technical Observations & Remarks</div>
           <div style="font-size: 11px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; color: #334155; line-height: 1.5;">
             ${test.remarks}
           </div>
         `
-            : ''
-        }
+        : ''
+      }
 
-        ${
-          test.verdict === 'FAIL' && (test.rootCause || test.correctiveAction)
-            ? `
+        ${test.verdict === 'FAIL' && (test.rootCause || test.correctiveAction)
+        ? `
           <div class="section-title" style="color: #be123c;">5. Non-Conformance Root Cause & Corrective Action</div>
           <div style="font-size: 11px; background: #fff1f2; border: 1px solid #fecdd3; border-radius: 8px; padding: 10px; color: #9f1239; line-height: 1.5;">
             ${test.rootCause ? `<div><strong>Identified Root Cause:</strong> ${test.rootCause}</div>` : ''}
             ${test.correctiveAction ? `<div style="margin-top: 4px;"><strong>Mandatory Corrective Action:</strong> ${test.correctiveAction}</div>` : ''}
           </div>
         `
-            : ''
-        }
+        : ''
+      }
 
         ${renderPdfFooterSignaturesHtml(pdfSettings, {
-          signatureMode: options?.signatureMode,
-          slot1Override: {
-            title: `Tested By: ${test.testedBy || 'Technician'}`,
-            name: test.testedBy,
-          },
-          slot2Override: {
-            title: 'Senior Lab Chemist',
-            designation: 'Technical Review & ISO 17025 Compliance',
-          },
-          slot3Override: {
-            title: 'QA / Technical Director',
-            designation: 'Authorized Factory Release Signatory',
-          },
-        })}
+        signatureMode: options?.signatureMode,
+        slot1Override: {
+          title: `Tested By: ${test.testedBy || 'Technician'}`,
+          name: test.testedBy,
+        },
+        slot2Override: {
+          title: 'Senior Lab Chemist',
+          designation: 'Technical Review & ISO 17025 Compliance',
+        },
+        slot3Override: {
+          title: 'QA / Technical Director',
+          designation: 'Authorized Factory Release Signatory',
+        },
+      })}
 
         <script>
           window.onload = function() {
@@ -846,29 +842,26 @@ export function exportSingleTestExcel(test: LabTestRecord): void {
           </tr>
           <tr>
             <td style="font-weight: bold; border: 1px solid #cbd5e1;">Final Verdict:</td>
-            <td colspan="3" style="border: 1px solid #cbd5e1; font-weight: bold; font-size: 13px; ${
-              test.verdict === 'PASS'
-                ? 'background-color: #dcfce7; color: #15803d;'
-                : test.verdict === 'FAIL'
-                ? 'background-color: #ffe4e6; color: #be123c;'
-                : 'background-color: #fef3c7; color: #b45309;'
-            }">
+            <td colspan="3" style="border: 1px solid #cbd5e1; font-weight: bold; font-size: 13px; ${test.verdict === 'PASS'
+        ? 'background-color: #dcfce7; color: #15803d;'
+        : test.verdict === 'FAIL'
+          ? 'background-color: #ffe4e6; color: #be123c;'
+          : 'background-color: #fef3c7; color: #b45309;'
+      }">
               ${test.verdict}
             </td>
           </tr>
-          ${
-            test.remarks
-              ? `
+          ${test.remarks
+        ? `
           <tr>
             <td style="font-weight: bold; border: 1px solid #cbd5e1;">Technical Remarks:</td>
             <td colspan="3" style="border: 1px solid #cbd5e1;">${test.remarks}</td>
           </tr>
           `
-              : ''
-          }
-          ${
-            test.verdict === 'FAIL'
-              ? `
+        : ''
+      }
+          ${test.verdict === 'FAIL'
+        ? `
           <tr>
             <td style="font-weight: bold; border: 1px solid #cbd5e1; color: #be123c;">Root Cause:</td>
             <td colspan="3" style="border: 1px solid #cbd5e1; color: #be123c;">${test.rootCause || 'Under investigation'}</td>
@@ -878,8 +871,8 @@ export function exportSingleTestExcel(test: LabTestRecord): void {
             <td colspan="3" style="border: 1px solid #cbd5e1; color: #be123c;">${test.correctiveAction || 'Required before bulk release'}</td>
           </tr>
           `
-              : ''
-          }
+        : ''
+      }
         </table>
       </body>
       </html>

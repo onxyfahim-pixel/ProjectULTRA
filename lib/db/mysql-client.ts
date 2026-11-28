@@ -542,14 +542,35 @@ export class MySqlDatabaseManager {
           action VARCHAR(100) NOT NULL,
           entity VARCHAR(100) NOT NULL,
           entity_id VARCHAR(191) NOT NULL,
+          entity_code VARCHAR(191) NULL,
+          module_name VARCHAR(191) NULL,
           performed_by VARCHAR(191) NOT NULL,
           user_role VARCHAR(100) NOT NULL,
+          user_id VARCHAR(191) NULL,
           timestamp DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
           details TEXT,
+          changes_json LONGTEXT NULL,
+          metadata_json LONGTEXT NULL,
           INDEX idx_al_entity (entity, entity_id),
           INDEX idx_al_timestamp (timestamp)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
       `);
+
+      // Ensure extended audit_logs columns exist on older schemas
+      const auditAlterColumns = [
+        'ALTER TABLE audit_logs ADD COLUMN entity_code VARCHAR(191) NULL',
+        'ALTER TABLE audit_logs ADD COLUMN module_name VARCHAR(191) NULL',
+        'ALTER TABLE audit_logs ADD COLUMN user_id VARCHAR(191) NULL',
+        'ALTER TABLE audit_logs ADD COLUMN changes_json LONGTEXT NULL',
+        'ALTER TABLE audit_logs ADD COLUMN metadata_json LONGTEXT NULL',
+      ];
+      for (const alterSql of auditAlterColumns) {
+        try {
+          await pool.query(alterSql);
+        } catch {
+          // Column already exists
+        }
+      }
 
       // 9. Users Table
       await pool.query(`
@@ -888,8 +909,8 @@ export class MySqlDatabaseManager {
           totalDefects: Number(r.total_defects) || 0,
           defectRate: Number(r.defect_rate) || 0,
           dhuRate: Number(r.dhu_rate) || 0,
-          rftRate: Number(r.rft_rate) || 100,
-          hourlyReports: typeof r.hourly_reports === 'string' ? JSON.parse(r.hourly_reports) : r.hourly_reports,
+          rftRate: r.rft_rate !== null && r.rft_rate !== undefined ? Number(r.rft_rate) : (raw.rftRate ?? 100),
+          hourlyReports: typeof r.hourly_reports === 'string' ? JSON.parse(r.hourly_reports) : (r.hourly_reports ?? raw.hourlyReports),
           qualityInspector: r.quality_inspector || raw.qualityInspector || undefined,
           status: r.status || 'RUNNING',
           remarks: r.remarks || raw.remarks || undefined,
@@ -950,8 +971,8 @@ export class MySqlDatabaseManager {
         record.completedQuantity || 0,
         record.totalDefects || 0,
         record.defectRate || 0,
-        record.dhuRate || 0,
-        record.rftRate || 100,
+        record.dhuRate ?? 0,
+        record.rftRate ?? 100,
         JSON.stringify(record.hourlyReports || []),
         record.qualityInspector || null,
         record.status || 'RUNNING',
@@ -1078,6 +1099,16 @@ export class MySqlDatabaseManager {
       ]);
     } catch (err) {
       console.error('[MySQL Host] Failed to upsert inventory item to MySQL:', err);
+    }
+  }
+
+  public async deleteInventoryItem(id: string): Promise<void> {
+    if (!this.isConnected || !id) return;
+    try {
+      const pool = this.getPool();
+      await pool.query('DELETE FROM inventory_items WHERE id = ?', [id]);
+    } catch (err) {
+      console.error('[MySQL Host] Failed to delete inventory item from MySQL:', err);
     }
   }
 
@@ -1236,18 +1267,33 @@ export class MySqlDatabaseManager {
     if (!this.isConnected) return [];
     try {
       const [rows]: [any[], any] = await this.query(
-        'SELECT * FROM audit_logs ORDER BY timestamp DESC LIMIT 200'
+        'SELECT * FROM audit_logs ORDER BY timestamp DESC LIMIT 500'
       );
-      return rows.map((r) => ({
-        id: r.id,
-        action: r.action,
-        entity: r.entity,
-        entityId: r.entity_id,
-        performedBy: r.performed_by,
-        userRole: r.user_role,
-        timestamp: r.timestamp ? new Date(r.timestamp).toISOString() : new Date().toISOString(),
-        details: r.details,
-      }));
+      return rows.map((r) => {
+        let parsedChanges: any = undefined;
+        let parsedMetadata: any = undefined;
+        try {
+          if (r.changes_json) parsedChanges = JSON.parse(r.changes_json);
+        } catch {}
+        try {
+          if (r.metadata_json) parsedMetadata = JSON.parse(r.metadata_json);
+        } catch {}
+        return {
+          id: r.id,
+          action: r.action,
+          entity: r.entity,
+          entityId: r.entity_id,
+          entityCode: r.entity_code || undefined,
+          moduleName: r.module_name || undefined,
+          performedBy: r.performed_by,
+          userRole: r.user_role,
+          userId: r.user_id || undefined,
+          timestamp: r.timestamp ? new Date(r.timestamp).toISOString() : new Date().toISOString(),
+          details: r.details,
+          changes: Array.isArray(parsedChanges) ? parsedChanges : undefined,
+          metadata: parsedMetadata && typeof parsedMetadata === 'object' ? parsedMetadata : undefined,
+        };
+      });
     } catch (err: any) {
       if (err.code !== 'ECONNRESET') {
         console.warn('[MySQL Host] Notice loading audit logs from MySQL:', err.message || err);
@@ -1260,17 +1306,22 @@ export class MySqlDatabaseManager {
     if (!this.isConnected) return;
     try {
       await this.query(
-        `INSERT IGNORE INTO audit_logs (id, action, entity, entity_id, performed_by, user_role, timestamp, details)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT IGNORE INTO audit_logs (id, action, entity, entity_id, entity_code, module_name, performed_by, user_role, user_id, timestamp, details, changes_json, metadata_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           log.id,
           log.action,
           log.entity,
           log.entityId,
+          log.entityCode || null,
+          log.moduleName || null,
           log.performedBy,
           log.userRole,
+          log.userId || null,
           new Date(log.timestamp || Date.now()),
           log.details || null,
+          log.changes ? JSON.stringify(log.changes) : null,
+          log.metadata ? JSON.stringify(log.metadata) : null,
         ]
       );
     } catch (err: any) {

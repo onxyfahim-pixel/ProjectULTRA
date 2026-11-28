@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
   X,
   Boxes,
@@ -22,7 +23,8 @@ import {
 } from 'lucide-react';
 import { InventoryItem, QualityGrade, StockStatus, MaterialCategory } from '@/lib/types/erp';
 import { BuyerOrder, SubSupplier } from '@/lib/types/modules';
-import { MOCK_BUYER_ORDERS, MOCK_SUB_SUPPLIERS } from '@/lib/db/modules-mock-data';
+import { MOCK_SUB_SUPPLIERS } from '@/lib/db/modules-mock-data';
+import { useErpAuth } from '@/hooks/use-erp-auth';
 
 interface AddInventoryModalProps {
   isOpen: boolean;
@@ -63,6 +65,8 @@ export function AddInventoryModal({
   orders = [],
   subSuppliers = MOCK_SUB_SUPPLIERS,
 }: AddInventoryModalProps) {
+  const { user } = useErpAuth();
+
   // Extract unique styles and POs from existing orders
   const existingOrderOptions = orders.map((o) => ({
     id: o.id,
@@ -77,44 +81,79 @@ export function AddInventoryModal({
   const uniquePOs = Array.from(new Set(orders.map((o) => o.orderNumber).filter(Boolean)));
 
   // Selected Order and Sub Supplier state
-  const initialMatchingOrder = orders.find(
-    (o) => o.id === initialData?.buyerOrderId || o.orderNumber === initialData?.poNumber || o.styleNumber === initialData?.styleNumber
-  );
+  const initialMatchingOrder =
+    orders.find(
+      (o) =>
+        o.id === initialData?.buyerOrderId ||
+        (initialData?.poNumber && o.orderNumber === initialData.poNumber) ||
+        (initialData?.styleNumber && o.styleNumber === initialData.styleNumber)
+    ) || (!initialData ? orders[0] : undefined);
 
   const [selectedOrderId, setSelectedOrderId] = useState<string>(initialMatchingOrder?.id || 'NONE');
   const [selectedBomId, setSelectedBomId] = useState<string>(initialData?.bomItemId || '');
   const [isCustomSupplier, setIsCustomSupplier] = useState<boolean>(false);
   const [selectedSubSupplierName, setSelectedSubSupplierName] = useState<string>(
-    initialData?.supplierName || subSuppliers[0]?.name || 'Pacific Textiles Mills Ltd'
+    initialData?.supplierName || subSuppliers[0]?.name || ''
   );
 
-  const [formData, setFormData] = useState<Partial<InventoryItem>>(() => ({
-    sku: initialData?.sku || `FAB-${Math.floor(100 + Math.random() * 900)}-CTN`,
-    category: initialData?.category || 'FABRIC',
-    styleNumber: initialData?.styleNumber || initialMatchingOrder?.styleNumber || 'STY-TS-2026',
-    poNumber: initialData?.poNumber || initialMatchingOrder?.orderNumber || 'PO-HM-99201',
-    buyerOrderId: initialData?.buyerOrderId || initialMatchingOrder?.id,
-    buyerName: initialData?.buyerName || initialMatchingOrder?.buyerName || 'H&M Hennes & Mauritz',
-    fabricType: initialData?.fabricType || '100% Combed Cotton Single Jersey (180 GSM)',
-    color: initialData?.color || 'Optic White',
-    batchLot: initialData?.batchLot || `LOT-TX-${Math.floor(1000 + Math.random() * 9000)}A`,
-    rollCount: initialData?.rollCount ?? 20,
-    quantityMeters: initialData?.quantityMeters ?? 2000,
-    unit: initialData?.unit || 'Meters',
-    qualityGrade: initialData?.qualityGrade || 'PENDING',
-    warehouseLocation: initialData?.warehouseLocation || SAMPLE_LOCATIONS[0],
-    status: initialData?.status || 'INSPECTING',
-    unitCost: initialData?.unitCost ?? 4.25,
-    supplierName: initialData?.supplierName || subSuppliers[0]?.name || 'Pacific Textiles Mills Ltd',
-    gsm: initialData?.gsm || 180,
-    widthInches: initialData?.widthInches || 60,
-    shrinkagePercent: initialData?.shrinkagePercent || '-3.2% x -2.8%',
-    deltaE: initialData?.deltaE || 0.65,
-    fourPointScore: initialData?.fourPointScore || 14.5,
-    barcode: initialData?.barcode || `BAR-${Date.now().toString().slice(-6)}`,
-    rollWeightKg: initialData?.rollWeightKg || 420,
-    inspectorName: initialData?.inspectorName || 'Rafiqul Islam (Warehouse QC)',
-  }));
+  const buildInitialForm = (): Partial<InventoryItem> => {
+    const matchedOrder =
+      orders.find(
+        (o) =>
+          o.id === initialData?.buyerOrderId ||
+          (initialData?.poNumber && o.orderNumber === initialData.poNumber) ||
+          (initialData?.styleNumber && o.styleNumber === initialData.styleNumber)
+      ) || (!initialData ? orders[0] : undefined);
+
+    return {
+      sku: initialData?.sku || `FAB-${Math.floor(100 + Math.random() * 900)}-CTN`,
+      category: initialData?.category || 'FABRIC',
+      styleNumber: initialData?.styleNumber || matchedOrder?.styleNumber || '',
+      poNumber: initialData?.poNumber || matchedOrder?.orderNumber || '',
+      buyerOrderId: initialData?.buyerOrderId || matchedOrder?.id,
+      buyerName: initialData?.buyerName || matchedOrder?.buyerName || '',
+      bomItemId: initialData?.bomItemId,
+      fabricType: initialData?.fabricType || '100% Combed Cotton Single Jersey (180 GSM)',
+      color: initialData?.color || 'Optic White',
+      batchLot: initialData?.batchLot || `LOT-TX-${Math.floor(1000 + Math.random() * 9000)}A`,
+      rollCount: initialData?.rollCount ?? 20,
+      quantityMeters: initialData?.quantityMeters ?? 2000,
+      unit: initialData?.unit || 'Meters',
+      qualityGrade: initialData?.qualityGrade || 'PENDING',
+      warehouseLocation: initialData?.warehouseLocation || SAMPLE_LOCATIONS[0],
+      status: initialData?.status || 'INSPECTING',
+      unitCost: initialData?.unitCost ?? 4.25,
+      supplierName: initialData?.supplierName || subSuppliers[0]?.name || '',
+      gsm: initialData?.gsm || 180,
+      widthInches: initialData?.widthInches || 60,
+      shrinkagePercent: initialData?.shrinkagePercent || '-3.2% x -2.8%',
+      deltaE: initialData?.deltaE || 0.65,
+      fourPointScore: initialData?.fourPointScore || 14.5,
+      barcode: initialData?.barcode || `BAR-${Date.now().toString().slice(-6)}`,
+      rollWeightKg: initialData?.rollWeightKg || 420,
+      inspectorName: initialData?.inspectorName || user?.name || 'Warehouse QC',
+    };
+  };
+
+  const [formData, setFormData] = useState<Partial<InventoryItem>>(buildInitialForm);
+
+  // Re-initialize form & order linkage cleanly whenever modal opens or target item/orders change
+  useEffect(() => {
+    if (!isOpen) return;
+    const matchedOrder =
+      orders.find(
+        (o) =>
+          o.id === initialData?.buyerOrderId ||
+          (initialData?.poNumber && o.orderNumber === initialData.poNumber) ||
+          (initialData?.styleNumber && o.styleNumber === initialData.styleNumber)
+      ) || (!initialData ? orders[0] : undefined);
+    setSelectedOrderId(matchedOrder?.id || 'NONE');
+    setSelectedBomId(initialData?.bomItemId || '');
+    setSelectedSubSupplierName(initialData?.supplierName || subSuppliers[0]?.name || '');
+    setIsCustomSupplier(false);
+    setFormData(buildInitialForm());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialData?.id]);
 
   const currentOrder = orders.find((o) => o.id === selectedOrderId);
 
@@ -255,8 +294,37 @@ export function AddInventoryModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.sku?.trim() || !formData.fabricType?.trim()) return;
-    onSave(formData);
+    if (!formData.sku?.trim()) {
+      erpToast('SKU Code is required.', 'warning');
+      return;
+    }
+    if (!formData.fabricType?.trim()) {
+      erpToast('Material Description is required.', 'warning');
+      return;
+    }
+    if (!formData.batchLot?.trim()) {
+      erpToast('Batch / Lot Number is required.', 'warning');
+      return;
+    }
+    if (!formData.warehouseLocation?.trim()) {
+      erpToast('Warehouse Location is required.', 'warning');
+      return;
+    }
+
+    const resolvedSupplier =
+      formData.supplierName?.trim() || selectedSubSupplierName || 'Direct Supplier';
+
+    onSave({
+      ...formData,
+      sku: formData.sku.trim(),
+      fabricType: formData.fabricType.trim(),
+      batchLot: formData.batchLot.trim(),
+      warehouseLocation: formData.warehouseLocation.trim(),
+      supplierName: resolvedSupplier,
+      quantityMeters: Number(formData.quantityMeters) || 0,
+      rollCount: Number(formData.rollCount) || 0,
+      unitCost: Number(formData.unitCost) || 0,
+    });
   };
 
   return (

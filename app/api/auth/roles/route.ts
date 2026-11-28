@@ -1,22 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { RoleStorageManager } from '@/lib/auth/role-storage';
 import { erpStore } from '@/lib/db/store';
-import { verifyToken, isAdminRole } from '@/lib/auth/jwt';
-import { UserSession } from '@/lib/types/erp';
+import { requireAuth, requireAdmin } from '@/lib/auth/server-auth';
 
-function getVerifiedRequester(req: NextRequest): UserSession | null {
-  const authHeader = req.headers.get('authorization');
-  let token = '';
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    token = authHeader.split(' ')[1];
-  } else {
-    token = req.cookies.get('erp_token')?.value || '';
-  }
-  return token ? verifyToken(token) : null;
-}
-
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const auth = requireAuth(req);
+    if (auth.errorResponse) return auth.errorResponse;
     const roles = RoleStorageManager.getRoles();
     return NextResponse.json({ success: true, roles });
   } catch (err: any) {
@@ -26,13 +16,9 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const requester = getVerifiedRequester(req);
-    if (!requester) {
-      return NextResponse.json({ success: false, error: 'Unauthorized: Authentication required.' }, { status: 401 });
-    }
-    if (!isAdminRole(requester.role)) {
-      return NextResponse.json({ success: false, error: 'Forbidden: Only Super Admin can manage roles.' }, { status: 403 });
-    }
+    const auth = requireAdmin(req);
+    if (auth.errorResponse) return auth.errorResponse;
+    const requester = auth.user;
 
     const body = await req.json();
     const result = RoleStorageManager.saveRole(body);
@@ -57,13 +43,9 @@ export async function POST(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const requester = getVerifiedRequester(req);
-    if (!requester) {
-      return NextResponse.json({ success: false, error: 'Unauthorized: Authentication required.' }, { status: 401 });
-    }
-    if (!isAdminRole(requester.role)) {
-      return NextResponse.json({ success: false, error: 'Forbidden: Only Super Admin can delete roles.' }, { status: 403 });
-    }
+    const auth = requireAdmin(req);
+    if (auth.errorResponse) return auth.errorResponse;
+    const requester = auth.user;
 
     const url = new URL(req.url);
     const id = url.searchParams.get('id');

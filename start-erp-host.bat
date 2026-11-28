@@ -70,9 +70,22 @@ echo   - Local Backup Snapshot:            data\erp-central-store.json
 echo   - To Initialize / Migrate MySQL:    Run setup-mysql-database.bat
 echo =========================================================================
 echo.
-echo Starting Garments QMS ERP Central Server on 0.0.0.0:3000...
+if not exist ".next\BUILD_ID" (
+    echo [*] First-time production optimization build...
+    call npm.cmd run build
+    if %errorlevel% neq 0 (
+        echo [!] Production build failed. Falling back to dev server...
+        set NODE_OPTIONS=--no-deprecation
+        npm.cmd run dev:server
+        pause
+        exit /b
+    )
+)
+
+echo Starting Garments QMS ERP Central Server (Production Mode) on 0.0.0.0:3000...
 echo.
 
 set NODE_OPTIONS=--no-deprecation
-npm.cmd run dev:server
+set NODE_ENV=production
+npm.cmd run start:server
 pause

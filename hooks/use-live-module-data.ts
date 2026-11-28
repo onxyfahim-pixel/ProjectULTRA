@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { getClientAuthHeaders } from '@/lib/auth/client-auth';
 
 /**
  * Writes module cache safely to localStorage, stripping oversized inline base64
@@ -89,6 +90,9 @@ export function useLiveModuleData<T>(
   const [data, setDataState] = useState<T>(() => {
     if (typeof window !== 'undefined') {
       try {
+        if (localStorage.getItem('erp_zero_state') === 'true') {
+          return (Array.isArray(initialFallback) ? [] : {}) as unknown as T;
+        }
         const cached = localStorage.getItem(`erp_module_${moduleKey}`);
         if (cached !== null) {
           const parsed = JSON.parse(cached);
@@ -111,25 +115,40 @@ export function useLiveModuleData<T>(
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const dataRef = useRef<T>(data);
   dataRef.current = data;
+  // Tracks whether the server already holds a persisted copy of this moduleKey.
+  // Until confirmed, deletes cannot run as DELTA against an empty server array.
+  const hasServerDataRef = useRef<boolean>(false);
 
-  // 1. Initial live fetch from Central Host Server / MySQL
+  // 1. Initial live fetch + auto-resync on reconnect or tab visibility
   useEffect(() => {
     let isMounted = true;
+    let lastFetchAt = 0;
+
     async function fetchServerData() {
+      const now = Date.now();
+      if (now - lastFetchAt < 2000) return;
+      lastFetchAt = now;
       try {
-        const res = await fetch(`/api/modules/${moduleKey}`);
+        const res = await fetch(`/api/modules/${moduleKey}`, {
+          headers: getClientAuthHeaders(),
+          cache: 'no-store',
+        });
         if (res.ok) {
           const json = await res.json();
           if (isMounted) {
             if (json.data !== null && json.data !== undefined) {
+              hasServerDataRef.current = true;
               dataRef.current = json.data;
               setDataState(json.data);
               safeCacheToLocalStorage(`erp_module_${moduleKey}`, json.data);
+              if (legacyKey) safeCacheToLocalStorage(legacyKey, json.data);
             } else if (json.isZeroState) {
+              hasServerDataRef.current = true;
               const emptyVal = Array.isArray(initialFallback) ? ([] as unknown as T) : ({} as unknown as T);
               dataRef.current = emptyVal;
               setDataState(emptyVal);
               safeCacheToLocalStorage(`erp_module_${moduleKey}`, emptyVal);
+              if (legacyKey) safeCacheToLocalStorage(legacyKey, emptyVal);
             }
           }
         }
@@ -142,22 +161,36 @@ export function useLiveModuleData<T>(
 
     fetchServerData();
 
+    const handleReconnected = () => fetchServerData();
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        fetchServerData();
+      }
+    };
+
+    window.addEventListener('erp_live_reconnected', handleReconnected);
+    document.addEventListener('visibilitychange', handleVisibility);
+
     return () => {
       isMounted = false;
+      window.removeEventListener('erp_live_reconnected', handleReconnected);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [moduleKey, initialFallback]);
+  }, [moduleKey, legacyKey, initialFallback]);
 
   // 2. Real-time Cross-Device & Cross-Tab synchronization listener
   useEffect(() => {
     const handleModuleUpdate = (e: Event) => {
       const customEvent = e as CustomEvent;
       if (customEvent.detail !== undefined) {
+        hasServerDataRef.current = true;
         dataRef.current = customEvent.detail;
         setDataState(customEvent.detail);
       }
     };
 
     const handleSystemResetBlank = () => {
+      hasServerDataRef.current = true;
       const emptyVal = Array.isArray(initialFallback) ? ([] as unknown as T) : ({} as unknown as T);
       dataRef.current = emptyVal;
       setDataState(emptyVal);
@@ -215,21 +248,26 @@ export function useLiveModuleData<T>(
       }
 
       // C. Compute delta & asynchronously persist to Central Host Server & MySQL
+      // Only send DELTA once the server is confirmed to hold existing records;
+      // otherwise send full `next` so deleting 1 fallback item never wipes siblings!
       const delta = computeCollectionDelta(prev, next);
-      if (delta.isDelta) {
+      if (hasServerDataRef.current && delta.isDelta) {
         if (delta.upserts.length === 0 && delta.deletes.length === 0) {
           return;
         }
         fetch(`/api/modules/${moduleKey}`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getClientAuthHeaders(true),
           body: JSON.stringify({
             action: 'DELTA',
             upserts: delta.upserts,
             deletes: delta.deletes,
           }),
         })
-          .then((res) => (res.ok ? res.json() : null))
+          .then((res) => {
+            if (res.ok) hasServerDataRef.current = true;
+            return res.ok ? res.json() : null;
+          })
           .then((json) => {
             if (
               json?.success &&
@@ -240,6 +278,7 @@ export function useLiveModuleData<T>(
               dataRef.current = json.data as unknown as T;
               setDataState(json.data as unknown as T);
               safeCacheToLocalStorage(`erp_module_${moduleKey}`, json.data);
+              if (legacyKey) safeCacheToLocalStorage(legacyKey, json.data);
             }
           })
           .catch((err) =>
@@ -248,11 +287,15 @@ export function useLiveModuleData<T>(
       } else {
         fetch(`/api/modules/${moduleKey}`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getClientAuthHeaders(true),
           body: JSON.stringify({ data: next }),
-        }).catch((err) =>
-          console.warn(`[useLiveModuleData] Server persist error for ${moduleKey}:`, err)
-        );
+        })
+          .then((res) => {
+            if (res.ok) hasServerDataRef.current = true;
+          })
+          .catch((err) =>
+            console.warn(`[useLiveModuleData] Server persist error for ${moduleKey}:`, err)
+          );
       }
     },
     [moduleKey, legacyKey]

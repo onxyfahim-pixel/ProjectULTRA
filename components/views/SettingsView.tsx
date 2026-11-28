@@ -165,49 +165,23 @@ export function SettingsView() {
       user?.role === 'ADMIN' ||
       (user?.role as string) === 'super_admin'
   );
-  const canViewSettings = isSuperAdmin || can('settings', 'view');
-  const canEditSettings = isSuperAdmin || can('settings', 'edit');
-  const canViewAudit = isSuperAdmin || (canEditSettings && can('audit', 'view'));
-
-  // Strictly filter settings sub-tabs based on verified role privileges
+  // Strictly filter settings sub-tabs: Super Admin gets all tabs; other users only get Appearance & User Profile
   const visibleTabs = React.useMemo(() => {
-    return SETTINGS_TABS.filter((t) => {
-      if (
-        t.id === 'users_rbac' ||
-        t.id === 'database_backup' ||
-        t.id === 'security_privacy' ||
-        t.id === 'cloud_integration' ||
-        t.id === 'system_status'
-      ) {
-        return isSuperAdmin;
-      }
-      if (t.id === 'audit_trails') {
-        return canViewAudit;
-      }
-      if (
-        t.id === 'overview' ||
-        t.id === 'general' ||
-        t.id === 'notification' ||
-        t.id === 'export_templates'
-      ) {
-        return canEditSettings;
-      }
-      if (t.id === 'user_profile' || t.id === 'appearance') {
-        return canViewSettings;
-      }
-      return false;
-    });
-  }, [isSuperAdmin, canEditSettings, canViewAudit, canViewSettings]);
+    if (isSuperAdmin) {
+      return SETTINGS_TABS;
+    }
+    return SETTINGS_TABS.filter((t) => t.id === 'appearance' || t.id === 'user_profile');
+  }, [isSuperAdmin]);
 
   const [activeTab, setActiveTab] = useState<SettingsTabId>(() => {
-    const defaultTab = canEditSettings ? 'overview' : 'user_profile';
+    const defaultTab = isSuperAdmin ? 'overview' : 'appearance';
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('settings_active_tab') as SettingsTabId;
       if (saved && visibleTabs.some((t) => t.id === saved)) return saved;
     }
     return visibleTabs.some((t) => t.id === defaultTab)
       ? defaultTab
-      : visibleTabs[0]?.id || 'user_profile';
+      : visibleTabs[0]?.id || 'appearance';
   });
 
   // Ensure user cannot remain on an unauthorized tab
@@ -247,17 +221,17 @@ export function SettingsView() {
   return (
     <div className="space-y-6 pb-12 animate-in fade-in duration-300">
       {/* Top Header Card */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <div className="p-3.5 rounded-2xl bg-gradient-to-tr from-slate-900 to-blue-900 dark:from-white dark:to-slate-200 text-white dark:text-slate-950 shadow-md">
-            <Settings className="w-6 h-6" />
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-start sm:items-center gap-3 sm:gap-3.5 min-w-0">
+          <div className="p-2.5 sm:p-3.5 rounded-2xl bg-gradient-to-tr from-slate-900 to-blue-900 dark:from-white dark:to-slate-200 text-white dark:text-slate-950 shadow-md shrink-0">
+            <Settings className="w-5 h-5 sm:w-6 sm:h-6" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-black tracking-tight text-slate-900 dark:text-white">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-lg sm:text-xl font-black tracking-tight text-slate-900 dark:text-white">
                 {isSuperAdmin ? 'Enterprise System Settings' : 'Personal & Appearance Settings'}
               </h1>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 uppercase tracking-wide">
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 uppercase tracking-wide shrink-0">
                 {isSuperAdmin ? 'Production Control' : 'User Settings'}
               </span>
             </div>
@@ -322,8 +296,8 @@ export function SettingsView() {
       </div>
 
       {/* Tab Context Sub-header */}
-      <div className="flex items-center justify-between px-1 text-xs text-slate-500 dark:text-slate-400">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 px-1 text-xs text-slate-500 dark:text-slate-400">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <span className="font-bold text-slate-800 dark:text-slate-200">
             Tab {currentIndex + 1} of {visibleTabs.length}: {currentTab.label}
           </span>
