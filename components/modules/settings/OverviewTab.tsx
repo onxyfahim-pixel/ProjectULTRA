@@ -27,10 +27,15 @@ import {
   Cpu,
   RefreshCw,
   FileDown,
+  Trash2,
+  RotateCcw,
 } from 'lucide-react';
 import { SettingsTabId } from '@/components/views/SettingsView';
 import { useAppearance } from '@/hooks/use-appearance';
 import { useErpAuth } from '@/hooks/use-erp-auth';
+import { useErpFeedback } from '@/components/ui/ErpFeedbackProvider';
+import { getClientAuthHeaders } from '@/lib/auth/client-auth';
+import { clearBrowserErpDataCaches } from '@/lib/db/client-reset-utils';
 
 interface OverviewTabProps {
   onNavigateTab?: (tabId: SettingsTabId) => void;
@@ -40,10 +45,65 @@ interface OverviewTabProps {
 export function OverviewTab({ onNavigateTab, allowedTabs }: OverviewTabProps) {
   const { appearance } = useAppearance();
   const { user } = useErpAuth();
+  const { confirmAction, toast } = useErpFeedback();
 
   const [dbStats, setDbStats] = useState<any>(null);
   const [isMysqlConnected, setIsMysqlConnected] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [resetBusyMode, setResetBusyMode] = useState<'blank' | 'defaults' | null>(null);
+
+  const isSuperAdmin =
+    !user ||
+    user?.isSuperAdmin === true ||
+    user?.role === 'Super Admin' ||
+    user?.role === 'ADMIN' ||
+    user?.role?.toLowerCase().includes('admin');
+
+  const handleQuickReset = async (mode: 'blank' | 'defaults') => {
+    const confirmed = await confirmAction({
+      title: mode === 'blank' ? 'Reset ERP to Clean State (0 Records)' : 'Load Full ERP Demo Dataset',
+      message:
+        mode === 'blank'
+          ? 'Remove all mock/demo records across all modules and return the ERP to a spotless 0-record clean state?'
+          : 'Populate interconnected demo records across all ERP & QMS modules for live demonstration?',
+      confirmLabel: mode === 'blank' ? 'Yes, Wipe to Clean State' : 'Yes, Load Full Demo Data',
+      tone: mode === 'blank' ? 'danger' : 'warning',
+    });
+    if (!confirmed) return;
+
+    setResetBusyMode(mode);
+    try {
+      const res = await fetch('/api/database/reset', {
+        method: 'POST',
+        headers: getClientAuthHeaders(true),
+        body: JSON.stringify({ mode }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        clearBrowserErpDataCaches(mode);
+        if (mode === 'blank') {
+          window.dispatchEvent(new CustomEvent('erp_system_reset_blank'));
+        }
+        toast(
+          json.message ||
+            (mode === 'blank'
+              ? 'ERP wiped to Clean State (0 records)!'
+              : 'Full ERP Demo Dataset loaded across all modules!'),
+          'success',
+          mode === 'blank' ? 'Clean Slate Active' : 'Demo Data Loaded'
+        );
+        setTimeout(() => {
+          window.location.reload();
+        }, 600);
+      } else {
+        toast(json.error || 'Failed to execute system reset.', 'error', 'Reset Failed');
+      }
+    } catch (err: any) {
+      toast(err.message || 'Network error during reset.', 'error', 'Reset Failed');
+    } finally {
+      setResetBusyMode(null);
+    }
+  };
 
   useEffect(() => {
     const storedToken = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
@@ -366,6 +426,67 @@ export function OverviewTab({ onNavigateTab, allowedTabs }: OverviewTabProps) {
           ))}
         </div>
       </div>
+
+      {/* Quick Demo Dataset & Clean Slate Reset Card */}
+      {isSuperAdmin && (
+        <div className="p-6 rounded-2xl bg-gradient-to-br from-rose-50/70 via-white to-blue-50/50 dark:from-rose-950/20 dark:via-slate-900 dark:to-blue-950/20 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <Database className="w-4 h-4 text-rose-600" />
+                Demo Data &amp; Factory Clean-State Reset
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Load interconnected demo records across all ERP modules for live presentations, or wipe 100% of mock data back to a clean 0-record factory state.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="p-4 rounded-xl bg-white dark:bg-slate-800/80 border border-rose-200 dark:border-rose-800/60 flex flex-col justify-between gap-3">
+              <div>
+                <div className="text-xs font-bold text-rose-700 dark:text-rose-400 flex items-center gap-1.5">
+                  <Trash2 className="w-4 h-4" />
+                  <span>Reset ERP to Clean State (0 Records)</span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                  Removes all mock orders, inventory, floor production, inspections, QMS records, and audit logs across MySQL, local disk, and browser caches while preserving user accounts &amp; settings.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleQuickReset('blank')}
+                disabled={resetBusyMode !== null}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md shadow-rose-600/20 cursor-pointer disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{resetBusyMode === 'blank' ? 'Wiping All Mock Data...' : 'Reset to Clean State (0 Records)'}</span>
+              </button>
+            </div>
+
+            <div className="p-4 rounded-xl bg-white dark:bg-slate-800/80 border border-blue-200 dark:border-blue-800/60 flex flex-col justify-between gap-3">
+              <div>
+                <div className="text-xs font-bold text-blue-700 dark:text-blue-400 flex items-center gap-1.5">
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Load Full Cross-Linked Demo Data</span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                  Populates realistic, relationally linked records across all 32+ ERP &amp; QMS modules (Buyers, Orders, Inventory, GRN/SIV, Incoming QC, Production, AQL, Labs, CAPA, Maintenance).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleQuickReset('defaults')}
+                disabled={resetBusyMode !== null}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-600/20 cursor-pointer disabled:opacity-50"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{resetBusyMode === 'defaults' ? 'Loading Demo Dataset...' : 'Load Full ERP Demo Dataset'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

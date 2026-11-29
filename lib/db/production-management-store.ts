@@ -623,7 +623,13 @@ function notifyManagementUpdate() {
 export function getProductionUnits(): ProductionUnit[] {
   if (typeof window === 'undefined') return INITIAL_PRODUCTION_UNITS;
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.UNITS);
+    if (localStorage.getItem('erp_zero_state') === 'true') {
+      const rawZero = localStorage.getItem('erp_module_production_units') || localStorage.getItem(STORAGE_KEYS.UNITS);
+      if (!rawZero) return [];
+      const parsedZero = JSON.parse(rawZero);
+      return Array.isArray(parsedZero) ? parsedZero : [];
+    }
+    const raw = localStorage.getItem('erp_module_production_units') || localStorage.getItem(STORAGE_KEYS.UNITS);
     if (!raw) {
       localStorage.setItem(STORAGE_KEYS.UNITS, JSON.stringify(INITIAL_PRODUCTION_UNITS));
       return INITIAL_PRODUCTION_UNITS;
@@ -661,6 +667,12 @@ export function saveProductionUnits(units: ProductionUnit[]): void {
 export function getProductionSections(): ProductionSection[] {
   if (typeof window === 'undefined') return INITIAL_PRODUCTION_SECTIONS;
   try {
+    if (localStorage.getItem('erp_zero_state') === 'true') {
+      const rawZero = localStorage.getItem('erp_module_production_sections') || localStorage.getItem(STORAGE_KEYS.SECTIONS);
+      if (!rawZero) return [];
+      const parsedZero = JSON.parse(rawZero);
+      return Array.isArray(parsedZero) ? parsedZero : [];
+    }
     const raw = localStorage.getItem('erp_module_production_sections') || localStorage.getItem(STORAGE_KEYS.SECTIONS);
     if (!raw) {
       localStorage.setItem(STORAGE_KEYS.SECTIONS, JSON.stringify(INITIAL_PRODUCTION_SECTIONS));
@@ -699,6 +711,12 @@ export function saveProductionSections(sections: ProductionSection[]): void {
 export function getProductionLines(): ProductionLine[] {
   if (typeof window === 'undefined') return INITIAL_PRODUCTION_LINES;
   try {
+    if (localStorage.getItem('erp_zero_state') === 'true') {
+      const rawZero = localStorage.getItem('erp_module_production_lines') || localStorage.getItem(STORAGE_KEYS.LINES);
+      if (!rawZero) return [];
+      const parsedZero = JSON.parse(rawZero);
+      return Array.isArray(parsedZero) ? parsedZero : [];
+    }
     const raw = localStorage.getItem('erp_module_production_lines') || localStorage.getItem(STORAGE_KEYS.LINES);
     if (!raw) {
       localStorage.setItem(STORAGE_KEYS.LINES, JSON.stringify(INITIAL_PRODUCTION_LINES));
@@ -737,6 +755,12 @@ export function saveProductionLines(lines: ProductionLine[]): void {
 export function getProductionFloors(): ProductionFloor[] {
   if (typeof window === 'undefined') return INITIAL_PRODUCTION_FLOORS;
   try {
+    if (localStorage.getItem('erp_zero_state') === 'true') {
+      const rawZero = localStorage.getItem('erp_module_production_floors') || localStorage.getItem(STORAGE_KEYS.FLOORS);
+      if (!rawZero) return [];
+      const parsedZero = JSON.parse(rawZero);
+      return Array.isArray(parsedZero) ? parsedZero : [];
+    }
     const raw = localStorage.getItem('erp_module_production_floors') || localStorage.getItem(STORAGE_KEYS.FLOORS);
     if (!raw) {
       localStorage.setItem(STORAGE_KEYS.FLOORS, JSON.stringify(INITIAL_PRODUCTION_FLOORS));

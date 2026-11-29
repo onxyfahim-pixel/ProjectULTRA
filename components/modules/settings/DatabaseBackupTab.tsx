@@ -37,6 +37,7 @@ import {
 import { useErpAuth } from '@/hooks/use-erp-auth';
 import { getClientAuthHeaders } from '@/lib/auth/client-auth';
 import { useErpFeedback } from '@/components/ui/ErpFeedbackProvider';
+import { clearBrowserErpDataCaches } from '@/lib/db/client-reset-utils';
 
 interface BackupFile {
   fileName: string;
@@ -120,55 +121,10 @@ export function DatabaseBackupTab() {
       const data = await res.json();
       if (res.ok && data.success) {
         if (resetModal.mode === 'blank') {
-          try {
-            // Set zero state flag
-            localStorage.setItem('erp_zero_state', 'true');
-
-            // Force empty arrays for all primary record keys
-            localStorage.setItem('erp_production_orders_v1', '[]');
-            localStorage.setItem('erp_production_orders', '[]');
-            localStorage.setItem('erp_buyer_orders_v1', '[]');
-            localStorage.setItem('erp_buyer_orders', '[]');
-            localStorage.setItem('erp_inspections_v1', '[]');
-            localStorage.setItem('erp_inspections', '[]');
-            localStorage.setItem('erp_inventory_v1', '[]');
-            localStorage.setItem('erp_inventory', '[]');
-            localStorage.setItem('erp_inventory_receive_records', '[]');
-            localStorage.setItem('erp_inventory_issue_records', '[]');
-            localStorage.setItem('erp_wip_records_v1', '[]');
-            localStorage.setItem('erp_wip_records', '[]');
-
-            const keysToRemove: string[] = [];
-            for (let i = 0; i < localStorage.length; i++) {
-              const k = localStorage.key(i);
-              if (k && (k.startsWith('erp_') || k.startsWith('buyer_orders') || k.startsWith('production_'))) {
-                if (
-                  k !== 'erp_token' &&
-                  k !== 'erp_user_profile' &&
-                  k !== 'erp_zero_state' &&
-                  k !== 'erp_inventory_receive_records' &&
-                  k !== 'erp_inventory_issue_records' &&
-                  k !== 'erp_production_orders_v1' &&
-                  k !== 'erp_buyer_orders_v1' &&
-                  k !== 'erp_inspections_v1' &&
-                  k !== 'erp_inventory_v1' &&
-                  k !== 'erp_wip_records_v1' &&
-                  !k.endsWith('_v1')
-                ) {
-                  keysToRemove.push(k);
-                }
-              }
-            }
-            keysToRemove.forEach((k) => localStorage.removeItem(k));
-          } catch {}
-
+          clearBrowserErpDataCaches('blank');
           window.dispatchEvent(new CustomEvent('erp_system_reset_blank'));
         } else {
-          try {
-            localStorage.removeItem('erp_zero_state');
-            localStorage.removeItem('erp_inventory_receive_records');
-            localStorage.removeItem('erp_inventory_issue_records');
-          } catch {}
+          clearBrowserErpDataCaches('defaults');
         }
 
         window.dispatchEvent(new CustomEvent('erp_production_records_updated'));
@@ -181,6 +137,7 @@ export function DatabaseBackupTab() {
         window.dispatchEvent(new CustomEvent('erp_wip_records_updated'));
         window.dispatchEvent(new CustomEvent('erp_sewing_track_updated'));
         window.dispatchEvent(new CustomEvent('erp_production_orders_updated'));
+        window.dispatchEvent(new CustomEvent('erp_audit_logs_updated', { detail: [] }));
 
         if ('BroadcastChannel' in window) {
           try {
@@ -196,9 +153,18 @@ export function DatabaseBackupTab() {
 
         setMessage({
           type: 'success',
-          text: data.message || (resetModal.mode === 'blank' ? 'All records have been completely wiped out! Clean slate (0 records).' : 'ERP database reset to factory baseline defaults.'),
+          text:
+            data.message ||
+            (resetModal.mode === 'blank'
+              ? 'All mock records have been completely wiped! Clean slate (0 records across all modules).'
+              : 'Full ERP Demo Dataset loaded across all modules! Refreshing workspace...'),
         });
         fetchDatabaseStatus();
+        if (resetModal.mode === 'defaults') {
+          setTimeout(() => {
+            window.location.reload();
+          }, 700);
+        }
       } else {
         setMessage({
           type: 'error',

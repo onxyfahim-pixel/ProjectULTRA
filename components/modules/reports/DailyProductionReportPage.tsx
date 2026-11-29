@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   ArrowLeft,
   Calendar,
@@ -34,7 +34,7 @@ import {
 } from './daily-production-report-types';
 import {
   syncDailyProductionReports,
-  getDailyProductionReports,
+  fetchAndSyncDailyProductionReports,
 } from './daily-production-sync-service';
 import { DailyProductionExportModal } from './DailyProductionExportModal';
 import { useModulePermission } from '@/hooks/use-module-permission';
@@ -52,8 +52,8 @@ export function DailyProductionReportPage({ onBack }: DailyProductionReportPageP
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   // Sorting state
-  const [sortField, setSortField] = useState<SortField>('line');
-  const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+  const [sortField, setSortField] = useState<SortField>('date');
+  const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
 
   // Filter state
   const [filters, setFilters] = useState<DailyProductionFilterState>({
@@ -70,19 +70,42 @@ export function DailyProductionReportPage({ onBack }: DailyProductionReportPageP
   // Date range preset helper
   const [activeDatePreset, setActiveDatePreset] = useState<string>('all');
 
-  // Load and sync data on mount, and listen to management updates
+  const syncFromStoreImmediate = useCallback(() => {
+    const data = syncDailyProductionReports();
+    setRecords(data);
+    setLastSyncTime(
+      new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    );
+  }, []);
+
+  const handleRefreshSync = useCallback(async () => {
+    setIsSyncing(true);
+    try {
+      const data = await fetchAndSyncDailyProductionReports();
+      setRecords(data);
+      setLastSyncTime(
+        new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      );
+    } finally {
+      setIsSyncing(false);
+    }
+  }, []);
+
+  // Load and sync data on mount, and listen to live production & quality updates
   useEffect(() => {
     handleRefreshSync();
 
-    const handleManagementUpdate = () => {
-      handleRefreshSync();
+    const handleLiveUpdate = () => {
+      syncFromStoreImmediate();
     };
 
-    window.addEventListener('erp_production_records_updated', handleManagementUpdate);
-    window.addEventListener('erp_production_orders_updated', handleManagementUpdate);
-    window.addEventListener('erp_production_management_updated', handleManagementUpdate);
-    window.addEventListener('erp_sewing_track_updated', handleManagementUpdate);
-    window.addEventListener('erp_inspection_records_updated', handleManagementUpdate);
+    window.addEventListener('erp_production_records_updated', handleLiveUpdate);
+    window.addEventListener('erp_production_orders_updated', handleLiveUpdate);
+    window.addEventListener('erp_production_management_updated', handleLiveUpdate);
+    window.addEventListener('erp_production_floors_updated', handleLiveUpdate);
+    window.addEventListener('erp_sewing_track_updated', handleLiveUpdate);
+    window.addEventListener('erp_inspection_records_updated', handleLiveUpdate);
+    window.addEventListener('erp_system_reset_blank', handleLiveUpdate);
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onBack();
@@ -90,26 +113,16 @@ export function DailyProductionReportPage({ onBack }: DailyProductionReportPageP
     window.addEventListener('keydown', handleKeyDown);
 
     return () => {
-      window.removeEventListener('erp_production_records_updated', handleManagementUpdate);
-      window.removeEventListener('erp_production_orders_updated', handleManagementUpdate);
-      window.removeEventListener('erp_production_management_updated', handleManagementUpdate);
-      window.removeEventListener('erp_sewing_track_updated', handleManagementUpdate);
-      window.removeEventListener('erp_inspection_records_updated', handleManagementUpdate);
+      window.removeEventListener('erp_production_records_updated', handleLiveUpdate);
+      window.removeEventListener('erp_production_orders_updated', handleLiveUpdate);
+      window.removeEventListener('erp_production_management_updated', handleLiveUpdate);
+      window.removeEventListener('erp_production_floors_updated', handleLiveUpdate);
+      window.removeEventListener('erp_sewing_track_updated', handleLiveUpdate);
+      window.removeEventListener('erp_inspection_records_updated', handleLiveUpdate);
+      window.removeEventListener('erp_system_reset_blank', handleLiveUpdate);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [onBack]);
-
-  const handleRefreshSync = () => {
-    setIsSyncing(true);
-    setTimeout(() => {
-      const data = syncDailyProductionReports();
-      setRecords(data);
-      setLastSyncTime(
-        new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-      );
-      setIsSyncing(false);
-    }, 300);
-  };
+  }, [onBack, handleRefreshSync, syncFromStoreImmediate]);
 
   // Handle Preset Date changes
   const applyDatePreset = (preset: 'today' | 'yesterday' | '7days' | 'month' | 'all') => {
@@ -178,6 +191,8 @@ export function DailyProductionReportPage({ onBack }: DailyProductionReportPageP
       const q = filters.searchQuery.toLowerCase();
       result = result.filter(
         (r) =>
+          r.date.toLowerCase().includes(q) ||
+          (r.sourceOrderNumber && r.sourceOrderNumber.toLowerCase().includes(q)) ||
           r.unit.toLowerCase().includes(q) ||
           r.section.toLowerCase().includes(q) ||
           r.line.toLowerCase().includes(q) ||
@@ -226,11 +241,15 @@ export function DailyProductionReportPage({ onBack }: DailyProductionReportPageP
 
     // Sorting
     result.sort((a, b) => {
-      let aVal = a[sortField];
-      let bVal = b[sortField];
+      const aVal = a[sortField];
+      const bVal = b[sortField];
 
-      if (typeof aVal === 'string' && typeof bVal === 'string') {
-        return sortDirection === 'asc' ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
+      if (typeof aVal === 'string' || typeof bVal === 'string') {
+        const strA = String(aVal ?? '');
+        const strB = String(bVal ?? '');
+        const cmp = sortDirection === 'asc' ? strA.localeCompare(strB) : strB.localeCompare(strA);
+        if (cmp !== 0) return cmp;
+        return a.line.localeCompare(b.line);
       }
 
       const numA = Number(aVal) || 0;
@@ -257,14 +276,12 @@ export function DailyProductionReportPage({ onBack }: DailyProductionReportPageP
     return (
       <th
         onClick={() => handleSort(field)}
-        className={`px-3 py-3.5 text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 cursor-pointer select-none hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-colors border-r border-slate-200 dark:border-slate-700 whitespace-nowrap ${
-          align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left'
-        }`}
+        className={`px-3 py-3.5 text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 cursor-pointer select-none hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-colors border-r border-slate-200 dark:border-slate-700 whitespace-nowrap ${align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left'
+          }`}
       >
         <div
-          className={`inline-flex items-center gap-1.5 ${
-            align === 'right' ? 'justify-end' : align === 'center' ? 'justify-center' : 'justify-start'
-          }`}
+          className={`inline-flex items-center gap-1.5 ${align === 'right' ? 'justify-end' : align === 'center' ? 'justify-center' : 'justify-start'
+            }`}
         >
           <span>{label}</span>
           {isActive ? (
@@ -355,331 +372,328 @@ export function DailyProductionReportPage({ onBack }: DailyProductionReportPageP
   return (
     <div className="fixed inset-0 z-[45] overflow-y-auto bg-slate-50 dark:bg-slate-950 p-3 sm:p-5 lg:p-7 xl:p-8 animate-in fade-in duration-150">
       <div className="w-full max-w-[1920px] mx-auto space-y-6 pb-20">
-      {/* Top Navigation & Module Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-2xs hover:bg-slate-50 dark:hover:bg-slate-700/60 transition-all cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back to Reports &amp; Analysis</span>
-          </button>
+        {/* Top Navigation & Module Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-2xs hover:bg-slate-50 dark:hover:bg-slate-700/60 transition-all cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Back to Reports &amp; Analysis</span>
+            </button>
 
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                Daily Production Report
-              </h1>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                Live Synced
-              </span>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+                  Daily Production Report
+                </h1>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                  Live Synced
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Unified floor shift output &amp; quality audits &bull; Synced from Production &amp; Quality modules
+                {lastSyncTime && ` (Last updated at ${lastSyncTime})`}
+              </p>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Unified floor shift output &amp; quality audits &bull; Synced from Production &amp; Quality modules
-              {lastSyncTime && ` (Last updated at ${lastSyncTime})`}
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex items-center flex-wrap gap-2.5">
+            <button
+              type="button"
+              onClick={handleRefreshSync}
+              disabled={isSyncing}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 shadow-2xs transition-all cursor-pointer disabled:opacity-50"
+              title="Re-synchronize latest live records from Production orders and Quality inspections"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-blue-600' : ''}`} />
+              <span>{isSyncing ? 'Syncing...' : 'Sync Live Records'}</span>
+            </button>
+
+            {canExport && (
+              <button
+                type="button"
+                onClick={() => setIsExportModalOpen(true)}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md hover:shadow-blue-500/20 hover:from-blue-700 hover:to-indigo-700 transition-all cursor-pointer"
+              >
+                <FileDown className="w-4 h-4" />
+                <span>Detailed Export</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* KPI Stat Cards Bar */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shadow-2xs">
+            <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center justify-between">
+              <span>Total Target</span>
+              <Factory className="w-3.5 h-3.5 text-slate-400" />
+            </div>
+            <div className="text-xl font-black text-slate-900 dark:text-white">
+              {totals.target.toLocaleString()} <span className="text-xs font-semibold text-slate-400">pcs</span>
+            </div>
+            <p className="text-[10px] text-slate-500 mt-1">Shift scheduled target</p>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shadow-2xs">
+            <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center justify-between">
+              <span>Production Output</span>
+              <TrendingUp className="w-3.5 h-3.5 text-blue-500" />
+            </div>
+            <div className="text-xl font-black text-blue-600 dark:text-blue-400">
+              {totals.production.toLocaleString()} <span className="text-xs font-semibold text-slate-400">pcs</span>
+            </div>
+            <p className="text-[10px] text-slate-500 mt-1">Total finished floor pieces</p>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shadow-2xs">
+            <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center justify-between">
+              <span>Short / Excess</span>
+              {totals.shortExcess >= 0 ? (
+                <TrendingUp className="w-3.5 h-3.5 text-emerald-500" />
+              ) : (
+                <TrendingDown className="w-3.5 h-3.5 text-rose-500" />
+              )}
+            </div>
+            <div
+              className={`text-xl font-black ${totals.shortExcess >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                }`}
+            >
+              {totals.shortExcess >= 0
+                ? `+${totals.shortExcess.toLocaleString()}`
+                : totals.shortExcess.toLocaleString()}{' '}
+              <span className="text-xs font-semibold text-slate-400">pcs</span>
+            </div>
+            <p className="text-[10px] text-slate-500 mt-1">
+              {totals.shortExcess >= 0 ? 'Surplus / Ahead of target' : 'Shift deficit shortage'}
             </p>
           </div>
-        </div>
 
-        {/* Action Buttons */}
-        <div className="flex items-center flex-wrap gap-2.5">
-          <button
-            type="button"
-            onClick={handleRefreshSync}
-            disabled={isSyncing}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 shadow-2xs transition-all cursor-pointer disabled:opacity-50"
-            title="Re-synchronize latest live records from Production orders and Quality inspections"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-blue-600' : ''}`} />
-            <span>{isSyncing ? 'Syncing...' : 'Sync Live Records'}</span>
-          </button>
-
-          {canExport && (
-            <button
-              type="button"
-              onClick={() => setIsExportModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md hover:shadow-blue-500/20 hover:from-blue-700 hover:to-indigo-700 transition-all cursor-pointer"
-            >
-              <FileDown className="w-4 h-4" />
-              <span>Detailed Export</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* KPI Stat Cards Bar */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shadow-2xs">
-          <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center justify-between">
-            <span>Total Target</span>
-            <Factory className="w-3.5 h-3.5 text-slate-400" />
-          </div>
-          <div className="text-xl font-black text-slate-900 dark:text-white">
-            {totals.target.toLocaleString()} <span className="text-xs font-semibold text-slate-400">pcs</span>
-          </div>
-          <p className="text-[10px] text-slate-500 mt-1">Shift scheduled target</p>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shadow-2xs">
-          <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center justify-between">
-            <span>Production Output</span>
-            <TrendingUp className="w-3.5 h-3.5 text-blue-500" />
-          </div>
-          <div className="text-xl font-black text-blue-600 dark:text-blue-400">
-            {totals.production.toLocaleString()} <span className="text-xs font-semibold text-slate-400">pcs</span>
-          </div>
-          <p className="text-[10px] text-slate-500 mt-1">Total finished floor pieces</p>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shadow-2xs">
-          <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center justify-between">
-            <span>Short / Excess</span>
-            {totals.shortExcess >= 0 ? (
-              <TrendingUp className="w-3.5 h-3.5 text-emerald-500" />
-            ) : (
-              <TrendingDown className="w-3.5 h-3.5 text-rose-500" />
-            )}
-          </div>
-          <div
-            className={`text-xl font-black ${
-              totals.shortExcess >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
-            }`}
-          >
-            {totals.shortExcess >= 0
-              ? `+${totals.shortExcess.toLocaleString()}`
-              : totals.shortExcess.toLocaleString()}{' '}
-            <span className="text-xs font-semibold text-slate-400">pcs</span>
-          </div>
-          <p className="text-[10px] text-slate-500 mt-1">
-            {totals.shortExcess >= 0 ? 'Surplus / Ahead of target' : 'Shift deficit shortage'}
-          </p>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shadow-2xs">
-          <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center justify-between">
-            <span>Achieve%</span>
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-          </div>
-          <div className="text-xl font-black text-slate-900 dark:text-white">
-            {totals.achievePercent}%
-          </div>
-          <div className="w-full bg-slate-100 dark:bg-slate-700 h-1.5 rounded-full mt-2 overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all duration-500 ${
-                totals.achievePercent >= 100
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shadow-2xs">
+            <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center justify-between">
+              <span>Achieve%</span>
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+            </div>
+            <div className="text-xl font-black text-slate-900 dark:text-white">
+              {totals.achievePercent}%
+            </div>
+            <div className="w-full bg-slate-100 dark:bg-slate-700 h-1.5 rounded-full mt-2 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-500 ${totals.achievePercent >= 100
                   ? 'bg-emerald-500'
                   : totals.achievePercent >= 90
-                  ? 'bg-blue-500'
-                  : 'bg-amber-500'
-              }`}
-              style={{ width: `${Math.min(100, totals.achievePercent)}%` }}
-            />
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shadow-2xs">
-          <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center justify-between">
-            <span>Total Manpower</span>
-            <Users className="w-3.5 h-3.5 text-indigo-500" />
-          </div>
-          <div className="text-xl font-black text-slate-900 dark:text-white">
-            {totals.manpower.toLocaleString()}
-          </div>
-          <p className="text-[10px] text-slate-500 mt-1">Active floor operators</p>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shadow-2xs">
-          <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center justify-between">
-            <span>Active Lines</span>
-            <Layers className="w-3.5 h-3.5 text-purple-500" />
-          </div>
-          <div className="text-xl font-black text-slate-900 dark:text-white">
-            {processedRecords.length}{' '}
-            <span className="text-xs font-semibold text-slate-400">/ {records.length}</span>
-          </div>
-          <p className="text-[10px] text-slate-500 mt-1">Lines in current view</p>
-        </div>
-      </div>
-
-      {/* Filter and Date Range Controls */}
-      <div className="p-4 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shadow-2xs space-y-3.5">
-        {/* Date presets & Custom Date Range */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Presets */}
-          <div className="flex items-center flex-wrap gap-1.5">
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider mr-1 flex items-center gap-1">
-              <Calendar className="w-3.5 h-3.5" />
-              <span>Date:</span>
-            </span>
-            {(
-              [
-                { id: 'all', label: 'All Dates' },
-                { id: 'today', label: 'Today' },
-                { id: 'yesterday', label: 'Yesterday' },
-                { id: '7days', label: 'Last 7 Days' },
-                { id: 'month', label: 'This Month' },
-              ] as const
-            ).map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => applyDatePreset(p.id)}
-                className={`px-3 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                  activeDatePreset === p.id
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'bg-slate-100 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600'
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Custom Date Pickers */}
-          <div className="flex items-center gap-2 text-xs">
-            <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-900 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
-              <span className="text-[10px] font-bold uppercase text-slate-400">From</span>
-              <input
-                type="date"
-                value={filters.dateFrom}
-                onChange={(e) => {
-                  setActiveDatePreset('custom');
-                  setFilters((prev) => ({ ...prev, dateFrom: e.target.value }));
-                }}
-                className="bg-transparent font-medium text-slate-800 dark:text-slate-200 focus:outline-hidden"
-              />
-            </div>
-            <span className="text-slate-400 font-bold">&ndash;</span>
-            <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-900 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
-              <span className="text-[10px] font-bold uppercase text-slate-400">To</span>
-              <input
-                type="date"
-                value={filters.dateTo}
-                onChange={(e) => {
-                  setActiveDatePreset('custom');
-                  setFilters((prev) => ({ ...prev, dateTo: e.target.value }));
-                }}
-                className="bg-transparent font-medium text-slate-800 dark:text-slate-200 focus:outline-hidden"
+                    ? 'bg-blue-500'
+                    : 'bg-amber-500'
+                  }`}
+                style={{ width: `${Math.min(100, totals.achievePercent)}%` }}
               />
             </div>
           </div>
-        </div>
 
-        {/* Search & Dropdown Filters Bar */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-700/60">
-          {/* Search Box */}
-          <div className="sm:col-span-2 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search by Unit, Section, Line, Buyer, Style..."
-              value={filters.searchQuery}
-              onChange={(e) => setFilters((prev) => ({ ...prev, searchQuery: e.target.value }))}
-              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
-            />
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shadow-2xs">
+            <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center justify-between">
+              <span>Total Manpower</span>
+              <Users className="w-3.5 h-3.5 text-indigo-500" />
+            </div>
+            <div className="text-xl font-black text-slate-900 dark:text-white">
+              {totals.manpower.toLocaleString()}
+            </div>
+            <p className="text-[10px] text-slate-500 mt-1">Active floor operators</p>
           </div>
 
-          {/* Unit Filter */}
-          <div>
-            <select
-              value={filters.unit}
-              onChange={(e) => setFilters((prev) => ({ ...prev, unit: e.target.value }))}
-              className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-blue-500 font-medium"
-            >
-              <option value="ALL">All Units ({uniqueUnits.length})</option>
-              {uniqueUnits.map((u) => (
-                <option key={u} value={u}>
-                  {u}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Section Filter */}
-          <div>
-            <select
-              value={filters.section}
-              onChange={(e) => setFilters((prev) => ({ ...prev, section: e.target.value }))}
-              className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-blue-500 font-medium"
-            >
-              <option value="ALL">All Sections ({uniqueSections.length})</option>
-              {uniqueSections.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Buyer Filter */}
-          <div>
-            <select
-              value={filters.buyer}
-              onChange={(e) => setFilters((prev) => ({ ...prev, buyer: e.target.value }))}
-              className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-blue-500 font-medium"
-            >
-              <option value="ALL">All Buyers ({uniqueBuyers.length})</option>
-              {uniqueBuyers.map((b) => (
-                <option key={b} value={b}>
-                  {b}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Performance Filter & Reset */}
-          <div className="flex items-center gap-1.5">
-            <select
-              value={filters.statusFilter}
-              onChange={(e) =>
-                setFilters((prev) => ({
-                  ...prev,
-                  statusFilter: e.target.value as DailyProductionFilterState['statusFilter'],
-                }))
-              }
-              className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-blue-500 font-medium"
-            >
-              <option value="all">All Variance</option>
-              <option value="excess">Excess / Ahead (&ge;0)</option>
-              <option value="short">Short / Deficit (&lt;0)</option>
-              <option value="achieved100">100%+ Target</option>
-            </select>
-
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="p-1.5 rounded-xl text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer shrink-0"
-              title="Reset all filters"
-            >
-              <RotateCcw className="w-4 h-4" />
-            </button>
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shadow-2xs">
+            <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center justify-between">
+              <span>Synced Records</span>
+              <Layers className="w-3.5 h-3.5 text-purple-500" />
+            </div>
+            <div className="text-xl font-black text-slate-900 dark:text-white">
+              {processedRecords.length}{' '}
+              <span className="text-xs font-semibold text-slate-400">/ {records.length}</span>
+            </div>
+            <p className="text-[10px] text-slate-500 mt-1">Records in current view</p>
           </div>
         </div>
-      </div>
 
-      {/* Main Table Card */}
-      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden">
-        {/* Table Action Bar */}
-        <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex items-center justify-between flex-wrap gap-2 text-xs">
-          <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
-            <span className="font-bold text-slate-800 dark:text-white">
-              Showing {processedRecords.length} of {records.length} lines
-            </span>
-            {selectedIds.size > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300 font-bold text-[10px]">
-                {selectedIds.size} Selected
-              </span>
-            )}
+        {/* Filter and Date Range Controls */}
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shadow-2xs space-y-3.5">
+            {/* Date presets & Custom Date Range */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              {/* Presets */}
+              <div className="flex items-center flex-wrap gap-1.5">
+                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider mr-1 flex items-center gap-1">
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>Date:</span>
+                </span>
+                {(
+                  [
+                    { id: 'all', label: 'All Dates' },
+                    { id: 'today', label: 'Today' },
+                    { id: 'yesterday', label: 'Yesterday' },
+                    { id: '7days', label: 'Last 7 Days' },
+                    { id: 'month', label: 'This Month' },
+                  ] as const
+                ).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => applyDatePreset(p.id)}
+                    className={`px-3 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${activeDatePreset === p.id
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'bg-slate-100 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600'
+                      }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Custom Date Pickers */}
+              <div className="flex items-center gap-2 text-xs">
+                <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-900 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                  <span className="text-[10px] font-bold uppercase text-slate-400">From</span>
+                  <input
+                    type="date"
+                    value={filters.dateFrom}
+                    onChange={(e) => {
+                      setActiveDatePreset('custom');
+                      setFilters((prev) => ({ ...prev, dateFrom: e.target.value }));
+                    }}
+                    className="bg-transparent font-medium text-slate-800 dark:text-slate-200 focus:outline-hidden"
+                  />
+                </div>
+                <span className="text-slate-400 font-bold">&ndash;</span>
+                <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-900 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                  <span className="text-[10px] font-bold uppercase text-slate-400">To</span>
+                  <input
+                    type="date"
+                    value={filters.dateTo}
+                    onChange={(e) => {
+                      setActiveDatePreset('custom');
+                      setFilters((prev) => ({ ...prev, dateTo: e.target.value }));
+                    }}
+                    className="bg-transparent font-medium text-slate-800 dark:text-slate-200 focus:outline-hidden"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Search & Dropdown Filters Bar */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-700/60">
+              {/* Search Box */}
+              <div className="sm:col-span-2 relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Search by Unit, Section, Line, Buyer, Style..."
+                  value={filters.searchQuery}
+                  onChange={(e) => setFilters((prev) => ({ ...prev, searchQuery: e.target.value }))}
+                  className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                />
+              </div>
+
+              {/* Unit Filter */}
+              <div>
+                <select
+                  value={filters.unit}
+                  onChange={(e) => setFilters((prev) => ({ ...prev, unit: e.target.value }))}
+                  className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-blue-500 font-medium"
+                >
+                  <option value="ALL">All Units ({uniqueUnits.length})</option>
+                  {uniqueUnits.map((u) => (
+                    <option key={u} value={u}>
+                      {u}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Section Filter */}
+              <div>
+                <select
+                  value={filters.section}
+                  onChange={(e) => setFilters((prev) => ({ ...prev, section: e.target.value }))}
+                  className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-blue-500 font-medium"
+                >
+                  <option value="ALL">All Sections ({uniqueSections.length})</option>
+                  {uniqueSections.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Buyer Filter */}
+              <div>
+                <select
+                  value={filters.buyer}
+                  onChange={(e) => setFilters((prev) => ({ ...prev, buyer: e.target.value }))}
+                  className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-blue-500 font-medium"
+                >
+                  <option value="ALL">All Buyers ({uniqueBuyers.length})</option>
+                  {uniqueBuyers.map((b) => (
+                    <option key={b} value={b}>
+                      {b}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Performance Filter & Reset */}
+              <div className="flex items-center gap-1.5">
+                <select
+                  value={filters.statusFilter}
+                  onChange={(e) =>
+                    setFilters((prev) => ({
+                      ...prev,
+                      statusFilter: e.target.value as DailyProductionFilterState['statusFilter'],
+                    }))
+                  }
+                  className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-blue-500 font-medium"
+                >
+                  <option value="all">All Variance</option>
+                  <option value="excess">Excess / Ahead (&ge;0)</option>
+                  <option value="short">Short / Deficit (&lt;0)</option>
+                  <option value="achieved100">100%+ Target</option>
+                </select>
+
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="p-1.5 rounded-xl text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer shrink-0"
+                  title="Reset all filters"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div className="flex items-center gap-3 text-slate-500">
-            <span className="text-[11px]">
-              Click any column header to sort <strong>ascending</strong> or <strong>descending</strong>
-            </span>
-          </div>
-        </div>
+          {/* Main Table Card */}
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden">
+            {/* Table Action Bar */}
+            <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex items-center justify-between flex-wrap gap-2 text-xs">
+              <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+                <span className="font-bold text-slate-800 dark:text-white">
+                  Showing {processedRecords.length} of {records.length} production &amp; quality records
+                </span>
+                {selectedIds.size > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300 font-bold text-[10px]">
+                    {selectedIds.size} Selected
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-3 text-slate-500">
+                <span className="text-[11px]">
+                  Click any column header to sort <strong>ascending</strong> or <strong>descending</strong>
+                </span>
+              </div>
+            </div>
 
         {/* Scrollable Data Table Container */}
         <div className="overflow-x-auto">
@@ -700,6 +714,8 @@ export function DailyProductionReportPage({ onBack }: DailyProductionReportPageP
                 <th className="w-10 px-2.5 py-3.5 text-center text-[10px] font-bold uppercase text-slate-400 border-r border-slate-200 dark:border-slate-700">
                   #
                 </th>
+                {renderSortHeader('Date', 'date')}
+                {renderSortHeader('PO #', 'sourceOrderNumber')}
                 {renderSortHeader('Unit', 'unit')}
                 {renderSortHeader('Section', 'section')}
                 {renderSortHeader('Line', 'line')}
@@ -732,7 +748,7 @@ export function DailyProductionReportPage({ onBack }: DailyProductionReportPageP
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-xs">
               {processedRecords.length === 0 ? (
                 <tr>
-                  <td colSpan={28} className="py-16 text-center text-slate-500">
+                  <td colSpan={30} className="py-16 text-center text-slate-500">
                     <Factory className="w-10 h-10 mx-auto text-slate-300 dark:text-slate-600 mb-3" />
                     <p className="text-sm font-bold text-slate-700 dark:text-slate-300">
                       No Daily Production Records Found
@@ -751,13 +767,12 @@ export function DailyProductionReportPage({ onBack }: DailyProductionReportPageP
                   return (
                     <tr
                       key={r.id}
-                      className={`hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors ${
-                        isSelected
-                          ? 'bg-blue-50/60 dark:bg-blue-950/40'
-                          : idx % 2 === 0
+                      className={`hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors ${isSelected
+                        ? 'bg-blue-50/60 dark:bg-blue-950/40'
+                        : idx % 2 === 0
                           ? 'bg-white dark:bg-slate-900'
                           : 'bg-slate-50/50 dark:bg-slate-800/30'
-                      }`}
+                        }`}
                     >
                       {/* Checkbox */}
                       <td className="px-3 py-3 text-center border-r border-slate-100 dark:border-slate-800">
@@ -774,6 +789,16 @@ export function DailyProductionReportPage({ onBack }: DailyProductionReportPageP
                         {idx + 1}
                       </td>
 
+                      {/* Date */}
+                      <td className="px-3 py-3 font-mono text-[11px] font-semibold text-slate-600 dark:text-slate-300 border-r border-slate-100 dark:border-slate-800 whitespace-nowrap">
+                        {r.date}
+                      </td>
+
+                      {/* PO # */}
+                      <td className="px-3 py-3 font-mono text-[11px] font-bold text-slate-700 dark:text-slate-200 border-r border-slate-100 dark:border-slate-800 whitespace-nowrap">
+                        {r.sourceOrderNumber || '-'}
+                      </td>
+
                       {/* Unit */}
                       <td className="px-3 py-3 font-semibold text-slate-800 dark:text-slate-200 border-r border-slate-100 dark:border-slate-800 whitespace-nowrap">
                         <span className="inline-flex items-center gap-1.5 text-xs">
@@ -785,15 +810,14 @@ export function DailyProductionReportPage({ onBack }: DailyProductionReportPageP
                       {/* Section */}
                       <td className="px-3 py-3 border-r border-slate-100 dark:border-slate-800 whitespace-nowrap">
                         <span
-                          className={`inline-block px-2.5 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-wider ${
-                            r.section.toLowerCase().includes('sew')
-                              ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
-                              : r.section.toLowerCase().includes('cut')
+                          className={`inline-block px-2.5 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-wider ${r.section.toLowerCase().includes('sew')
+                            ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
+                            : r.section.toLowerCase().includes('cut')
                               ? 'bg-amber-50 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
                               : r.section.toLowerCase().includes('fin')
-                              ? 'bg-purple-50 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
-                              : 'bg-teal-50 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300 border border-teal-200 dark:border-teal-800'
-                          }`}
+                                ? 'bg-purple-50 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
+                                : 'bg-teal-50 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300 border border-teal-200 dark:border-teal-800'
+                            }`}
                         >
                           {r.section}
                         </span>
@@ -845,11 +869,10 @@ export function DailyProductionReportPage({ onBack }: DailyProductionReportPageP
                       {/* Short/Excess */}
                       <td className="px-3 py-3 text-right border-r border-slate-100 dark:border-slate-800 whitespace-nowrap">
                         <span
-                          className={`inline-block px-2.5 py-0.5 rounded-lg text-xs font-black ${
-                            isPositive
-                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800'
-                              : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 border border-rose-200 dark:border-rose-800'
-                          }`}
+                          className={`inline-block px-2.5 py-0.5 rounded-lg text-xs font-black ${isPositive
+                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800'
+                            : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 border border-rose-200 dark:border-rose-800'
+                            }`}
                         >
                           {isPositive ? `+${r.shortExcess.toLocaleString()}` : r.shortExcess.toLocaleString()}
                         </span>
@@ -858,15 +881,14 @@ export function DailyProductionReportPage({ onBack }: DailyProductionReportPageP
                       {/* Achieve% */}
                       <td className="px-3 py-3 text-right border-r border-slate-100 dark:border-slate-800 whitespace-nowrap">
                         <span
-                          className={`font-black ${
-                            isHighAchieve
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : r.achievePercent >= 90
+                          className={`font-black ${isHighAchieve
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : r.achievePercent >= 90
                               ? 'text-blue-600 dark:text-blue-400'
                               : r.achievePercent > 0
-                              ? 'text-amber-600 dark:text-amber-400'
-                              : 'text-slate-400'
-                          }`}
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : 'text-slate-400'
+                            }`}
                         >
                           {r.achievePercent}%
                         </span>
@@ -928,8 +950,8 @@ export function DailyProductionReportPage({ onBack }: DailyProductionReportPageP
             {processedRecords.length > 0 && (
               <tfoot className="bg-slate-100 dark:bg-slate-800 font-bold border-t-2 border-slate-300 dark:border-slate-600 text-xs">
                 <tr>
-                  <td colSpan={7} className="px-4 py-3.5 text-center text-slate-800 dark:text-white font-black uppercase tracking-wider">
-                    Grand Total ({processedRecords.length} Lines)
+                  <td colSpan={9} className="px-4 py-3.5 text-center text-slate-800 dark:text-white font-black uppercase tracking-wider">
+                    Grand Total ({processedRecords.length} Records)
                   </td>
                   <td className="px-3 py-3.5 text-right font-black text-slate-900 dark:text-white">
                     {totals.manpower.toLocaleString()}
@@ -943,11 +965,10 @@ export function DailyProductionReportPage({ onBack }: DailyProductionReportPageP
                   </td>
                   <td className="px-3 py-3.5 text-right">
                     <span
-                      className={`font-black ${
-                        totals.shortExcess >= 0
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-rose-600 dark:text-rose-400'
-                      }`}
+                      className={`font-black ${totals.shortExcess >= 0
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-rose-600 dark:text-rose-400'
+                        }`}
                     >
                       {totals.shortExcess >= 0
                         ? `+${totals.shortExcess.toLocaleString()}`

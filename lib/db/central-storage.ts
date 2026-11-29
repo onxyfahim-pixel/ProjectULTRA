@@ -13,6 +13,7 @@ import {
   INITIAL_PRODUCTION_ORDERS,
   INITIAL_AUDIT_LOGS,
 } from './mock-data';
+import { buildFullDemoDataset } from './demo-seed-bundle';
 
 export interface CentralErpData {
   version: number;
@@ -154,26 +155,7 @@ export class CentralStorageManager {
         ) {
           let needsUpdate = false;
 
-          // 1. Purge legacy mock data (po-201 to po-206, po-209, and po-rec-XX)
-          const LEGACY_PO_IDS = new Set(['po-201', 'po-202', 'po-203', 'po-204', 'po-205', 'po-206', 'po-209']);
-          const filteredProductionOrders = parsed.productionOrders.filter(
-            (p) => !LEGACY_PO_IDS.has(p.id) && !p.id.startsWith('po-20') && !p.id.startsWith('po-rec-')
-          );
-          if (filteredProductionOrders.length !== parsed.productionOrders.length) {
-            parsed.productionOrders = filteredProductionOrders;
-            needsUpdate = true;
-          }
-
-          // 2. Purge legacy mock inspections (insp-101 to insp-108)
-          const filteredInspections = parsed.inspections.filter(
-            (i) => !i.id.startsWith('insp-10')
-          );
-          if (filteredInspections.length !== parsed.inspections.length) {
-            parsed.inspections = filteredInspections;
-            needsUpdate = true;
-          }
-
-          // 3. For any remaining inspections without explicit quantities, reconcile from sizeBreakdown or PO
+          // Reconcile any inspections without explicit quantities from sizeBreakdown or PO
           parsed.inspections.forEach((r) => {
             let changed = false;
             if (!r.orderNumber && (r as any).poNumber) {
@@ -233,15 +215,17 @@ export class CentralStorageManager {
     }
 
     // Default initial seed data if not yet created or corrupted
+    const demo = buildFullDemoDataset();
     const initialData: CentralErpData = {
-      version: 1,
+      version: 2,
       lastSavedAt: new Date().toISOString(),
-      hostSystem: 'Garments QMS ERP Host Center',
-      inventory: [...INITIAL_INVENTORY],
-      inspections: [...INITIAL_INSPECTIONS],
-      productionOrders: [...INITIAL_PRODUCTION_ORDERS],
-      auditLogs: [...INITIAL_AUDIT_LOGS],
-      modulesData: {},
+      hostSystem: 'Garments QMS ERP Host Center (MySQL Dual-Engine)',
+      inventory: demo.inventory,
+      inspections: demo.inspections,
+      productionOrders: demo.productionOrders,
+      auditLogs: demo.auditLogs,
+      modulesData: demo.modulesData,
+      attachments: [],
     };
 
     this.saveCentralData(initialData);

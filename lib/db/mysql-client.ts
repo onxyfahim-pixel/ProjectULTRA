@@ -1306,8 +1306,14 @@ export class MySqlDatabaseManager {
     if (!this.isConnected) return;
     try {
       await this.query(
-        `INSERT IGNORE INTO audit_logs (id, action, entity, entity_id, entity_code, module_name, performed_by, user_role, user_id, timestamp, details, changes_json, metadata_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO audit_logs (id, action, entity, entity_id, entity_code, module_name, performed_by, user_role, user_id, timestamp, details, changes_json, metadata_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           entity_code = COALESCE(VALUES(entity_code), entity_code),
+           module_name = COALESCE(VALUES(module_name), module_name),
+           details = COALESCE(VALUES(details), details),
+           changes_json = COALESCE(VALUES(changes_json), changes_json),
+           metadata_json = COALESCE(VALUES(metadata_json), metadata_json)`,
         [
           log.id,
           log.action,
@@ -1502,15 +1508,29 @@ export class MySqlDatabaseManager {
         }
       }
 
-      // 6. Seed Module Store
+      // 6. Seed Module Store & Per-Record Relational Table
       if (seedData.modulesData && Object.keys(seedData.modulesData).length > 0) {
         for (const [key, data] of Object.entries(seedData.modulesData)) {
+          if (key.startsWith('_')) continue;
           const [modRows]: [any[], any] = await pool.query(
             'SELECT module_key FROM module_store WHERE module_key = ?',
             [key]
           );
           if (modRows.length === 0) {
             await this.saveModuleData(key, data);
+            if (Array.isArray(data) && data.length > 0) {
+              await this.upsertModuleRecords(key, data);
+            }
+          }
+        }
+      }
+
+      // 7. Seed Audit Logs if empty
+      if (seedData.auditLogs && seedData.auditLogs.length > 0) {
+        const [auditRows]: [any[], any] = await pool.query('SELECT COUNT(*) as count FROM audit_logs');
+        if ((auditRows[0]?.count || 0) === 0) {
+          for (const log of seedData.auditLogs) {
+            await this.insertAuditLog(log);
           }
         }
       }
@@ -1681,7 +1701,10 @@ export class MySqlDatabaseManager {
       try {
         await pool.query('TRUNCATE TABLE attachments');
       } catch (_) {}
-      console.log(`[MySQL Host] Successfully truncated all ERP relational tables and attachments store (Mode: ${mode}).`);
+      try {
+        await pool.query('TRUNCATE TABLE audit_logs');
+      } catch (_) {}
+      console.log(`[MySQL Host] Successfully truncated all ERP relational tables, audit logs, and attachments store (Mode: ${mode}).`);
       return true;
     } catch (err) {
       console.error('[MySQL Host] Error resetting database:', err);

@@ -442,11 +442,11 @@ export function InventoryDetailsPage({
           entityId={item.id}
           entityCode={item.sku || item.batchLot}
           moduleName="Raw Material Inventory"
-          createdAt="2026-08-01T08:00:00.000Z"
-          createdBy="Karim Ullah (Store In-Charge)"
+          createdAt={item.createdAt || '2026-08-01T08:00:00.000Z'}
+          createdBy={item.updatedBy || 'Store In-Charge'}
           createdByRole="WAREHOUSE_OFFICER"
-          updatedAt={new Date().toISOString()}
-          updatedBy="Tania Ahmed (QA Lead)"
+          updatedAt={item.lastUpdatedAt || item.createdAt}
+          updatedBy={item.updatedBy}
           updatedByRole="QA_MANAGER"
         />
       </div>

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { RealTimeEvent } from '@/lib/types/erp';
+import { clearBrowserErpDataCaches } from '@/lib/db/client-reset-utils';
 
 export interface LiveSyncState {
   status: 'connected' | 'connecting' | 'fallback' | 'offline';
@@ -90,8 +91,13 @@ export function useLiveSync(onEventReceived?: (event: RealTimeEvent) => void): L
             const raw = localStorage.getItem('erp_universal_audit_logs_v1');
             const current = raw ? JSON.parse(raw) : [];
             const list = Array.isArray(current) ? current : [];
-            if (!list.some((l: any) => l.id === log.id)) {
+            const existingIdx = list.findIndex((l: any) => l.id === log.id);
+            if (existingIdx === -1) {
               const updated = [log, ...list].slice(0, 500);
+              localStorage.setItem('erp_universal_audit_logs_v1', JSON.stringify(updated));
+              window.dispatchEvent(new CustomEvent('erp_audit_logs_updated', { detail: updated }));
+            } else if (!list[existingIdx]?.changes?.length && log.changes?.length) {
+              const updated = list.map((l: any, idx: number) => (idx === existingIdx ? log : l));
               localStorage.setItem('erp_universal_audit_logs_v1', JSON.stringify(updated));
               window.dispatchEvent(new CustomEvent('erp_audit_logs_updated', { detail: updated }));
             }
@@ -103,15 +109,7 @@ export function useLiveSync(onEventReceived?: (event: RealTimeEvent) => void): L
         } catch {}
       } else if ((event as any).type === 'SYSTEM_RESET') {
         const sysEvent = event as any;
-        if (sysEvent.mode === 'blank') {
-          try {
-            Object.keys(localStorage).forEach((k) => {
-              if (k.startsWith('erp_') || k.startsWith('garments_')) {
-                localStorage.removeItem(k);
-              }
-            });
-          } catch {}
-        }
+        clearBrowserErpDataCaches(sysEvent.mode === 'defaults' ? 'defaults' : 'blank');
       }
       if (onEventReceived) {
         onEventReceived(event);

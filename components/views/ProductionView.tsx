@@ -1009,6 +1009,7 @@ export function ProductionView({
       reviewNotes: string;
     }
   ) => {
+    const previousOrder = orders.find((o) => o.id === orderId);
     let targetOrder: ProductionOrder | undefined;
     const updated = orders.map((o) => {
       if (o.id === orderId) {
@@ -1043,7 +1044,7 @@ export function ProductionView({
         'PRODUCTION',
         targetOrder.id,
         targetOrder.orderNumber,
-        { isReviewed: !reviewData.isReviewed },
+        previousOrder || { isReviewed: !reviewData.isReviewed },
         targetOrder,
         {
           userName: reviewData.reviewedBy || user?.name || 'QC Manager',

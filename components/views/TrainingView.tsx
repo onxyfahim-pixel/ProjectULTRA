@@ -34,7 +34,9 @@ import { ModuleHeader, SwitchToListBanner, ModuleViewMode } from '@/components/u
 import {
   trackEntityCreate,
   trackEntityUpdate,
+  trackEntityDelete,
 } from '@/lib/services/audit-trail-service';
+import { useErpAuth } from '@/hooks/use-erp-auth';
 import {
   TrainingMatrixItem,
   TrainingExamPaper,
@@ -71,6 +73,7 @@ type TrainingSubView =
   | { type: 'edit_exam'; exam: TrainingExamPaper };
 
 export function TrainingView() {
+  const { user } = useErpAuth();
   const { canCreate, canEdit, canDelete, canExport } = useModulePermission('training');
   const [viewMode, setViewMode] = useState<ModuleViewMode>('summary');
 
@@ -238,12 +241,27 @@ export function TrainingView() {
   const handleSaveExam = (exam: TrainingExamPaper) => {
     const existingIndex = examPapers.findIndex((e) => e.id === exam.id);
     if (existingIndex >= 0) {
+      const prevExam = examPapers[existingIndex];
       const updated = [...examPapers];
       updated[existingIndex] = exam;
       setExamPapers(updated);
+      trackEntityUpdate('TrainingExam', exam.id, exam.examCode, prevExam, exam, {
+        userName: user?.name || 'HR Training Officer',
+        userRole: user?.role || 'TRAINING_LEAD',
+        userId: user?.id,
+        moduleName: 'Training & Skill Matrix',
+        summary: `Updated exam paper ${exam.examCode}`,
+      });
       showToast(`Updated exam paper ${exam.examCode}`);
     } else {
       setExamPapers([exam, ...examPapers]);
+      trackEntityCreate('TrainingExam', exam.id, exam.examCode, exam, {
+        userName: user?.name || 'HR Training Officer',
+        userRole: user?.role || 'TRAINING_LEAD',
+        userId: user?.id,
+        moduleName: 'Training & Skill Matrix',
+        summary: `Created exam paper ${exam.examCode}`,
+      });
       showToast(`Created new exam paper ${exam.examCode}`);
     }
     setSubView({ type: 'none' });
@@ -256,6 +274,13 @@ export function TrainingView() {
     updatedAttendees: TrainingAttendee[]
   ) => {
     setEvaluations([evaluation, ...evaluations]);
+    trackEntityCreate('TrainingEvaluation', evaluation.id, evaluation.evaluationCode, evaluation, {
+      userName: user?.name || 'HR Training Officer',
+      userRole: user?.role || 'TRAINING_LEAD',
+      userId: user?.id,
+      moduleName: 'Training & Skill Matrix',
+      summary: `Recorded evaluation ${evaluation.evaluationCode} for ${evaluation.courseCode}`,
+    });
 
     // Update attendees in matching course
     const updatedCourses = courses.map((c) => {
@@ -265,13 +290,21 @@ export function TrainingView() {
           updatedAttendees.length > 0
             ? Math.round((passedCount / updatedAttendees.length) * 100)
             : c.passRatePercent;
-        return {
+        const updatedCourse = {
           ...c,
           attendees: updatedAttendees,
           trainedCount: c.trainedCount + passedCount,
           passRatePercent: passRate,
           status: 'COMPLETED' as const,
         };
+        trackEntityUpdate('TrainingSkillMatrix', c.id, c.courseCode, c, updatedCourse, {
+          userName: user?.name || 'HR Training Officer',
+          userRole: user?.role || 'TRAINING_LEAD',
+          userId: user?.id,
+          moduleName: 'Training & Skill Matrix',
+          summary: `Updated course ${c.courseCode} evaluation (${passRate}% pass rate)`,
+        });
+        return updatedCourse;
       }
       return c;
     });
@@ -287,13 +320,40 @@ export function TrainingView() {
     if (!deleteModal) return;
     const ids = new Set(deleteModal.items.map((i) => i.id));
     if (deleteModal.itemType === 'COURSE') {
+      for (const item of deleteModal.items as TrainingMatrixItem[]) {
+        trackEntityDelete('TrainingSkillMatrix', item.id, item.courseCode, item, {
+          userName: user?.name || 'HR Training Officer',
+          userRole: user?.role || 'TRAINING_LEAD',
+          userId: user?.id,
+          moduleName: 'Training & Skill Matrix',
+          summary: `Deleted training course ${item.courseCode}`,
+        });
+      }
       setCourses(courses.filter((c) => !ids.has(c.id)));
       if (subView.type === 'details' && ids.has(subView.course.id)) {
         setSubView({ type: 'none' });
       }
     } else if (deleteModal.itemType === 'EXAM') {
+      for (const item of deleteModal.items as TrainingExamPaper[]) {
+        trackEntityDelete('TrainingExam', item.id, item.examCode, item, {
+          userName: user?.name || 'HR Training Officer',
+          userRole: user?.role || 'TRAINING_LEAD',
+          userId: user?.id,
+          moduleName: 'Training & Skill Matrix',
+          summary: `Deleted exam paper ${item.examCode}`,
+        });
+      }
       setExamPapers(examPapers.filter((e) => !ids.has(e.id)));
     } else {
+      for (const item of deleteModal.items as TrainingEvaluationRecord[]) {
+        trackEntityDelete('TrainingEvaluation', item.id, item.evaluationCode, item, {
+          userName: user?.name || 'HR Training Officer',
+          userRole: user?.role || 'TRAINING_LEAD',
+          userId: user?.id,
+          moduleName: 'Training & Skill Matrix',
+          summary: `Deleted evaluation record ${item.evaluationCode}`,
+        });
+      }
       setEvaluations(evaluations.filter((ev) => !ids.has(ev.id)));
     }
     showToast(`Deleted ${deleteModal.items.length} record(s)`);

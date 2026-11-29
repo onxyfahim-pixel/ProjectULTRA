@@ -502,11 +502,11 @@ export function DefectDetailsPage({
         entityId={defect.id}
         entityCode={defect.defectCode || defect.name}
         moduleName="Defects Library"
-        createdAt="2026-06-01T08:00:00.000Z"
+        createdAt={(defect as any).createdAt || '2026-06-01T08:00:00.000Z'}
         createdBy="Garments QA Engineering Board"
         createdByRole="QA_DIRECTOR"
-        updatedAt={new Date().toISOString()}
-        updatedBy="Tania Ahmed"
+        updatedAt={(defect as any).updatedAt}
+        updatedBy={(defect as any).updatedBy}
         updatedByRole="QA_MANAGER"
       />
 

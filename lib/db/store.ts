@@ -13,6 +13,13 @@ import { CentralStorageManager, CentralErpData } from './central-storage';
 import { mysqlManager } from './mysql-client';
 import { MOCK_BUYER_ORDERS } from './modules-mock-data';
 import { INITIAL_INVENTORY, INITIAL_INSPECTIONS, INITIAL_PRODUCTION_ORDERS } from './mock-data';
+import { buildFullDemoDataset } from './demo-seed-bundle';
+import {
+  diffRecordFields,
+  getModuleMeta,
+  getRecordCode,
+  normalizeEntityName,
+} from '../services/audit-diff-utils';
 
 import crypto from 'crypto';
 import fs from 'fs';
@@ -74,6 +81,7 @@ class ErpDataStore {
   private listeners: Set<(event: RealTimeEvent) => void> = new Set();
   private mysqlConnected: boolean = false;
   private isSyncingMysql: boolean = false;
+  private mysqlInitPromise: Promise<void> | null = null;
 
   constructor() {
     // 1. Instantly load from local disk so in-memory cache is ready for incoming requests
@@ -98,8 +106,8 @@ class ErpDataStore {
     }
 
     this.inventory = central.inventory !== undefined ? central.inventory : [];
-    this.inspections = (central.inspections !== undefined ? central.inspections : []).filter((i: any) => !i.id?.startsWith('insp-10'));
-    this.productionOrders = (central.productionOrders !== undefined ? central.productionOrders : []).filter((p: any) => !p.id?.startsWith('po-rec-'));
+    this.inspections = central.inspections !== undefined ? central.inspections : [];
+    this.productionOrders = central.productionOrders !== undefined ? central.productionOrders : [];
     this.auditLogs = central.auditLogs || [];
     this.attachments = central.attachments || [];
     this.modulesData = central.modulesData || {};
@@ -113,7 +121,7 @@ class ErpDataStore {
 
     // Production floor records (respect user deletions even if empty [])
     if (this.modulesData.production_records && Array.isArray(this.modulesData.production_records)) {
-      this.productionRecords = this.modulesData.production_records.filter((p: any) => !p.id?.startsWith('po-rec-'));
+      this.productionRecords = this.modulesData.production_records;
     } else if (central.productionOrders !== undefined) {
       this.productionRecords = this.productionOrders;
     } else {
@@ -131,9 +139,10 @@ class ErpDataStore {
   }
 
   public async initMysqlSync(): Promise<void> {
-    if (this.isSyncingMysql) return;
+    if (this.mysqlInitPromise) return this.mysqlInitPromise;
     this.isSyncingMysql = true;
 
+    this.mysqlInitPromise = (async () => {
     try {
       const connected = await mysqlManager.initializeSchema();
       this.mysqlConnected = connected;
@@ -208,7 +217,11 @@ class ErpDataStore {
       console.warn('[ERP Host MySQL] MySQL sync deferred:', err.message);
     } finally {
       this.isSyncingMysql = false;
+      this.mysqlInitPromise = null;
     }
+    })();
+
+    return this.mysqlInitPromise;
   }
 
   private persistToDisk(immediate = false): void {
@@ -298,6 +311,7 @@ class ErpDataStore {
       (o) => o.id === order.id || o.orderNumber.toLowerCase() === (order.orderNumber || '').trim().toLowerCase()
     );
 
+    const existingOrder = index >= 0 ? { ...this.buyerOrders[index] } : null;
     let savedOrder: BuyerOrder;
     if (index >= 0) {
       savedOrder = {
@@ -322,13 +336,29 @@ class ErpDataStore {
     });
 
     if (user) {
+      const changes = diffRecordFields(existingOrder, savedOrder);
+      const action = existingOrder
+        ? changes.some((c) => c.field === 'status')
+          ? 'STATUS_CHANGE'
+          : 'UPDATE_BUYER_ORDER'
+        : 'CREATE_BUYER_ORDER';
+      const topDiff = changes
+        .slice(0, 3)
+        .map((c) => `${c.fieldLabel}: ${c.oldValue ?? 'None'} → ${c.newValue}`)
+        .join(', ');
       this.addAuditLog({
-        action: index >= 0 ? 'UPDATE_BUYER_ORDER' : 'CREATE_BUYER_ORDER',
+        action,
         entity: 'BuyerOrder',
         entityId: savedOrder.id,
+        entityCode: savedOrder.orderNumber,
+        moduleName: 'Buyer Order Management',
         performedBy: user.name,
         userRole: user.role,
-        details: `${index >= 0 ? 'Updated' : 'Created'} PO ${savedOrder.orderNumber} (${savedOrder.buyerName} - ${savedOrder.styleNumber}) with WIP Tracking`,
+        userId: user.id,
+        details: existingOrder
+          ? `Updated PO ${savedOrder.orderNumber} (${savedOrder.buyerName})${topDiff ? ` — ${topDiff}` : ''}`
+          : `Created PO ${savedOrder.orderNumber} (${savedOrder.buyerName} - ${savedOrder.styleNumber})`,
+        changes: changes.slice(0, 25),
       });
     }
 
@@ -359,9 +389,20 @@ class ErpDataStore {
         action: 'DELETE_BUYER_ORDER',
         entity: 'BuyerOrder',
         entityId: removed.id,
+        entityCode: removed.orderNumber,
+        moduleName: 'Buyer Order Management',
         performedBy: user.name,
         userRole: user.role,
+        userId: user.id,
         details: `Deleted PO ${removed.orderNumber} (${removed.buyerName})`,
+        changes: [
+          {
+            field: 'status',
+            fieldLabel: 'Status',
+            oldValue: removed.status || 'ACTIVE',
+            newValue: 'DELETED',
+          },
+        ],
       });
     }
 
@@ -383,6 +424,7 @@ class ErpDataStore {
 
   public upsertProductionRecord(record: ProductionOrder, user?: UserSession): ProductionOrder {
     const index = this.productionRecords.findIndex((r) => r.id === record.id);
+    const existingRecord = index >= 0 ? { ...this.productionRecords[index] } : null;
     let saved: ProductionOrder;
     if (index >= 0) {
       saved = { ...this.productionRecords[index], ...record };
@@ -404,6 +446,28 @@ class ErpDataStore {
     mysqlManager.upsertProductionRecord(saved).catch((err) => {
       console.error('[MySQL Error] Failed upserting production record:', err);
     });
+
+    if (user) {
+      const changes = diffRecordFields(existingRecord, saved);
+      const topDiff = changes
+        .slice(0, 3)
+        .map((c) => `${c.fieldLabel}: ${c.oldValue ?? 'None'} → ${c.newValue}`)
+        .join(', ');
+      this.addAuditLog({
+        action: existingRecord ? (changes.some((c) => c.field === 'status') ? 'STATUS_CHANGE' : 'UPDATE') : 'CREATE',
+        entity: 'ProductionOrder',
+        entityId: saved.id,
+        entityCode: saved.orderNumber,
+        moduleName: 'Production & Quality',
+        performedBy: user.name,
+        userRole: user.role,
+        userId: user.id,
+        details: existingRecord
+          ? `Updated Production record ${saved.orderNumber} (${saved.section || saved.sewingLine})${topDiff ? ` — ${topDiff}` : ''}`
+          : `Created Production record ${saved.orderNumber} (${saved.section || saved.sewingLine})`,
+        changes: changes.slice(0, 25),
+      });
+    }
 
     this.broadcast({
       type: 'PRODUCTION_RECORD_UPSERTED',
@@ -437,9 +501,20 @@ class ErpDataStore {
         action: 'DELETE_PRODUCTION_RECORD',
         entity: 'ProductionOrder',
         entityId: removed.id,
+        entityCode: removed.orderNumber,
+        moduleName: 'Production & Quality',
         performedBy: user.name,
         userRole: user.role,
+        userId: user.id,
         details: `Deleted production record ${removed.orderNumber} (${removed.buyer})`,
+        changes: [
+          {
+            field: 'status',
+            fieldLabel: 'Status',
+            oldValue: removed.status || 'ACTIVE',
+            newValue: 'DELETED',
+          },
+        ],
       });
     }
 
@@ -529,14 +604,27 @@ class ErpDataStore {
       console.error('[MySQL Error] Failed updating inventory item:', err);
     });
 
-    // Log audit
+    // Log audit with exact field-level changes
+    const changes = diffRecordFields(previous, updated);
+    const topDiff = changes
+      .slice(0, 3)
+      .map((c) => `${c.fieldLabel}: ${c.oldValue ?? 'None'} → ${c.newValue}`)
+      .join(', ');
     this.addAuditLog({
-      action: 'STOCK_UPDATE',
+      action: changes.some((c) => c.field === 'qualityGrade')
+        ? 'GRADE_CHANGE'
+        : changes.some((c) => c.field === 'status')
+          ? 'STATUS_CHANGE'
+          : 'STOCK_UPDATE',
       entity: 'InventoryItem',
       entityId: id,
+      entityCode: updated.sku,
+      moduleName: 'Raw Material Inventory',
       performedBy: user.name,
       userRole: user.role,
-      details: `Updated ${Object.keys(updates).join(', ')} on SKU ${updated.sku} (Now ${updated.quantityMeters}m / ${updated.rollCount} rolls)`,
+      userId: user.id,
+      details: `Updated SKU ${updated.sku}${topDiff ? ` — ${topDiff}` : ` (Now ${updated.quantityMeters}m / ${updated.rollCount} rolls)`}`,
+      changes: changes.slice(0, 25),
     });
 
     // Broadcast real-time event to all connected users
@@ -556,9 +644,11 @@ class ErpDataStore {
     user: UserSession
   ): InventoryItem[] {
     const updatedItems: InventoryItem[] = [];
+    const previousGrades = new Map<string, QualityGrade>();
 
     this.inventory = this.inventory.map((item) => {
       if (ids.includes(item.id)) {
+        previousGrades.set(item.id, item.qualityGrade);
         const updated = {
           ...item,
           qualityGrade: grade,
@@ -578,14 +668,28 @@ class ErpDataStore {
       console.error('[MySQL Error] Failed batch update in MySQL:', err);
     });
 
-    this.addAuditLog({
-      action: 'BATCH_GRADE_UPDATE',
-      entity: 'InventoryItem',
-      entityId: ids.join(','),
-      performedBy: user.name,
-      userRole: user.role,
-      details: `Batch changed grade to ${grade} for ${ids.length} fabric batches`,
-    });
+    for (const updatedItem of updatedItems) {
+      const oldGrade = previousGrades.get(updatedItem.id) || 'PENDING';
+      this.addAuditLog({
+        action: 'GRADE_CHANGE',
+        entity: 'InventoryItem',
+        entityId: updatedItem.id,
+        entityCode: updatedItem.sku,
+        moduleName: 'Raw Material Inventory',
+        performedBy: user.name,
+        userRole: user.role,
+        userId: user.id,
+        details: `Batch grade updated for SKU ${updatedItem.sku}: Quality Grade: ${oldGrade} → ${grade}`,
+        changes: [
+          {
+            field: 'qualityGrade',
+            fieldLabel: 'Quality Grade',
+            oldValue: oldGrade,
+            newValue: grade,
+          },
+        ],
+      });
+    }
 
     this.broadcast({
       type: 'BATCH_GRADE_CHANGED',
@@ -621,12 +725,16 @@ class ErpDataStore {
     });
 
     this.addAuditLog({
-      action: 'ADD_INVENTORY',
+      action: 'CREATE',
       entity: 'InventoryItem',
       entityId: newItem.id,
+      entityCode: newItem.sku,
+      moduleName: 'Raw Material Inventory',
       performedBy: user.name,
       userRole: user.role,
+      userId: user.id,
       details: `Inward stock registered for SKU ${newItem.sku} (${newItem.quantityMeters} ${newItem.unit || 'Meters'})`,
+      changes: diffRecordFields(null, newItem).slice(0, 20),
     });
 
     this.broadcast({
@@ -650,12 +758,23 @@ class ErpDataStore {
     });
 
     this.addAuditLog({
-      action: 'DELETE_INVENTORY',
+      action: 'DELETE',
       entity: 'InventoryItem',
       entityId: id,
+      entityCode: removed.sku,
+      moduleName: 'Raw Material Inventory',
       performedBy: user.name,
       userRole: user.role,
+      userId: user.id,
       details: `Deleted inventory item SKU ${removed.sku} (${removed.fabricType})`,
+      changes: [
+        {
+          field: 'status',
+          fieldLabel: 'Status',
+          oldValue: removed.status || 'IN_STOCK',
+          newValue: 'DELETED',
+        },
+      ],
     });
 
     this.broadcast({
@@ -721,12 +840,16 @@ class ErpDataStore {
     });
 
     this.addAuditLog({
-      action: 'QMS_INSPECTION',
+      action: 'CREATE',
       entity: 'InspectionRecord',
       entityId: newRecord.id,
+      entityCode: newRecord.inspectionCode,
+      moduleName: 'Quality Inspections',
       performedBy: user.name,
       userRole: user.role,
+      userId: user.id,
       details: `Conducted ${newRecord.stage} inspection (${newRecord.status}) on Lot ${newRecord.lotNumber}`,
+      changes: diffRecordFields(null, newRecord).slice(0, 20),
     });
 
     this.broadcast({
@@ -749,8 +872,9 @@ class ErpDataStore {
       throw new Error(`Inspection record ${id} not found`);
     }
 
+    const previous = { ...this.inspections[index] };
     const updated: InspectionRecord = {
-      ...this.inspections[index],
+      ...previous,
       ...updates,
       id,
     };
@@ -762,13 +886,22 @@ class ErpDataStore {
       console.error('[MySQL Error] Failed updating inspection in MySQL:', err);
     });
 
+    const changes = diffRecordFields(previous, updated);
+    const topDiff = changes
+      .slice(0, 3)
+      .map((c) => `${c.fieldLabel}: ${c.oldValue ?? 'None'} → ${c.newValue}`)
+      .join(', ');
     this.addAuditLog({
-      action: 'UPDATE_INSPECTION',
+      action: changes.some((c) => c.field === 'status') ? 'STATUS_CHANGE' : 'UPDATE_INSPECTION',
       entity: 'InspectionRecord',
       entityId: id,
+      entityCode: updated.inspectionCode,
+      moduleName: 'Quality Inspections',
       performedBy: user.name,
       userRole: user.role,
-      details: `Updated ${updated.inspectionType || ''} inspection (${updated.status}) for ${updated.styleNumber}`,
+      userId: user.id,
+      details: `Updated ${updated.inspectionCode || updated.styleNumber} (${updated.status})${topDiff ? ` — ${topDiff}` : ''}`,
+      changes: changes.slice(0, 25),
     });
 
     this.broadcast({
@@ -794,12 +927,23 @@ class ErpDataStore {
     });
 
     this.addAuditLog({
-      action: 'DELETE_INSPECTION',
+      action: 'DELETE',
       entity: 'InspectionRecord',
       entityId: id,
+      entityCode: removed.inspectionCode,
+      moduleName: 'Quality Inspections',
       performedBy: user.name,
       userRole: user.role,
+      userId: user.id,
       details: `Deleted inspection ${removed.inspectionCode} (${removed.styleNumber})`,
+      changes: [
+        {
+          field: 'status',
+          fieldLabel: 'Status',
+          oldValue: removed.status || 'ACTIVE',
+          newValue: 'DELETED',
+        },
+      ],
     });
 
     this.broadcast({
@@ -897,15 +1041,94 @@ class ErpDataStore {
       }
     }
 
-    if (user) {
-      this.addAuditLog({
-        action: 'MODULE_DATA_UPDATE',
-        entity: moduleKey,
-        entityId: moduleKey,
-        performedBy: user.name,
-        userRole: user.role,
-        details: `Updated data for module ${moduleKey}`,
-      });
+    const skipModuleAuditKeys = new Set([
+      'erp_users_list',
+      'erp_active_sessions',
+      'erp_totp_root_secret',
+      'system_zero_state',
+      'erp_roles_matrix',
+    ]);
+
+    if (user && !skipModuleAuditKeys.has(moduleKey)) {
+      const meta = getModuleMeta(moduleKey);
+      if (Array.isArray(data)) {
+        const prevById = new Map<string, any>();
+        for (const item of prevArr) {
+          if (item && typeof item === 'object' && item.id !== undefined && item.id !== null) {
+            prevById.set(String(item.id), item);
+          }
+        }
+        const { upserts, deletes } = computeArrayDiff(prevArr, data);
+        for (const item of upserts.slice(0, 15)) {
+          const idStr = String(item.id);
+          const prevItem = prevById.get(idStr) || null;
+          const changes = diffRecordFields(prevItem, item);
+          if (prevItem && changes.length === 0) continue;
+          const code = getRecordCode(item, idStr);
+          const topDiff = changes
+            .slice(0, 3)
+            .map((c) => `${c.fieldLabel}: ${c.oldValue ?? 'None'} → ${c.newValue}`)
+            .join(', ');
+          this.addAuditLog({
+            action: prevItem ? (changes.some((c) => c.field === 'status') ? 'STATUS_CHANGE' : 'UPDATE') : 'CREATE',
+            entity: meta.entity,
+            entityId: idStr,
+            entityCode: code,
+            moduleName: meta.moduleName,
+            performedBy: user.name,
+            userRole: user.role,
+            userId: user.id,
+            details: prevItem
+              ? `Updated ${code || idStr}${topDiff ? ` — ${topDiff}` : ''}`
+              : `Created ${meta.moduleName} record (${code || idStr})`,
+            changes: changes.slice(0, 25),
+          });
+        }
+        for (const delId of deletes.slice(0, 15)) {
+          const prevItem = prevById.get(delId);
+          const code = getRecordCode(prevItem, delId);
+          this.addAuditLog({
+            action: 'DELETE',
+            entity: meta.entity,
+            entityId: delId,
+            entityCode: code,
+            moduleName: meta.moduleName,
+            performedBy: user.name,
+            userRole: user.role,
+            userId: user.id,
+            details: `Deleted ${meta.moduleName} record (${code || delId})`,
+            changes: [
+              {
+                field: 'status',
+                fieldLabel: 'Status',
+                oldValue: prevItem?.status || 'ACTIVE',
+                newValue: 'DELETED',
+              },
+            ],
+          });
+        }
+      } else if (data && typeof data === 'object') {
+        const prevObj = prevRaw && typeof prevRaw === 'object' && !Array.isArray(prevRaw) ? prevRaw : null;
+        const changes = diffRecordFields(prevObj, data as Record<string, any>);
+        if (changes.length > 0) {
+          const topDiff = changes
+            .slice(0, 3)
+            .map((c) => `${c.fieldLabel}: ${c.oldValue ?? 'None'} → ${c.newValue}`)
+            .join(', ');
+          this.addAuditLog({
+            action: 'UPDATE',
+            entity: meta.entity,
+            entityId: moduleKey,
+            entityCode: meta.moduleName,
+            moduleName: meta.moduleName,
+            performedBy: user.name,
+            userRole: user.role,
+            userId: user.id,
+            details: `Updated ${meta.moduleName} — ${topDiff}`,
+            changes: changes.slice(0, 25),
+          });
+        }
+      }
     }
 
     this.broadcast({
@@ -935,6 +1158,12 @@ class ErpDataStore {
           ? this.productionRecords
           : this.modulesData[moduleKey];
     const currentArr: any[] = Array.isArray(currentRaw) ? [...currentRaw] : [];
+    const prevById = new Map<string, any>();
+    for (const item of currentArr) {
+      if (item && typeof item === 'object' && item.id !== undefined && item.id !== null) {
+        prevById.set(String(item.id), item);
+      }
+    }
 
     // 1. Remove deleted items
     let merged = currentArr.filter((item) => {
@@ -1045,15 +1274,74 @@ class ErpDataStore {
       }
     }
 
-    if (user) {
-      this.addAuditLog({
-        action: 'MODULE_DELTA_UPDATE',
-        entity: moduleKey,
-        entityId: upserts[0]?.id ? String(upserts[0].id) : deletes[0] || moduleKey,
-        performedBy: user.name,
-        userRole: user.role,
-        details: `Applied delta update to ${moduleKey} (+${upserts.length} upserts, -${deletes.length} deletes)`,
-      });
+    const skipDeltaAuditKeys = new Set([
+      'erp_users_list',
+      'erp_active_sessions',
+      'erp_totp_root_secret',
+      'system_zero_state',
+      'erp_roles_matrix',
+    ]);
+
+    if (user && !skipDeltaAuditKeys.has(moduleKey)) {
+      const meta = getModuleMeta(moduleKey);
+      const mergedById = new Map<string, any>();
+      for (const item of merged) {
+        if (item && typeof item === 'object' && item.id !== undefined && item.id !== null) {
+          mergedById.set(String(item.id), item);
+        }
+      }
+
+      for (const incoming of upserts.slice(0, 15)) {
+        const idStr = incoming.id !== undefined && incoming.id !== null ? String(incoming.id) : '';
+        if (!idStr) continue;
+        const prevItem = prevById.get(idStr) || null;
+        const nextItem = mergedById.get(idStr) || incoming;
+        const changes = diffRecordFields(prevItem, nextItem);
+        if (prevItem && changes.length === 0) continue;
+        const code = getRecordCode(nextItem, idStr);
+        const topDiff = changes
+          .slice(0, 3)
+          .map((c) => `${c.fieldLabel}: ${c.oldValue ?? 'None'} → ${c.newValue}`)
+          .join(', ');
+        this.addAuditLog({
+          action: prevItem ? (changes.some((c) => c.field === 'status') ? 'STATUS_CHANGE' : 'UPDATE') : 'CREATE',
+          entity: meta.entity,
+          entityId: idStr,
+          entityCode: code,
+          moduleName: meta.moduleName,
+          performedBy: user.name,
+          userRole: user.role,
+          userId: user.id,
+          details: prevItem
+            ? `Updated ${code || idStr}${topDiff ? ` — ${topDiff}` : ''}`
+            : `Created ${meta.moduleName} record (${code || idStr})`,
+          changes: changes.slice(0, 25),
+        });
+      }
+
+      for (const delId of deletes.slice(0, 15)) {
+        const prevItem = prevById.get(delId);
+        const code = getRecordCode(prevItem, delId);
+        this.addAuditLog({
+          action: 'DELETE',
+          entity: meta.entity,
+          entityId: delId,
+          entityCode: code,
+          moduleName: meta.moduleName,
+          performedBy: user.name,
+          userRole: user.role,
+          userId: user.id,
+          details: `Deleted ${meta.moduleName} record (${code || delId})`,
+          changes: [
+            {
+              field: 'status',
+              fieldLabel: 'Status',
+              oldValue: prevItem?.status || 'ACTIVE',
+              newValue: 'DELETED',
+            },
+          ],
+        });
+      }
     }
 
     this.broadcast({
@@ -1216,24 +1504,79 @@ class ErpDataStore {
   }
 
   public addAuditLog(log: Omit<AuditLog, 'id' | 'timestamp'> & { id?: string; timestamp?: string }): AuditLog {
+    const canonicalEntity = normalizeEntityName(log.entity);
+    const meta = getModuleMeta(canonicalEntity);
     const newLog: AuditLog = {
       ...log,
+      entity: canonicalEntity || log.entity,
+      moduleName: log.moduleName || meta.moduleName,
       id: log.id || `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       timestamp: log.timestamp || new Date().toISOString(),
     };
+
+    const actionGroup = (act: string) => {
+      const a = (act || '').toUpperCase();
+      if (a === 'VIEW') return 'VIEW';
+      if (a.startsWith('CREATE') || a.startsWith('ADD_') || a === 'QMS_INSPECTION') return 'CREATE';
+      if (a.startsWith('DELETE')) return 'DELETE';
+      return 'UPDATE';
+    };
+
+    const newGroup = actionGroup(newLog.action);
+    const newTs = new Date(newLog.timestamp).getTime();
+
     const existingIdx = this.auditLogs.findIndex((l) => l.id === newLog.id);
+    let finalLog = newLog;
+
     if (existingIdx >= 0) {
-      this.auditLogs[existingIdx] = newLog;
+      const prev = this.auditLogs[existingIdx];
+      finalLog = {
+        ...prev,
+        ...newLog,
+        changes: (newLog.changes?.length ? newLog.changes : prev.changes),
+      };
+      this.auditLogs[existingIdx] = finalLog;
+    } else if (newGroup !== 'VIEW') {
+      // Deduplicate rapid double-logging between client trackEntity* and server-side store hooks
+      const dupIdx = this.auditLogs.findIndex((l) => {
+        if (actionGroup(l.action) !== newGroup) return false;
+        if (normalizeEntityName(l.entity) !== normalizeEntityName(newLog.entity)) return false;
+        if (l.entityId !== newLog.entityId) return false;
+        if (Math.abs(newTs - new Date(l.timestamp).getTime()) > 4000) return false;
+        const prevChanges = l.changes || [];
+        const nextChanges = newLog.changes || [];
+        if (prevChanges.length === 0 || nextChanges.length === 0) return true;
+        return JSON.stringify(prevChanges) === JSON.stringify(nextChanges);
+      });
+
+      if (dupIdx >= 0) {
+        const prev = this.auditLogs[dupIdx];
+        const prevCount = prev.changes?.length || 0;
+        const nextCount = newLog.changes?.length || 0;
+        finalLog = {
+          ...prev,
+          ...(nextCount >= prevCount ? newLog : {}),
+          id: prev.id,
+          entityCode: newLog.entityCode || prev.entityCode,
+          moduleName: newLog.moduleName || prev.moduleName,
+          changes: nextCount >= prevCount ? newLog.changes : prev.changes,
+          details: nextCount > prevCount ? newLog.details : prev.details || newLog.details,
+        };
+        this.auditLogs[dupIdx] = finalLog;
+      } else {
+        this.auditLogs.unshift(finalLog);
+      }
     } else {
-      this.auditLogs.unshift(newLog);
+      this.auditLogs.unshift(finalLog);
     }
+
     if (this.auditLogs.length > 500) {
       this.auditLogs.pop();
     }
     this.persistToDisk();
 
     // Async commit to MySQL audit_logs
-    mysqlManager.insertAuditLog(newLog).catch((err) => {
+    mysqlManager.insertAuditLog(finalLog).catch((err) => {
       if (err?.code !== 'ECONNRESET' && err?.code !== 'PROTOCOL_CONNECTION_LOST') {
         console.warn('[MySQL Warning] Audit log sync deferred:', err?.message || err);
       }
@@ -1242,11 +1585,11 @@ class ErpDataStore {
     // Broadcast live audit log event to all connected clients
     this.broadcast({
       type: 'AUDIT_LOG_ADDED',
-      log: newLog,
-      timestamp: newLog.timestamp,
+      log: finalLog,
+      timestamp: finalLog.timestamp,
     });
 
-    return newLog;
+    return finalLog;
   }
 
   // --- Aggregated Dashboard Stats ---
@@ -1299,6 +1642,40 @@ class ErpDataStore {
       };
     }
 
+    // Wait for any in-flight startup MySQL sync to settle before resetting
+    if (this.mysqlInitPromise) {
+      try {
+        await this.mysqlInitPromise;
+      } catch {}
+    }
+
+    const preservedKeys = [
+      'erp_users_list',
+      'erp_roles_matrix',
+      'erp_totp_root_secret',
+      'erp_active_sessions',
+      'system_settings',
+      'pdf_header_settings',
+      'notification_config',
+      'security_settings',
+      'cloud_integration',
+    ];
+    const preservedConfig: Record<string, any> = {};
+    for (const k of preservedKeys) {
+      if (this.modulesData[k] !== undefined) {
+        preservedConfig[k] = this.modulesData[k];
+      }
+    }
+
+    // Ensure MySQL schema/connection is initialized if MySQL host is running
+    if (!this.isMysqlActive()) {
+      try {
+        this.mysqlConnected = await mysqlManager.initializeSchema();
+      } catch {
+        this.mysqlConnected = false;
+      }
+    }
+
     if (mode === 'blank') {
       this.inventory = [];
       this.inspections = [];
@@ -1306,7 +1683,9 @@ class ErpDataStore {
       this.productionRecords = [];
       this.buyerOrders = [];
       this.attachments = [];
+      this.auditLogs = [];
       this.modulesData = {
+        ...preservedConfig,
         _is_zero_state: true,
         _zero_reset_at: new Date().toISOString(),
         _zero_reset_by: user?.name || 'Super Administrator',
@@ -1317,21 +1696,15 @@ class ErpDataStore {
 
       if (this.isMysqlActive()) {
         await mysqlManager.resetDatabase('blank');
+        for (const [k, v] of Object.entries(preservedConfig)) {
+          await mysqlManager.saveModuleData(k, v);
+        }
         await mysqlManager.saveModuleData('system_zero_state', {
           isZeroState: true,
           resetAt: new Date().toISOString(),
           resetBy: user?.name || 'Super Administrator',
         });
       }
-
-      this.addAuditLog({
-        action: 'SUPER_ADMIN_RESET_ZERO',
-        entity: 'SystemStore',
-        entityId: 'global',
-        performedBy: user?.name || 'Super Administrator',
-        userRole: user?.role || 'Super Admin',
-        details: 'ERP purged to 0 records clean slate by Super Administrator. All modules, records, and attachments wiped for fresh live factory start.',
-      });
 
       this.broadcast({
         type: 'SYSTEM_RESET',
@@ -1340,15 +1713,25 @@ class ErpDataStore {
         timestamp: new Date().toISOString(),
       });
 
-      return { success: true, message: 'ERP completely cleared to 0 records fresh start! Ready for authentic live factory operations.' };
+      return {
+        success: true,
+        message: 'ERP completely cleared to 0 records clean slate across all modules! Ready for authentic live factory operations.',
+      };
     } else {
-      this.buyerOrders = [...MOCK_BUYER_ORDERS];
-      this.inventory = [...INITIAL_INVENTORY];
-      this.inspections = [...INITIAL_INSPECTIONS];
-      this.productionOrders = [...INITIAL_PRODUCTION_ORDERS];
-      this.productionRecords = [...INITIAL_PRODUCTION_ORDERS];
+      const demo = buildFullDemoDataset();
+      this.buyerOrders = demo.buyerOrders;
+      this.inventory = demo.inventory;
+      this.inspections = demo.inspections;
+      this.productionOrders = demo.productionOrders;
+      this.productionRecords = demo.productionRecords;
+      this.auditLogs = demo.auditLogs;
       this.attachments = [];
+      this.modulesData = {
+        ...demo.modulesData,
+        ...preservedConfig,
+      };
       delete this.modulesData._is_zero_state;
+      delete this.modulesData.system_zero_state;
       this.persistToDisk(true);
 
       if (this.isMysqlActive()) {
@@ -1364,15 +1747,6 @@ class ErpDataStore {
         });
       }
 
-      this.addAuditLog({
-        action: 'SYSTEM_RESET_DEFAULTS',
-        entity: 'SystemStore',
-        entityId: 'global',
-        performedBy: user?.name || 'Administrator',
-        userRole: user?.role || 'ADMIN',
-        details: 'ERP restored to factory sample baseline defaults.',
-      });
-
       this.broadcast({
         type: 'SYSTEM_RESET',
         mode: 'defaults',
@@ -1380,7 +1754,10 @@ class ErpDataStore {
         timestamp: new Date().toISOString(),
       });
 
-      return { success: true, message: 'ERP reset to factory baseline defaults.' };
+      return {
+        success: true,
+        message: `Full ERP Demo Dataset loaded (${this.buyerOrders.length} Buyer Orders, ${this.inventory.length} Inventory Batches, ${this.productionRecords.length} Floor Records, ${this.inspections.length} Inspections, and all QMS modules)!`,
+      };
     }
   }
 }

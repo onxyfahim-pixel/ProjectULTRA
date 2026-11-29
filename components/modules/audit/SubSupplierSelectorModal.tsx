@@ -34,14 +34,15 @@ export function SubSupplierSelectorModal({
   selectedSupplierId,
   selectedSupplierName,
 }: SubSupplierSelectorModalProps) {
-  // Load suppliers from localStorage or fallback to MOCK_SUB_SUPPLIERS
+  // Load suppliers from live module cache / server or fallback to MOCK_SUB_SUPPLIERS (respecting Clean Slate zero-state)
   const [suppliers, setSuppliers] = useState<SubSupplier[]>(() => {
     if (typeof window !== 'undefined') {
+      if (localStorage.getItem('erp_zero_state') === 'true') return [];
       try {
-        const stored = localStorage.getItem('erp_sub_suppliers_v1');
+        const stored = localStorage.getItem('erp_module_sub_suppliers') || localStorage.getItem('erp_sub_suppliers_v1');
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed) && parsed.length > 0) {
+          if (Array.isArray(parsed)) {
             return parsed;
           }
         }
@@ -52,14 +53,18 @@ export function SubSupplierSelectorModal({
     return MOCK_SUB_SUPPLIERS;
   });
 
-  // Listen to live updates from SubSupplier module
+  // Listen to live updates from SubSupplier module + sync from server when opened
   useEffect(() => {
     const handleUpdate = () => {
       try {
-        const stored = localStorage.getItem('erp_sub_suppliers_v1');
+        if (localStorage.getItem('erp_zero_state') === 'true') {
+          setSuppliers([]);
+          return;
+        }
+        const stored = localStorage.getItem('erp_module_sub_suppliers') || localStorage.getItem('erp_sub_suppliers_v1');
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed) && parsed.length > 0) {
+          if (Array.isArray(parsed)) {
             setSuppliers(parsed);
           }
         }
@@ -67,9 +72,30 @@ export function SubSupplierSelectorModal({
         // ignore
       }
     };
+    if (isOpen && typeof window !== 'undefined' && localStorage.getItem('erp_zero_state') !== 'true') {
+      const token = localStorage.getItem('erp_token');
+      fetch('/api/modules/sub_suppliers', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((json) => {
+          if (json?.isZeroState) {
+            setSuppliers([]);
+          } else if (Array.isArray(json?.data)) {
+            setSuppliers(json.data);
+          }
+        })
+        .catch(() => {});
+    }
     window.addEventListener('erp_sub_suppliers_updated', handleUpdate);
-    return () => window.removeEventListener('erp_sub_suppliers_updated', handleUpdate);
-  }, []);
+    window.addEventListener('erp_module_sub_suppliers_updated', handleUpdate);
+    window.addEventListener('erp_system_reset_blank', handleUpdate);
+    return () => {
+      window.removeEventListener('erp_sub_suppliers_updated', handleUpdate);
+      window.removeEventListener('erp_module_sub_suppliers_updated', handleUpdate);
+      window.removeEventListener('erp_system_reset_blank', handleUpdate);
+    };
+  }, [isOpen]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');

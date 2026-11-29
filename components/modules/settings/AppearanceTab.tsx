@@ -34,6 +34,8 @@ import {
   AccentColor,
   FontFamily,
   ThemeMode,
+  UI_SIZE_PRESETS,
+  FONT_FAMILY_STACKS,
 } from '@/hooks/use-appearance';
 
 export function AppearanceTab() {
@@ -114,30 +116,50 @@ export function AppearanceTab() {
     name: string;
     scale: string;
     description: string;
+    isDefault?: boolean;
   }[] = [
+    {
+      id: 'ultra_compact',
+      name: 'Ultra Compact',
+      scale: '85%',
+      description: 'Maximum Excel-grade table density for widescreen merchandising & costing grids',
+    },
     {
       id: 'compact',
       name: 'Compact Density',
-      scale: '90%',
-      description: 'Maximum data rows on screen. Best for dense tables & multi-line sewing dashboards',
+      scale: '92%',
+      description: 'More data rows on screen. Best for dense tables & multi-line sewing dashboards',
+    },
+    {
+      id: 'cozy',
+      name: 'Cozy Crisp',
+      scale: '96%',
+      description: 'Slightly tightened SaaS ergonomics with comfortable spacing on 14"–15" laptops',
     },
     {
       id: 'standard',
       name: 'Standard Balanced',
       scale: '100%',
-      description: 'Default calibrated ergonomics. Optimal for standard desktop displays & laptops',
+      description: 'Classic 1:1 desktop scale calibrated for standard office monitors',
     },
     {
       id: 'roomy',
       name: 'Roomy Touch',
-      scale: '110%',
-      description: 'Generous tap targets. Engineered for warehouse tablets & touch terminal kiosks',
+      scale: '108%',
+      isDefault: true,
+      description: 'Default ergonomic size. Generous tap targets built for desktops, tablets & touch terminals',
     },
     {
       id: 'large',
       name: 'High-Legibility',
-      scale: '120%',
-      description: 'Extra-large font scaling. Ideal for factory floor overhead monitoring TVs',
+      scale: '116%',
+      description: 'Large crisp typography ideal for QC inspection desks & production floor kiosks',
+    },
+    {
+      id: 'extra_large',
+      name: 'TV / Kiosk Display',
+      scale: '124%',
+      description: 'Extra-large display scaling engineered for overhead factory LED monitors & presentations',
     },
   ];
 
@@ -282,11 +304,16 @@ export function AppearanceTab() {
     },
   ];
 
-  const fontOptions: { id: FontFamily; name: string; sample: string }[] = [
-    { id: 'inter', name: 'Inter (Default)', sample: 'Clean modern neo-grotesque sans-serif' },
-    { id: 'roboto', name: 'Roboto', sample: 'Geometric friendly corporate typeface' },
-    { id: 'outfit', name: 'Outfit', sample: 'Premium modern display rounded styling' },
-    { id: 'mono', name: 'JetBrains Mono', sample: 'Technical monospace for factory coding & lot tracking' },
+  const fontOptions: { id: FontFamily; name: string; sample: string; specimen: string; badge?: string }[] = [
+    { id: 'inter', name: 'Inter (Default)', sample: 'Clean modern neo-grotesque sans-serif', specimen: 'Style #HM-992 • 84.5%', badge: 'Default' },
+    { id: 'jakarta', name: 'Plus Jakarta Sans', sample: 'Sharp modern enterprise SaaS clarity', specimen: 'AQL 1.5 Passed • QC Line 04' },
+    { id: 'poppins', name: 'Poppins Geometric', sample: 'Bold circular geometric headings & cards', specimen: 'Valiant QMS • Shipment Ready' },
+    { id: 'roboto', name: 'Roboto Corporate', sample: 'Classic high-density industrial legibility', specimen: 'PO #48210 • 12,500 Pcs' },
+    { id: 'outfit', name: 'Outfit Modern', sample: 'Friendly rounded geometric precision', specimen: 'Buyer Order • Target 98%' },
+    { id: 'dm_sans', name: 'DM Sans Crisp', sample: 'Low-contrast minimalist editorial sans', specimen: 'GSM 180 • Ring Spun Cotton' },
+    { id: 'space_grotesk', name: 'Space Grotesk Tech', sample: 'Distinctive industrial technical telemetry', specimen: 'EFFICIENCY 91.4% • 08 HR' },
+    { id: 'hind_siliguri', name: 'Hind Siliguri (বাংলা + EN)', sample: 'Optimized for English & বাংলা Garments ERP labels', specimen: 'উৎপাদন লাইন ০৪ • Passed', badge: 'বাংলা Ready' },
+    { id: 'mono', name: 'JetBrains Mono', sample: 'Tabular monospace for barcodes, specs & lots', specimen: 'LOT-2026-0918 [OK]' },
   ];
 
   return (
@@ -470,28 +497,36 @@ export function AppearanceTab() {
         </div>
       </div>
 
-      {/* 3. Overall UI Size (Requested Feature) */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+      {/* 3. Overall UI Size & Density Scaling */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
           <div>
             <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Sliders className="w-4 h-4 text-blue-600" />
               Overall UI Size &amp; Density Scaling
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Instantly scales root typography and interface elements to fit tablets, laptops, or large factory monitors.
+              Instantly scales root typography, table row density, and touch targets across all ERP modules.
             </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 text-xs font-mono font-bold text-blue-700 dark:text-blue-300">
+              Active Scale:{' '}
+              {appearance.customScalePercent !== null
+                ? `${appearance.customScalePercent}% (Custom)`
+                : `${UI_SIZE_PRESETS[appearance.overallSize]?.percent ?? 108}%`}
+            </span>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
           {uiSizes.map((sz) => {
-            const isSelected = appearance.overallSize === sz.id;
+            const isSelected = appearance.overallSize === sz.id && appearance.customScalePercent === null;
             return (
               <button
                 key={sz.id}
                 type="button"
-                onClick={() => triggerChange({ overallSize: sz.id }, sz.name)}
+                onClick={() => triggerChange({ overallSize: sz.id, customScalePercent: null }, `${sz.name} (${sz.scale})`)}
                 className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between space-y-2.5 ${
                   isSelected
                     ? 'border-blue-600 bg-blue-50/50 dark:bg-blue-950/30 ring-2 ring-blue-500/20 shadow-md'
@@ -499,9 +534,16 @@ export function AppearanceTab() {
                 }`}
               >
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="font-bold text-xs text-slate-900 dark:text-white">{sz.name}</span>
-                    <span className="font-mono text-xs font-black text-blue-600">{sz.scale}</span>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="font-bold text-xs text-slate-900 dark:text-white flex items-center gap-1.5">
+                      {sz.name}
+                      {sz.isDefault && (
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 text-[9px] font-extrabold uppercase tracking-wide border border-emerald-200 dark:border-emerald-800">
+                          Default
+                        </span>
+                      )}
+                    </span>
+                    <span className="font-mono text-xs font-black text-blue-600 shrink-0">{sz.scale}</span>
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
                     {sz.description}
@@ -509,7 +551,13 @@ export function AppearanceTab() {
                 </div>
 
                 <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-800">
-                  <span className="text-[10px] uppercase font-bold text-slate-400">Scale Root</span>
+                  <span className="text-[10px] uppercase font-bold text-slate-400">
+                    {sz.id === 'ultra_compact' || sz.id === 'compact'
+                      ? 'Tight Rows'
+                      : sz.id === 'roomy' || sz.id === 'large' || sz.id === 'extra_large'
+                        ? 'Touch Padded'
+                        : 'Balanced Grid'}
+                  </span>
                   {isSelected ? (
                     <span className="text-[11px] font-bold text-blue-600 flex items-center gap-1">
                       <Check className="w-3.5 h-3.5" /> Active
@@ -521,6 +569,49 @@ export function AppearanceTab() {
               </button>
             );
           })}
+        </div>
+
+        {/* Fine-Tune Custom UI Zoom Slider */}
+        <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2">
+              <Maximize2 className="w-3.5 h-3.5 text-blue-600" />
+              <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                Fine-Tune Custom Zoom Scale (80% – 130%)
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Drag slider to dial in an exact viewport scale without altering your saved preset profile.
+            </p>
+          </div>
+          <div className="flex items-center gap-3 min-w-[260px] sm:w-80">
+            <Minimize2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <input
+              type="range"
+              min={80}
+              max={130}
+              step={1}
+              aria-label="Custom UI Scale Percentage"
+              value={appearance.customScalePercent ?? UI_SIZE_PRESETS[appearance.overallSize]?.percent ?? 108}
+              onChange={(e) => {
+                const pct = Number(e.target.value);
+                triggerChange({ customScalePercent: pct }, `Custom Scale (${pct}%)`);
+              }}
+              className="w-full accent-blue-600 cursor-pointer"
+            />
+            <span className="font-mono text-xs font-black text-blue-600 w-11 text-right shrink-0">
+              {appearance.customScalePercent ?? UI_SIZE_PRESETS[appearance.overallSize]?.percent ?? 108}%
+            </span>
+            {appearance.customScalePercent !== null && (
+              <button
+                type="button"
+                onClick={() => triggerChange({ overallSize: 'roomy', customScalePercent: null }, 'Roomy Touch (Default)')}
+                className="px-2 py-1 text-[10px] font-bold rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-200 hover:bg-slate-100 shrink-0 cursor-pointer"
+              >
+                Reset
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -760,26 +851,38 @@ export function AppearanceTab() {
             </p>
           </div>
 
-          <div className="space-y-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[420px] overflow-y-auto pr-1">
             {fontOptions.map((fn) => {
               const isSelected = appearance.fontFamily === fn.id;
+              const fontStack = FONT_FAMILY_STACKS[fn.id];
               return (
                 <button
                   key={fn.id}
                   type="button"
                   onClick={() => triggerChange({ fontFamily: fn.id }, fn.name)}
-                  className={`w-full p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${
+                  style={{ fontFamily: fontStack }}
+                  className={`w-full p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2.5 ${
                     isSelected
                       ? 'border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/30 ring-2 ring-indigo-500/20 shadow-xs'
                       : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 bg-white dark:bg-slate-800/40'
                   }`}
                 >
-                  <div>
-                    <span className="font-bold text-xs text-slate-900 dark:text-white block">
-                      {fn.name}
-                    </span>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-bold text-xs text-slate-900 dark:text-white">
+                        {fn.name}
+                      </span>
+                      {fn.badge && (
+                        <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 text-[9px] font-bold">
+                          {fn.badge}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate mt-0.5">
                       {fn.sample}
+                    </span>
+                    <span className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-300 block truncate mt-1">
+                      {fn.specimen}
                     </span>
                   </div>
 

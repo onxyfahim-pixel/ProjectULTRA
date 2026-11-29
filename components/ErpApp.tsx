@@ -75,8 +75,10 @@ import {
 import { BuyerOrder } from '@/lib/types/modules';
 import { getProductionRecords, computeSyncedBuyerOrders } from '@/lib/db/production-records-store';
 import { getInventoryItems, subscribeToInventory, saveInventoryItems } from '@/lib/db/inventory-store';
+import { clearBrowserErpDataCaches } from '@/lib/db/client-reset-utils';
 import { saveStoredInspections } from '@/lib/db/wip-record-store';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
+import { trackEntityCreate, trackEntityUpdate } from '@/lib/services/audit-trail-service';
 
 const ALL_APP_NAV_TABS: NavTab[] = [
   'dashboard',
@@ -662,6 +664,13 @@ function ErpAppContent() {
       }
 
       persistReceiveRecords((prev) => prev.map((r) => (r.id === recordId ? updated : r)));
+      trackEntityUpdate('InventoryReceive', updated.id, updated.grnNumber, existing, updated, {
+        moduleName: 'Raw Material Inventory',
+        userId: user?.id,
+        userName: user?.name,
+        userRole: user?.role,
+        summary: `${decision === 'APPROVED' ? 'Approved' : 'Rejected'} GRN ${updated.grnNumber} (${updated.sku})`,
+      });
       return { ok: true };
     },
     [user, applyGrnStockAndBom, persistReceiveRecords]
@@ -745,6 +754,13 @@ function ErpAppContent() {
       };
 
       persistIssueRecords((prev) => prev.map((s) => (s.id === recordId ? updatedSiv : s)));
+      trackEntityUpdate('InventoryIssue', updatedSiv.id, updatedSiv.sivNumber, existing, updatedSiv, {
+        moduleName: 'Raw Material Inventory',
+        userId: user?.id,
+        userName: user?.name,
+        userRole: user?.role,
+        summary: `${decision === 'APPROVED' ? 'Approved' : 'Rejected'} SIV ${updatedSiv.sivNumber} (${updatedSiv.sku})`,
+      });
       return { ok: true };
     },
     [user, handleSaveInventoryItem, persistIssueRecords]
@@ -810,7 +826,7 @@ function ErpAppContent() {
           const qmsData = await qmsRes.json();
           if (isMounted && Array.isArray(qmsData.records)) {
             const cleanQms = qmsData.records.filter(
-              (r: InspectionRecord) => r && r.id && !String(r.id).startsWith('insp-10')
+              (r: InspectionRecord) => Boolean(r && r.id)
             );
             setInspections(cleanQms);
             saveStoredInspections(cleanQms);
@@ -836,7 +852,7 @@ function ErpAppContent() {
           const prodData = await prodRes.json();
           if (isMounted && Array.isArray(prodData.records)) {
             const cleanProd = prodData.records.filter(
-              (p: ProductionOrder) => p && p.id && !p.id.startsWith('po-rec-')
+              (p: ProductionOrder) => Boolean(p && p.id)
             );
             productionOrdersRef.current = cleanProd;
             setProductionOrders(cleanProd);
@@ -927,7 +943,7 @@ function ErpAppContent() {
           window.dispatchEvent(new CustomEvent('erp_production_management_updated'));
         } catch { }
       } else if (modKey === 'production_records' && Array.isArray(modData)) {
-        const clean = modData.filter((p: ProductionOrder) => p && p.id && !p.id.startsWith('po-rec-'));
+        const clean = modData.filter((p: ProductionOrder) => Boolean(p && p.id));
         productionOrdersRef.current = clean;
         setProductionOrders(clean);
         try {
@@ -991,7 +1007,7 @@ function ErpAppContent() {
       }
     } else if (event.type === 'PRODUCTION_RECORD_UPSERTED') {
       const rec = event.record || event.payload?.record;
-      if (rec && rec.id && !String(rec.id).startsWith('po-rec-')) {
+      if (rec && rec.id) {
         const prev = productionOrdersRef.current;
         const idx = prev.findIndex((p) => p.id === rec.id);
         const next =
@@ -1063,27 +1079,23 @@ function ErpAppContent() {
       }
     } else if (event.type === 'SYSTEM_RESET') {
       if (event.mode === 'blank') {
-        try {
-          const keysToRemove: string[] = [];
-          for (let i = 0; i < localStorage.length; i++) {
-            const key = localStorage.key(i);
-            if (key && (key.startsWith('erp_') || key.startsWith('buyer_orders') || key.startsWith('production_'))) {
-              if (key !== 'erp_token' && key !== 'erp_user_profile') {
-                keysToRemove.push(key);
-              }
-            }
-          }
-          keysToRemove.forEach((k) => localStorage.removeItem(k));
-        } catch { }
-
+        clearBrowserErpDataCaches('blank');
+        productionOrdersRef.current = [];
+        ordersRef.current = [];
+        inventoryRef.current = [];
+        receiveRecordsRef.current = [];
+        issueRecordsRef.current = [];
         setProductionOrders([]);
         setOrders([]);
         setInventory([]);
         setInspections([]);
+        setReceiveRecords([]);
+        setIssueRecords([]);
         window.dispatchEvent(new CustomEvent('erp_system_reset_blank'));
         window.dispatchEvent(new CustomEvent('erp_buyer_orders_updated'));
         window.dispatchEvent(new CustomEvent('erp_production_records_updated'));
       } else {
+        clearBrowserErpDataCaches('defaults');
         window.location.reload();
       }
     }
@@ -1142,17 +1154,18 @@ function ErpAppContent() {
   // Handle system reset to blank clean slate
   useEffect(() => {
     const handleSystemResetBlank = () => {
+      productionOrdersRef.current = [];
+      ordersRef.current = [];
+      inventoryRef.current = [];
+      receiveRecordsRef.current = [];
+      issueRecordsRef.current = [];
       setProductionOrders([]);
       setOrders([]);
       setInventory([]);
       setInspections([]);
       setReceiveRecords([]);
-      try {
-        localStorage.setItem('erp_inventory_receive_records', '[]');
-        localStorage.setItem('erp_inventory_issue_records', '[]');
-        localStorage.setItem('erp_inventory_v1', '[]');
-        localStorage.setItem('erp_inventory', '[]');
-      } catch { }
+      setIssueRecords([]);
+      clearBrowserErpDataCaches('blank');
     };
     window.addEventListener('erp_system_reset_blank', handleSystemResetBlank);
     return () => window.removeEventListener('erp_system_reset_blank', handleSystemResetBlank);
@@ -1390,6 +1403,7 @@ function ErpAppContent() {
 
   // Handlers
   const handleSaveStockAdjust = async (id: string, updates: Partial<InventoryItem>) => {
+    const previousItem = inventoryRef.current.find((i) => i.id === id);
     const res = await fetch('/api/inventory', {
       method: 'PUT',
       headers: {
@@ -1407,10 +1421,19 @@ function ErpAppContent() {
     const data = await res.json();
     if (data.item) {
       setInventory((prev) => prev.map((i) => (i.id === id ? { ...i, ...data.item } : i)));
+      if (previousItem) {
+        trackEntityUpdate('InventoryItem', id, data.item.sku || previousItem.sku, previousItem, data.item, {
+          moduleName: 'Raw Material Inventory',
+          userId: user?.id,
+          userName: user?.name,
+          userRole: user?.role,
+        });
+      }
     }
   };
 
   const handleBatchGradeUpdate = async (ids: string[], grade: QualityGrade) => {
+    const prevById = new Map(inventoryRef.current.map((i) => [i.id, i]));
     const res = await fetch('/api/inventory/batch', {
       method: 'POST',
       headers: {
@@ -1425,15 +1448,34 @@ function ErpAppContent() {
       throw new Error(err.error || 'Failed to batch update grade');
     }
 
+    const nowIso = new Date().toISOString();
     setInventory((prev) => {
       const next = prev.map((i) =>
         ids.includes(i.id)
-          ? { ...i, qualityGrade: grade, lastUpdatedAt: new Date().toISOString() }
+          ? { ...i, qualityGrade: grade, lastUpdatedAt: nowIso }
           : i
       );
       saveInventoryItems(next);
       return next;
     });
+    for (const id of ids) {
+      const prevItem = prevById.get(id);
+      if (prevItem) {
+        trackEntityUpdate(
+          'InventoryItem',
+          id,
+          prevItem.sku,
+          prevItem,
+          { ...prevItem, qualityGrade: grade, lastUpdatedAt: nowIso },
+          {
+            moduleName: 'Raw Material Inventory',
+            userId: user?.id,
+            userName: user?.name,
+            userRole: user?.role,
+          }
+        );
+      }
+    }
   };
 
   const handleSaveInspection = async (
@@ -1460,6 +1502,12 @@ function ErpAppContent() {
         saveStoredInspections(next);
         return next;
       });
+      trackEntityCreate('InspectionRecord', data.record.id, data.record.inspectionCode, data.record, {
+        moduleName: 'Quality Inspections',
+        userId: user?.id,
+        userName: user?.name,
+        userRole: user?.role,
+      });
     }
   };
 
@@ -1483,6 +1531,12 @@ function ErpAppContent() {
     const data = await res.json();
     if (data.item) {
       setInventory((prev) => [data.item, ...prev]);
+      trackEntityCreate('InventoryItem', data.item.id, data.item.sku, data.item, {
+        moduleName: 'Raw Material Inventory',
+        userId: user?.id,
+        userName: user?.name,
+        userRole: user?.role,
+      });
     }
   };
 

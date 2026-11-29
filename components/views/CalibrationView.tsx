@@ -534,10 +534,7 @@ export function CalibrationView() {
           onBack={() => setSubView({ type: 'none' })}
           onEdit={(dev) => setSubView({ type: 'edit', device: dev })}
           onDelete={handleDeleteDevice}
-          onUpdateDevice={(updated) => {
-            setDevices(devices.map((d) => (d.id === updated.id ? updated : d)));
-            setSubView({ type: 'details', device: updated });
-          }}
+          onUpdateDevice={handleSaveDevice}
           showToast={showToast}
         />
       ) : subView.type === 'add' ? (

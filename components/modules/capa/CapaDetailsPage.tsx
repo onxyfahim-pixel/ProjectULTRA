@@ -889,11 +889,11 @@ export function CapaDetailsPage({
         entityId={capa.id}
         entityCode={capa.capaNumber}
         moduleName="CAPA (8D Corrective Action)"
-        createdAt="2026-09-18T11:20:00.000Z"
+        createdAt={(capa as any).createdAt || (capa as any).issuedDate || '2026-09-18T11:20:00.000Z'}
         createdBy={capa.responsiblePerson || 'Tania Ahmed'}
         createdByRole="QA_MANAGER"
-        updatedAt={new Date().toISOString()}
-        updatedBy={capa.responsiblePerson || 'Tania Ahmed'}
+        updatedAt={(capa as any).updatedAt || (capa as any).issuedDate}
+        updatedBy={(capa as any).updatedBy || capa.responsiblePerson}
         updatedByRole="QA_SPECIALIST"
       />
 

@@ -57,7 +57,7 @@ export interface EnrichedProductionReportBase {
   defectBreakdownMap: Record<string, number>;
 }
 
-function findMatchingLine(po: ProductionOrder, managedLines: ProductionLine[]): ProductionLine | undefined {
+export function findMatchingLine(po: ProductionOrder, managedLines: ProductionLine[]): ProductionLine | undefined {
   const poLineId = (po.lineId || '').toLowerCase().trim();
   const poLineName = (po.sewingLine || '').toLowerCase().trim();
   return managedLines.find((line) => {

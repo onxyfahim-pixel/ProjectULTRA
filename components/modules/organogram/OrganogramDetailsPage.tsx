@@ -439,8 +439,8 @@ export function OrganogramDetailsPage({
         data={node}
         createdBy={superior?.name || 'HR Organogram Admin'}
         createdAt={node.createdAt || node.joinedDate || '2026-01-01'}
-        lastUpdatedBy="HR Operations"
-        lastUpdatedAt={node.updatedAt || new Date().toISOString()}
+        lastUpdatedBy={(node as any).updatedBy || 'HR Operations'}
+        lastUpdatedAt={(node as any).updatedAt || node.joinedDate || '2026-01-01'}
       />
       </div>
     </div>

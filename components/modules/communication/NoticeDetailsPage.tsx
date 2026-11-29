@@ -582,8 +582,8 @@ export function NoticeDetailsPage({
         createdAt={currentNotice.publishedDate || '2026-09-01T08:00:00.000Z'}
         createdBy={currentNotice.author || 'QMS Communication Desk'}
         createdByRole="COMMUNICATION_LEAD"
-        updatedAt={new Date().toISOString()}
-        updatedBy={currentNotice.author || 'QMS Communication Desk'}
+        updatedAt={(currentNotice as any).updatedAt || currentNotice.publishedDate}
+        updatedBy={(currentNotice as any).updatedBy || currentNotice.author}
         updatedByRole="QA_MANAGER"
       />
 

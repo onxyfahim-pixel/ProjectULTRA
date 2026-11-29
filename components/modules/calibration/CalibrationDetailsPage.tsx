@@ -557,11 +557,11 @@ export function CalibrationDetailsPage({
           entityId={device.id}
           entityCode={device.deviceTag || device.deviceName}
           moduleName="Calibration & Metrology"
-          createdAt="2026-05-10T08:00:00.000Z"
+          createdAt={(device as any).createdAt || device.lastCalibrationDate || '2026-05-10T08:00:00.000Z'}
           createdBy="Metrology Laboratory Lead"
           createdByRole="CALIBRATION_OFFICER"
-          updatedAt={new Date().toISOString()}
-          updatedBy={device.calibratedBy || 'Metrology Officer'}
+          updatedAt={(device as any).updatedAt || device.lastCalibrationDate}
+          updatedBy={(device as any).updatedBy || device.calibratedBy || 'Metrology Officer'}
           updatedByRole="QA_ENGINEER"
         />
 

@@ -40,6 +40,8 @@ export interface DailyProductionReportRecord {
 }
 
 export type SortField =
+  | 'date'
+  | 'sourceOrderNumber'
   | 'unit'
   | 'section'
   | 'line'

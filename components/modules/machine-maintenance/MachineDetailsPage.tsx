@@ -28,6 +28,7 @@ import {
 } from '@/lib/types/machine-maintenance';
 import { printSingleMachineIdentitySheet } from './machine-maintenance-export-utils';
 import { trackEntityView } from '@/lib/services/audit-trail-service';
+import { RecordAuditHistory } from '@/components/ui/RecordAuditHistory';
 import { useErpAuth } from '@/hooks/use-erp-auth';
 import { useModulePermission } from '@/hooks/use-module-permission';
 
@@ -502,6 +503,19 @@ export function MachineDetailsPage({
           </div>
         )}
       </div>
+
+      {/* Record Audit Trail & Change History */}
+      <RecordAuditHistory
+        entity="MachineMaster"
+        entityId={machine.id}
+        entityCode={machine.machineId}
+        moduleName="Machine Maintenance Management"
+        data={machine}
+        createdAt={(machine as any).createdAt}
+        createdBy={(machine as any).createdBy || machine.assignedOperator || 'Maintenance Engineer'}
+        updatedAt={(machine as any).updatedAt}
+        updatedBy={(machine as any).updatedBy}
+      />
       </div>
     </div>
   );

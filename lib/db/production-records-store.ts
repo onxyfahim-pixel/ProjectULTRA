@@ -252,8 +252,7 @@ export function getProductionRecords(): ProductionOrder[] {
       let needsResave = false;
       const managedLines = getProductionLines();
 
-      // Clean out any mock seed production records (po-rec-01 through po-rec-20)
-      const cleanList = parsed.filter((p) => p && p.id && !p.id.startsWith('po-rec-'));
+      const cleanList = parsed.filter((p) => Boolean(p && p.id));
       if (cleanList.length !== parsed.length) {
         needsResave = true;
       }

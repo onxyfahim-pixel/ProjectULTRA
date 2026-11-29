@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
   Save,
@@ -22,8 +22,18 @@ import {
   HelpCircle,
   CheckSquare,
   Square,
+  Link2,
 } from 'lucide-react';
-import { RootCauseCase, RcaStatus, RcaSeverity, RcaEvidenceImage } from '@/lib/types/modules';
+import {
+  RootCauseCase,
+  RcaStatus,
+  RcaSeverity,
+  RcaEvidenceImage,
+  BuyerOrder,
+  CapaItem,
+  DefectDefinition,
+} from '@/lib/types/modules';
+import { getClientAuthHeaders } from '@/lib/auth/client-auth';
 
 interface RcaEntryPageProps {
   mode: 'create' | 'edit';
@@ -229,6 +239,31 @@ export function RcaEntryPage({
   const [preventiveAction, setPreventiveAction] = useState<string>(initialData?.preventiveAction || '');
   const [linkedCapaId, setLinkedCapaId] = useState<string>(initialData?.linkedCapaId || '');
   const [linkedDefectCode, setLinkedDefectCode] = useState<string>(initialData?.linkedDefectCode || '');
+
+  // Live Selectable Cross-Module Entities (Buyer Orders, CAPAs, Defect Library)
+  const [liveOrders, setLiveOrders] = useState<BuyerOrder[]>([]);
+  const [liveCapas, setLiveCapas] = useState<CapaItem[]>([]);
+  const [liveDefects, setLiveDefects] = useState<DefectDefinition[]>([]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || localStorage.getItem('erp_zero_state') === 'true') return;
+    const headers = getClientAuthHeaders();
+    Promise.allSettled([
+      fetch('/api/buyer-orders', { headers }).then((r) => (r.ok ? r.json() : null)),
+      fetch('/api/modules/capa_records', { headers }).then((r) => (r.ok ? r.json() : null)),
+      fetch('/api/modules/defects_library', { headers }).then((r) => (r.ok ? r.json() : null)),
+    ]).then(([boRes, capaRes, defRes]) => {
+      if (boRes.status === 'fulfilled' && Array.isArray(boRes.value?.orders)) {
+        setLiveOrders(boRes.value.orders);
+      }
+      if (capaRes.status === 'fulfilled' && Array.isArray(capaRes.value?.data)) {
+        setLiveCapas(capaRes.value.data);
+      }
+      if (defRes.status === 'fulfilled' && Array.isArray(defRes.value?.data)) {
+        setLiveDefects(defRes.value.data);
+      }
+    });
+  }, []);
 
   // Evidence Images
   const [evidenceImages, setEvidenceImages] = useState<RcaEvidenceImage[]>(
@@ -569,13 +604,36 @@ export function RcaEntryPage({
 
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Order / PO Number</label>
-            <input
-              type="text"
-              placeholder="e.g. PO-HM-98214"
-              value={orderNumber}
-              onChange={(e) => setOrderNumber(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-mono focus:ring-2 focus:ring-blue-500"
-            />
+            <div className="space-y-1.5">
+              {liveOrders.length > 0 && (
+                <select
+                  value={liveOrders.some((o) => o.orderNumber === orderNumber) ? orderNumber : ''}
+                  onChange={(e) => {
+                    const ord = liveOrders.find((o) => o.orderNumber === e.target.value);
+                    if (ord) {
+                      setOrderNumber(ord.orderNumber);
+                      setStyleAffected(`${ord.styleNumber}${ord.styleDescription ? ` (${ord.styleDescription})` : ''}`);
+                      setBuyer(ord.buyerName);
+                    }
+                  }}
+                  className="w-full px-3 py-1.5 rounded-xl bg-blue-50/70 border border-blue-200 text-blue-900 text-xs font-semibold cursor-pointer"
+                >
+                  <option value="">-- Quick-Link Buyer Order ({liveOrders.length} Active POs) --</option>
+                  {liveOrders.map((o) => (
+                    <option key={o.id} value={o.orderNumber}>
+                      {o.orderNumber} • {o.styleNumber} ({o.buyerName})
+                    </option>
+                  ))}
+                </select>
+              )}
+              <input
+                type="text"
+                placeholder="e.g. PO-HM-99201"
+                value={orderNumber}
+                onChange={(e) => setOrderNumber(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-mono focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
           </div>
 
           <div>
@@ -1008,24 +1066,60 @@ export function RcaEntryPage({
 
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Linked CAPA Ticket Code</label>
-            <input
-              type="text"
-              placeholder="e.g. CAPA-2026-003"
-              value={linkedCapaId}
-              onChange={(e) => setLinkedCapaId(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-mono focus:ring-2 focus:ring-blue-500"
-            />
+            <div className="space-y-1.5">
+              {liveCapas.length > 0 && (
+                <select
+                  value={liveCapas.some((c) => c.capaNumber === linkedCapaId) ? linkedCapaId : ''}
+                  onChange={(e) => {
+                    if (e.target.value) setLinkedCapaId(e.target.value);
+                  }}
+                  className="w-full px-3 py-1.5 rounded-xl bg-purple-50/70 border border-purple-200 text-purple-900 text-xs font-semibold cursor-pointer"
+                >
+                  <option value="">-- Select Existing CAPA Ticket ({liveCapas.length} Available) --</option>
+                  {liveCapas.map((c) => (
+                    <option key={c.id} value={c.capaNumber}>
+                      {c.capaNumber} • {c.issueTitle.slice(0, 42)}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <input
+                type="text"
+                placeholder="e.g. CAPA-2026-003"
+                value={linkedCapaId}
+                onChange={(e) => setLinkedCapaId(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-mono focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
           </div>
 
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Linked Defect Library Code</label>
-            <input
-              type="text"
-              placeholder="e.g. SEW-01"
-              value={linkedDefectCode}
-              onChange={(e) => setLinkedDefectCode(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-mono focus:ring-2 focus:ring-blue-500"
-            />
+            <div className="space-y-1.5">
+              {liveDefects.length > 0 && (
+                <select
+                  value={liveDefects.some((d) => d.defectCode === linkedDefectCode) ? linkedDefectCode : ''}
+                  onChange={(e) => {
+                    if (e.target.value) setLinkedDefectCode(e.target.value);
+                  }}
+                  className="w-full px-3 py-1.5 rounded-xl bg-amber-50/70 border border-amber-200 text-amber-900 text-xs font-semibold cursor-pointer"
+                >
+                  <option value="">-- Select Defect Library Code ({liveDefects.length} Available) --</option>
+                  {liveDefects.map((d) => (
+                    <option key={d.id} value={d.defectCode}>
+                      {d.defectCode} • {d.name} ({d.severity})
+                    </option>
+                  ))}
+                </select>
+              )}
+              <input
+                type="text"
+                placeholder="e.g. SEW-01"
+                value={linkedDefectCode}
+                onChange={(e) => setLinkedDefectCode(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-mono focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
           </div>
         </div>
       </div>

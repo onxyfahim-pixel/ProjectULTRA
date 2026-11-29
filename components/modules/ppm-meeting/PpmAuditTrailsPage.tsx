@@ -25,19 +25,19 @@ import { AuditLog } from '@/lib/types/erp';
 import {
   getStoredAuditLogs,
   exportAuditLogsToCsv,
+  normalizeEntityName,
   AUDIT_LOGS_UPDATED_EVENT,
 } from '@/lib/services/audit-trail-service';
 
+function isPpmAuditLog(l: AuditLog): boolean {
+  return (
+    normalizeEntityName(l.entity) === 'PpmMeeting' ||
+    Boolean(l.moduleName && l.moduleName.toLowerCase().includes('ppm'))
+  );
+}
+
 export function PpmAuditTrailsPage() {
-  const [logs, setLogs] = useState<AuditLog[]>(() => {
-    const all = getStoredAuditLogs();
-    return all.filter(
-      (l) =>
-        l.entity === 'PpmMeeting' ||
-        l.entity === 'PpmMeetingRecord' ||
-        (l.moduleName && l.moduleName.toLowerCase().includes('ppm'))
-    );
-  });
+  const [logs, setLogs] = useState<AuditLog[]>(() => getStoredAuditLogs().filter(isPpmAuditLog));
 
   const [searchQuery, setSearchQuery] = useState('');
   const [actionFilter, setActionFilter] = useState('ALL');
@@ -49,45 +49,41 @@ export function PpmAuditTrailsPage() {
     setLoading(true);
     try {
       const storedToken = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
-      const res = await fetch('/api/audit-logs', {
+      const res = await fetch('/api/audit-logs?entity=PpmMeeting', {
         headers: storedToken ? { Authorization: `Bearer ${storedToken}` } : {},
       });
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data.logs)) {
-          const ppmLogs = data.logs.filter(
-            (l: AuditLog) =>
-              l.entity === 'PpmMeeting' ||
-              l.entity === 'PpmMeetingRecord' ||
-              (l.moduleName && l.moduleName.toLowerCase().includes('ppm'))
+          const local = getStoredAuditLogs().filter(isPpmAuditLog);
+          const map = new Map<string, AuditLog>();
+          local.forEach((l) => map.set(l.id, l));
+          data.logs.filter(isPpmAuditLog).forEach((l: AuditLog) => {
+            const existing = map.get(l.id);
+            if (!existing || (!existing.changes?.length && l.changes?.length)) {
+              map.set(l.id, l);
+            }
+          });
+          setLogs(
+            Array.from(map.values()).sort(
+              (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+            )
           );
-          setLogs(ppmLogs);
           return;
         }
       }
-    } catch {}
-    // Fallback to local
-    const local = getStoredAuditLogs();
-    const ppmLocal = local.filter(
-      (l) =>
-        l.entity === 'PpmMeeting' ||
-        l.entity === 'PpmMeetingRecord' ||
-        (l.moduleName && l.moduleName.toLowerCase().includes('ppm'))
-    );
-    setLogs(ppmLocal);
-    setLoading(false);
+    } catch {
+      // fallback to local
+    } finally {
+      setLoading(false);
+    }
+    setLogs(getStoredAuditLogs().filter(isPpmAuditLog));
   };
 
   useEffect(() => {
+    refreshLogs();
     const handleUpdate = () => {
-      const all = getStoredAuditLogs();
-      const ppmLogs = all.filter(
-        (l) =>
-          l.entity === 'PpmMeeting' ||
-          l.entity === 'PpmMeetingRecord' ||
-          (l.moduleName && l.moduleName.toLowerCase().includes('ppm'))
-      );
-      setLogs(ppmLogs);
+      setLogs(getStoredAuditLogs().filter(isPpmAuditLog));
     };
 
     window.addEventListener(AUDIT_LOGS_UPDATED_EVENT, handleUpdate);

@@ -18,6 +18,7 @@ import {
 import { PreventiveMaintenanceRecord } from '@/lib/types/machine-maintenance';
 import { printPreventiveMaintenanceChecklist } from './machine-maintenance-export-utils';
 import { trackEntityView } from '@/lib/services/audit-trail-service';
+import { RecordAuditHistory } from '@/components/ui/RecordAuditHistory';
 import { useErpAuth } from '@/hooks/use-erp-auth';
 import { useModulePermission } from '@/hooks/use-module-permission';
 
@@ -231,6 +232,19 @@ export function PreventiveMaintenanceDetailsPage({
           </div>
         )}
       </div>
+
+      {/* Record Audit Trail & Change History */}
+      <RecordAuditHistory
+        entity="PreventiveMaintenance"
+        entityId={record.id}
+        entityCode={record.pmCode}
+        moduleName="Machine Maintenance Management"
+        data={record}
+        createdAt={(record as any).createdAt || record.dueDate}
+        createdBy={(record as any).createdBy || record.assignedTechnician || 'Maintenance Engineer'}
+        updatedAt={(record as any).updatedAt || record.completionDate}
+        updatedBy={(record as any).updatedBy || record.verifiedBy || record.assignedTechnician}
+      />
       </div>
     </div>
   );

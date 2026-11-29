@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
   Save,
@@ -20,8 +20,11 @@ import {
   Activity,
   Wrench,
   FileCheck,
+  Link2,
 } from 'lucide-react';
-import { LabTestRecord, LabTestType } from '@/lib/types/modules';
+import { LabTestRecord, LabTestType, BuyerOrder } from '@/lib/types/modules';
+import { InventoryItem } from '@/lib/types/erp';
+import { getClientAuthHeaders } from '@/lib/auth/client-auth';
 
 interface TestEntryPageProps {
   mode?: 'add' | 'edit';
@@ -153,6 +156,58 @@ export function TestEntryPage({
   const [remarks, setRemarks] = useState(test?.remarks || '');
   const [rootCause, setRootCause] = useState(test?.rootCause || '');
   const [correctiveAction, setCorrectiveAction] = useState(test?.correctiveAction || '');
+
+  // Live Linked Buyer Orders & Inventory Batches
+  const [liveOrders, setLiveOrders] = useState<BuyerOrder[]>([]);
+  const [liveInventory, setLiveInventory] = useState<InventoryItem[]>([]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || localStorage.getItem('erp_zero_state') === 'true') return;
+    try {
+      const rawOrders = localStorage.getItem('erp_buyer_orders_v1') || localStorage.getItem('erp_buyer_orders');
+      if (rawOrders) {
+        const parsed = JSON.parse(rawOrders);
+        if (Array.isArray(parsed)) setLiveOrders(parsed);
+      }
+      const rawInv = localStorage.getItem('erp_inventory_v1') || localStorage.getItem('erp_inventory');
+      if (rawInv) {
+        const parsedInv = JSON.parse(rawInv);
+        if (Array.isArray(parsedInv)) setLiveInventory(parsedInv);
+      }
+    } catch {}
+
+    const headers = getClientAuthHeaders();
+    Promise.allSettled([
+      fetch('/api/buyer-orders', { headers }).then((r) => (r.ok ? r.json() : null)),
+      fetch('/api/inventory', { headers }).then((r) => (r.ok ? r.json() : null)),
+    ]).then(([boRes, invRes]) => {
+      if (boRes.status === 'fulfilled' && Array.isArray(boRes.value?.orders)) {
+        setLiveOrders(boRes.value.orders);
+      }
+      if (invRes.status === 'fulfilled' && Array.isArray(invRes.value?.items)) {
+        setLiveInventory(invRes.value.items);
+      }
+    });
+  }, []);
+
+  const handleLinkOrder = (po: string) => {
+    const found = liveOrders.find((o) => o.orderNumber === po);
+    if (!found) return;
+    setOrderNumber(found.orderNumber);
+    setStyleNumber(found.styleNumber);
+    setBuyerName(found.buyerName);
+    if (found.styleDescription) setGarmentItem(found.styleDescription);
+  };
+
+  const handleLinkInventoryBatch = (invId: string) => {
+    const item = liveInventory.find((i) => i.id === invId);
+    if (!item) return;
+    setFabricBatch(item.batchLot);
+    if (item.styleNumber) setStyleNumber(item.styleNumber);
+    if (item.poNumber) setOrderNumber(item.poNumber);
+    if (item.buyerName) setBuyerName(item.buyerName);
+    if (item.fabricType) setGarmentItem(item.fabricType);
+  };
 
   // Handle Quick Method Presets
   const applyMethodPreset = (typeKey: string) => {
@@ -299,6 +354,48 @@ export function TestEntryPage({
             1. Report Number, Order & Sample Identification
           </h3>
         </div>
+
+        {(liveOrders.length > 0 || liveInventory.length > 0) && (
+          <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <div>
+              <label className="flex items-center gap-1.5 font-bold text-blue-800 mb-1">
+                <Link2 className="w-3.5 h-3.5 text-blue-600" />
+                <span>Quick-Link Buyer Order (Auto-Fills PO, Style &amp; Buyer)</span>
+              </label>
+              <select
+                value={liveOrders.some((o) => o.orderNumber === orderNumber) ? orderNumber : ''}
+                onChange={(e) => handleLinkOrder(e.target.value)}
+                className="w-full px-3 py-1.5 rounded-lg bg-white border border-blue-300 font-mono font-semibold text-slate-900 cursor-pointer"
+              >
+                <option value="">-- Select Linked Buyer Order ({liveOrders.length} Available) --</option>
+                {liveOrders.map((ord) => (
+                  <option key={ord.id} value={ord.orderNumber}>
+                    {ord.orderNumber} • {ord.styleNumber} ({ord.buyerName})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="flex items-center gap-1.5 font-bold text-indigo-800 mb-1">
+                <Layers className="w-3.5 h-3.5 text-indigo-600" />
+                <span>Quick-Link Raw Material Batch (From Inventory)</span>
+              </label>
+              <select
+                value={liveInventory.find((i) => i.batchLot === fabricBatch)?.id || ''}
+                onChange={(e) => handleLinkInventoryBatch(e.target.value)}
+                className="w-full px-3 py-1.5 rounded-lg bg-white border border-indigo-300 font-mono font-semibold text-slate-900 cursor-pointer"
+              >
+                <option value="">-- Select Fabric / Trim Batch ({liveInventory.length} In Stock) --</option>
+                {liveInventory.map((itm) => (
+                  <option key={itm.id} value={itm.id}>
+                    {itm.batchLot} • {itm.sku} ({itm.fabricType.slice(0, 38)})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
           <div>

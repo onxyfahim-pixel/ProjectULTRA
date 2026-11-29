@@ -73,7 +73,7 @@ export function RootCauseAnalysisView() {
   const { canCreate, canEdit, canDelete, canExport } = useModulePermission('root_cause');
   const [viewMode, setViewMode] = useState<ModuleViewMode>('summary');
   const [cases, setCases] = useLiveModuleData<RootCauseCase[]>('root_cause_cases', MOCK_ROOT_CAUSE_CASES);
-  const [activeCase, setActiveCase] = useState<RootCauseCase>(cases[0] || MOCK_ROOT_CAUSE_CASES[0]);
+  const [activeCase, setActiveCase] = useState<RootCauseCase | null>(cases[0] || null);
   const [activeTab, setActiveTab] = useState<'5why' | 'fishbone'>('5why');
 
   // Subview State
@@ -103,15 +103,20 @@ export function RootCauseAnalysisView() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // Keep details subview synced if cases update
+  // Keep details subview & activeCase synced if cases update
   React.useEffect(() => {
+    if (cases.length === 0) {
+      setActiveCase(null);
+    } else if (!activeCase || !cases.some((c) => c.id === activeCase.id)) {
+      setActiveCase(cases[0]);
+    }
     if (subView.type === 'details') {
       const refreshed = cases.find((c) => c.id === subView.rcaCase.id);
       if (refreshed && refreshed !== subView.rcaCase) {
         setSubView({ type: 'details', rcaCase: refreshed });
       }
     }
-  }, [cases]);
+  }, [cases, activeCase, subView]);
 
   // KPIs
   const totalCount = cases.length;
@@ -547,6 +552,7 @@ export function RootCauseAnalysisView() {
           </div>
 
           {/* Featured Case Header Card */}
+          {activeCase ? (
           <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
               <div>
@@ -706,6 +712,11 @@ export function RootCauseAnalysisView() {
               </div>
             )}
           </div>
+          ) : (
+            <div className="bg-white rounded-2xl p-8 border border-slate-200 shadow-xs text-center text-xs text-slate-500">
+              No Root Cause Investigation records yet. Click <strong>New RCA Investigation</strong> to log your first 5-Why / Fishbone analysis.
+            </div>
+          )}
 
           <SwitchToListBanner
             label="Open RCA Investigation Cases Table"

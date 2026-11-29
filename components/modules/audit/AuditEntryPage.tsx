@@ -518,7 +518,11 @@ export function AuditEntryPage({
   const [isSubSupplierModalOpen, setIsSubSupplierModalOpen] = useState(false);
   const [selectedSubSupplier, setSelectedSubSupplier] = useState<SubSupplier | null>(() => {
     if (initialAudit?.subSupplierId || initialAudit?.supplierName) {
-      const stored = typeof window !== 'undefined' ? localStorage.getItem('erp_sub_suppliers_v1') : null;
+      if (typeof window !== 'undefined' && localStorage.getItem('erp_zero_state') === 'true') return null;
+      const stored =
+        typeof window !== 'undefined'
+          ? localStorage.getItem('erp_module_sub_suppliers') || localStorage.getItem('erp_sub_suppliers_v1')
+          : null;
       const list: SubSupplier[] = stored ? JSON.parse(stored) : MOCK_SUB_SUPPLIERS;
       return (
         list.find(

@@ -1263,11 +1263,11 @@ export function AuditDetailsPage({
         entityId={audit.id}
         entityCode={audit.auditCode}
         moduleName="Quality Audits (ISO & Social Compliance)"
-        createdAt="2026-09-10T08:00:00.000Z"
+        createdAt={(audit as any).createdAt || audit.auditDate || '2026-09-10T08:00:00.000Z'}
         createdBy={audit.auditorName || 'Tania Ahmed'}
         createdByRole="LEAD_AUDITOR"
-        updatedAt={new Date().toISOString()}
-        updatedBy={audit.auditorName || 'Tania Ahmed'}
+        updatedAt={(audit as any).updatedAt || audit.auditDate}
+        updatedBy={(audit as any).updatedBy || audit.auditorName}
         updatedByRole="QA_MANAGER"
       />
       </div>

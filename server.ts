@@ -32,7 +32,8 @@ import { UserStorageManager } from './lib/auth/user-storage';
 import { resolveSessionSwitch } from './lib/auth/session-switch';
 import { RoleStorageManager } from './lib/auth/role-storage';
 import { erpStore } from './lib/db/store';
-import { Role, UserSession } from './lib/types/erp';
+import { normalizeEntityName } from './lib/services/audit-diff-utils';
+import { AuditLog, Role, UserSession } from './lib/types/erp';
 import fs from 'fs';
 import path from 'path';
 import { mysqlManager } from './lib/db/mysql-client';
@@ -533,6 +534,7 @@ app.prepare().then(() => {
 
   server.post('/api/auth/roles', requireAdmin, (req: Request, res: Response) => {
     try {
+      const requester = (req as AuthRequest).user;
       const result = RoleStorageManager.saveRole(req.body);
       if (!result.success || !result.role) {
         return res.status(400).json({ success: false, error: result.error });
@@ -541,8 +543,9 @@ app.prepare().then(() => {
         action: 'ROLE_UPSERTED',
         entity: 'RBAC',
         entityId: result.role.id,
-        performedBy: 'Super Administrator',
-        userRole: 'Super Admin',
+        performedBy: requester?.name || 'Super Administrator',
+        userRole: requester?.role || 'Super Admin',
+        userId: requester?.id,
         details: `Saved role "${result.role.name}" with permissions matrix`,
       });
       return res.json({ success: true, role: result.role });
@@ -553,6 +556,7 @@ app.prepare().then(() => {
 
   server.delete('/api/auth/roles', requireAdmin, (req: Request, res: Response) => {
     try {
+      const requester = (req as AuthRequest).user;
       const id = req.query.id as string;
       if (!id) {
         return res.status(400).json({ success: false, error: 'Role ID is required' });
@@ -565,8 +569,9 @@ app.prepare().then(() => {
         action: 'ROLE_DELETED',
         entity: 'RBAC',
         entityId: id,
-        performedBy: 'Super Administrator',
-        userRole: 'Super Admin',
+        performedBy: requester?.name || 'Super Administrator',
+        userRole: requester?.role || 'Super Admin',
+        userId: requester?.id,
         details: `Deleted role ${id}`,
       });
       return res.json({ success: true, message: 'Role deleted successfully.' });
@@ -1419,21 +1424,45 @@ app.prepare().then(() => {
   // 19. Universal Audit Logs: GET / POST
   server.get('/api/audit-logs', authenticateToken, async (req: Request, res: Response) => {
     try {
-      const entity = req.query.entity ? String(req.query.entity).toLowerCase() : null;
+      const entity = req.query.entity ? String(req.query.entity) : null;
       const entityId = req.query.entityId ? String(req.query.entityId) : null;
+      const entityCode = req.query.entityCode ? String(req.query.entityCode) : null;
       const search = req.query.search ? String(req.query.search).toLowerCase() : null;
       const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 200;
 
-      let logs = mysqlManager.getConnectedStatus() ? await mysqlManager.loadAuditLogs() : [];
-      if (!logs || logs.length === 0) {
-        logs = erpStore.getAuditLogs();
+      const mysqlLogs = mysqlManager.getConnectedStatus() ? await mysqlManager.loadAuditLogs() : [];
+      const storeLogs = erpStore.getAuditLogs();
+
+      const mergedMap = new Map<string, AuditLog>();
+      for (const l of mysqlLogs) {
+        mergedMap.set(l.id, l);
+      }
+      for (const l of storeLogs) {
+        const existing = mergedMap.get(l.id);
+        if (!existing || (!existing.changes?.length && l.changes?.length)) {
+          mergedMap.set(l.id, l);
+        }
       }
 
+      let logs = Array.from(mergedMap.values()).sort(
+        (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+      );
+
       if (entity) {
-        logs = logs.filter((l) => l.entity.toLowerCase() === entity);
+        const targetNorm = normalizeEntityName(entity);
+        logs = logs.filter((l) => normalizeEntityName(l.entity) === targetNorm);
       }
-      if (entityId) {
-        logs = logs.filter((l) => l.entityId === entityId || (l.entityCode && l.entityCode === entityId));
+      if (entityId || entityCode) {
+        const idLower = (entityId || '').toLowerCase();
+        const codeLower = (entityCode || '').toLowerCase();
+        logs = logs.filter((l) => {
+          const lId = (l.entityId || '').toLowerCase();
+          const lCode = (l.entityCode || '').toLowerCase();
+          return (
+            (idLower && (lId === idLower || lCode === idLower)) ||
+            (codeLower && (lId === codeLower || lCode === codeLower))
+          );
+        });
       }
       if (search) {
         logs = logs.filter(
@@ -1441,6 +1470,8 @@ app.prepare().then(() => {
             l.action.toLowerCase().includes(search) ||
             l.entity.toLowerCase().includes(search) ||
             l.performedBy.toLowerCase().includes(search) ||
+            (l.entityCode && l.entityCode.toLowerCase().includes(search)) ||
+            (l.moduleName && l.moduleName.toLowerCase().includes(search)) ||
             (l.details && l.details.toLowerCase().includes(search))
         );
       }
@@ -1460,13 +1491,17 @@ app.prepare().then(() => {
     try {
       const logData = req.body.log || req.body;
       const saved = erpStore.addAuditLog({
+        id: logData.id,
+        timestamp: logData.timestamp,
         action: logData.action || 'UPDATE',
         entity: logData.entity || 'GeneralEntity',
         entityId: logData.entityId || 'general',
         entityCode: logData.entityCode || logData.entityId,
         moduleName: logData.moduleName,
-        performedBy: req.user!.name,
-        userRole: req.user!.role,
+        performedBy: logData.performedBy || req.user!.name,
+        userRole: logData.userRole || req.user!.role,
+        userId: logData.userId || req.user!.id,
+        userAvatar: logData.userAvatar,
         details: logData.details || 'Operation registered.',
         changes: logData.changes,
         metadata: logData.metadata,

@@ -198,6 +198,12 @@ const STORAGE_KEY = 'erp_production_defects';
 export function getProductionDefects(): ProductionDefectItem[] {
   if (typeof window === 'undefined') return INITIAL_PRODUCTION_DEFECTS;
   try {
+    if (localStorage.getItem('erp_zero_state') === 'true') {
+      const rawZero = localStorage.getItem(STORAGE_KEY);
+      if (!rawZero) return [];
+      const parsedZero = JSON.parse(rawZero);
+      return Array.isArray(parsedZero) ? parsedZero : [];
+    }
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_PRODUCTION_DEFECTS));

@@ -21,6 +21,8 @@ import { Role } from '@/lib/types/erp';
 import { CommercialInquiryModal } from './CommercialInquiryModal';
 import { DemoTourModal } from './DemoTourModal';
 import { useErpFeedback } from '@/components/ui/ErpFeedbackProvider';
+import { getClientAuthHeaders } from '@/lib/auth/client-auth';
+import { clearBrowserErpDataCaches } from '@/lib/db/client-reset-utils';
 
 interface DemoSalesBarProps {
   onNavigateTab: (tab: any) => void;
@@ -107,26 +109,15 @@ export function DemoSalesBar({ onNavigateTab, onResetData }: DemoSalesBarProps) 
 
     setIsResetting(true);
     try {
-      // 1. Call database reset endpoint
+      // 1. Call database reset endpoint with auth headers
       await fetch('/api/database/reset', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getClientAuthHeaders(true),
         body: JSON.stringify({ mode: 'defaults' }),
       });
 
-      // 2. Clear demo modification flags in localStorage
-      if (typeof window !== 'undefined') {
-        const keysToRemove = [
-          'erp_buyer_orders_v1',
-          'erp_production_records',
-          'erp_inspections_v1',
-          'erp_module_data_overrides',
-          'erp_inventory_receive_records',
-          'erp_inventory_issue_records',
-          'erp_zero_state',
-        ];
-        keysToRemove.forEach((k) => localStorage.removeItem(k));
-      }
+      // 2. Clear demo modification caches in localStorage while preserving auth & appearance
+      clearBrowserErpDataCaches('defaults');
 
       if (onResetData) {
         onResetData();

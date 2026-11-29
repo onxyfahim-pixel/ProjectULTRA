@@ -755,6 +755,12 @@ export const INITIAL_AUDIT_QUESTIONS: ManagedAuditQuestion[] = [
 export function getStoredAuditTypes(): AuditTypeDefinition[] {
   if (typeof window === 'undefined') return INITIAL_AUDIT_TYPES;
   try {
+    if (localStorage.getItem('erp_zero_state') === 'true') {
+      const rawZero = localStorage.getItem(STORAGE_KEY_AUDIT_TYPES);
+      if (!rawZero) return [];
+      const parsedZero = JSON.parse(rawZero);
+      return Array.isArray(parsedZero) ? parsedZero : [];
+    }
     const raw = localStorage.getItem(STORAGE_KEY_AUDIT_TYPES);
     if (!raw) {
       localStorage.setItem(STORAGE_KEY_AUDIT_TYPES, JSON.stringify(INITIAL_AUDIT_TYPES));
@@ -782,6 +788,12 @@ export function saveStoredAuditTypes(types: AuditTypeDefinition[]): void {
 export function getStoredAuditQuestions(): ManagedAuditQuestion[] {
   if (typeof window === 'undefined') return INITIAL_AUDIT_QUESTIONS;
   try {
+    if (localStorage.getItem('erp_zero_state') === 'true') {
+      const rawZero = localStorage.getItem(STORAGE_KEY_AUDIT_QUESTIONS);
+      if (!rawZero) return [];
+      const parsedZero = JSON.parse(rawZero);
+      return Array.isArray(parsedZero) ? parsedZero : [];
+    }
     const raw = localStorage.getItem(STORAGE_KEY_AUDIT_QUESTIONS);
     if (!raw) {
       localStorage.setItem(STORAGE_KEY_AUDIT_QUESTIONS, JSON.stringify(INITIAL_AUDIT_QUESTIONS));

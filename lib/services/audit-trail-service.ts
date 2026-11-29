@@ -7,6 +7,14 @@
 
 import { AuditLog, RecordChangeDiff, RecordViewEntry, RecordViewStats } from '@/lib/types/erp';
 import { INITIAL_AUDIT_LOGS } from '@/lib/db/mock-data';
+import {
+  normalizeEntityName,
+  diffRecordFields,
+  getModuleMeta,
+  getRecordCode,
+} from './audit-diff-utils';
+
+export { normalizeEntityName, diffRecordFields, getModuleMeta, getRecordCode };
 
 const STORAGE_KEYS = {
   AUDIT_LOGS: 'erp_universal_audit_logs_v1',
@@ -17,136 +25,23 @@ const STORAGE_KEYS = {
 export const AUDIT_LOGS_UPDATED_EVENT = 'erp_audit_logs_updated';
 export const RECORD_VIEWS_UPDATED_EVENT = 'erp_record_views_updated';
 
-const ENTITY_ALIAS_MAP: Record<string, string> = {
-  buyerorder: 'BuyerOrder',
-  audit: 'QualityAudit',
-  qualityaudit: 'QualityAudit',
-  capa: 'CapaItem',
-  capaitem: 'CapaItem',
-  calibration: 'CalibrationDevice',
-  calibrationdevice: 'CalibrationDevice',
-  complaint: 'CustomerComplaint',
-  customercomplaint: 'CustomerComplaint',
-  defect: 'DefectDefinition',
-  defectdefinition: 'DefectDefinition',
-  inspection: 'InspectionRecord',
-  inspectionrecord: 'InspectionRecord',
-  inventory: 'InventoryItem',
-  inventoryitem: 'InventoryItem',
-  production: 'ProductionOrder',
-  productionorder: 'ProductionOrder',
-  productionrecord: 'ProductionOrder',
-  subsupplier: 'SubSupplier',
-  ppmmeeting: 'PpmMeeting',
-  machine: 'MachineAsset',
-  machineasset: 'MachineAsset',
-  machinery: 'MachineAsset',
-  breakdown: 'BreakdownReport',
-  breakdownreport: 'BreakdownReport',
-  preventive: 'PreventiveMaintenance',
-  preventivemaintenance: 'PreventiveMaintenance',
-  certificate: 'FactoryCertificate',
-  factorycertificate: 'FactoryCertificate',
-  notice: 'CommunicationNotice',
-  communicationnotice: 'CommunicationNotice',
-  documentcontrol: 'DocumentControlISO',
-  documentcontroliso: 'DocumentControlISO',
-  events: 'CompanyEventsAudits',
-  companyeventsaudits: 'CompanyEventsAudits',
-  incomingqc: 'IncomingQC',
-  jobdescription: 'JobDescriptions',
-  jobdescriptions: 'JobDescriptions',
-  kpi: 'KPIManagement',
-  kpimanagement: 'KPIManagement',
-  meetingminutes: 'MeetingMinutes',
-  organogram: 'FactoryOrganogram',
-  factoryorganogram: 'FactoryOrganogram',
-  procedure: 'StandardProcedures',
-  standardprocedures: 'StandardProcedures',
-  processflow: 'ProcessEngineeringFlows',
-  processengineeringflows: 'ProcessEngineeringFlows',
-  qualitygoal: 'QualityObjectivesGoals',
-  qualitygoals: 'QualityObjectivesGoals',
-  qualityobjectivesgoals: 'QualityObjectivesGoals',
-  qualitymanual: 'QualityManual',
-  riskassessment: 'StyleRiskAssessment',
-  styleriskassessment: 'StyleRiskAssessment',
-  rca: 'RootCauseAnalysis',
-  rootcauseanalysis: 'RootCauseAnalysis',
-  sop: 'StandardOperatingProcedures',
-  standardoperatingprocedures: 'StandardOperatingProcedures',
-  testing: 'LabTestingFabricTests',
-  labtestingfabrictests: 'LabTestingFabricTests',
-  texpedia: 'TexpediaKnowledgeBase',
-  texpediaknowledgebase: 'TexpediaKnowledgeBase',
-  traceability: 'BatchTraceability',
-  batchtraceability: 'BatchTraceability',
-  training: 'TrainingSkillMatrix',
-  trainingskillmatrix: 'TrainingSkillMatrix',
-  planning: 'PlanningIE',
-  planningie: 'PlanningIE',
-};
-
-export function normalizeEntityName(entity?: string): string {
-  if (!entity) return '';
-  const cleaned = entity.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
-  return ENTITY_ALIAS_MAP[cleaned] || entity;
+function resolveClientUserFallback(): { id?: string; name?: string; role?: string; avatarUrl?: string } | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem('erp_user_profile');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && parsed.name) {
+      return {
+        id: parsed.id,
+        name: parsed.name,
+        role: parsed.role,
+        avatarUrl: parsed.avatarUrl,
+      };
+    }
+  } catch {}
+  return null;
 }
-
-// Friendly labels for common ERP fields in change diffs
-const FIELD_LABEL_MAP: Record<string, string> = {
-  status: 'Status',
-  orderQuantity: 'Order Quantity (pcs)',
-  fobPrice: 'FOB Price (USD)',
-  currency: 'Currency',
-  shipDate: 'Ship Date / CRD',
-  cuttingStartDate: 'Cutting Start Date',
-  styleNumber: 'Style Number',
-  styleDescription: 'Style Description',
-  buyerName: 'Buyer Name',
-  buyer: 'Buyer Name',
-  brand: 'Brand',
-  season: 'Season',
-  qualityStandard: 'Quality Standard',
-  merchandiserName: 'Merchandiser',
-  smv: 'SMV (Standard Minute Value)',
-  productionTarget: 'Target Output Quantity',
-  targetQuantity: 'Target Quantity (pcs)',
-  completedQuantity: 'Completed Output (pcs)',
-  sewingLine: 'Sewing / Floor Line',
-  lineId: 'Line ID',
-  section: 'Production Section',
-  shift: 'Shift',
-  dueDate: 'Due Date',
-  defectRate: 'Defect Rate (%)',
-  dhuRate: 'DHU Rate (%)',
-  rftRate: 'RFT Rate (%)',
-  efficiencyPercent: 'Efficiency (%)',
-  totalDefects: 'Total Defects Count',
-  rejectQuantity: 'Reject Quantity (pcs)',
-  quantityMeters: 'Stock Quantity (Meters)',
-  rollCount: 'Roll Count',
-  qualityGrade: 'Quality Grade',
-  stockStatus: 'Stock Status',
-  warehouseLocation: 'Warehouse Location',
-  batchLotNumber: 'Batch / Lot Number',
-  unitCost: 'Unit Cost (USD)',
-  sampleSize: 'AQL Sample Size',
-  passCount: 'Pass Count',
-  defectCount: 'Defect Count',
-  majorDefects: 'Major Defects',
-  minorDefects: 'Minor Defects',
-  criticalDefects: 'Critical Defects',
-  inspectorName: 'Auditor / Inspector',
-  rootCause: 'Root Cause (RCA)',
-  correctiveAction: 'Corrective Action Plan',
-  preventiveAction: 'Preventive Action',
-  assignedTo: 'Assigned Specialist',
-  priority: 'Priority Level',
-  remarks: 'Remarks / Notes',
-  score: 'Audit Score (%)',
-  grade: 'Audit Grade',
-};
 
 // Initial realistic audit seeds for standard ERP entities across modules
 const SEED_AUDIT_LOGS: AuditLog[] = [
@@ -320,133 +215,6 @@ function saveStoredViewsMap(map: Record<string, RecordViewStats>): void {
 }
 
 /**
- * Universal diff generator: Compares two versions of an object and extracts human-readable field diffs
- */
-export function diffRecordFields(
-  oldRecord: Record<string, any> | null | undefined,
-  newRecord: Record<string, any> | null | undefined,
-  ignoredKeys: string[] = ['id', 'updatedAt', 'lastModifiedAt', 'viewCount', 'views', 'auditTrail']
-): RecordChangeDiff[] {
-  if (!oldRecord && !newRecord) return [];
-
-  const isEmpty = (v: any) => v === undefined || v === null || v === '';
-  const formatVal = (v: any): string | number | boolean | null => {
-    if (v === undefined || v === null) return null;
-    if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return v;
-    if (Array.isArray(v)) return `${v.length} item(s)`;
-    try {
-      const s = JSON.stringify(v);
-      return s.length > 80 ? `${s.slice(0, 77)}...` : s;
-    } catch {
-      return String(v);
-    }
-  };
-
-  if (!oldRecord && newRecord) {
-    return Object.entries(newRecord)
-      .filter(([k, v]) => !ignoredKeys.includes(k) && !isEmpty(v) && typeof v !== 'object')
-      .map(([k, v]) => ({
-        field: k,
-        fieldLabel: FIELD_LABEL_MAP[k] || formatFieldLabel(k),
-        oldValue: null,
-        newValue: v,
-      }));
-  }
-  if (oldRecord && !newRecord) {
-    return [
-      {
-        field: 'status',
-        fieldLabel: 'Status',
-        oldValue: oldRecord.status || 'ACTIVE',
-        newValue: 'DELETED',
-      },
-    ];
-  }
-
-  const diffs: RecordChangeDiff[] = [];
-
-  const compareObjects = (objOld: Record<string, any>, objNew: Record<string, any>, prefix: string, depth: number) => {
-    const allKeys = Array.from(new Set([...Object.keys(objOld || {}), ...Object.keys(objNew || {})]));
-
-    for (const key of allKeys) {
-      const fullKey = prefix ? `${prefix}.${key}` : key;
-      if (ignoredKeys.includes(key) || ignoredKeys.includes(fullKey)) continue;
-
-      const oldVal = objOld?.[key];
-      const newVal = objNew?.[key];
-
-      if (isEmpty(oldVal) && isEmpty(newVal)) continue;
-
-      const label = FIELD_LABEL_MAP[key] || FIELD_LABEL_MAP[fullKey] || formatFieldLabel(fullKey.replace(/\./g, ' '));
-
-      if (typeof oldVal !== 'object' && typeof newVal !== 'object') {
-        if (oldVal !== newVal) {
-          diffs.push({
-            field: fullKey,
-            fieldLabel: label,
-            oldValue: oldVal ?? null,
-            newValue: newVal ?? null,
-          });
-        }
-      } else if (Array.isArray(oldVal) || Array.isArray(newVal)) {
-        const sOld = JSON.stringify(oldVal ?? []);
-        const sNew = JSON.stringify(newVal ?? []);
-        if (sOld !== sNew) {
-          const oldArr = Array.isArray(oldVal) ? oldVal : [];
-          const newArr = Array.isArray(newVal) ? newVal : [];
-          const isPrimitiveArr =
-            oldArr.every((x) => typeof x !== 'object') && newArr.every((x) => typeof x !== 'object');
-          if (isPrimitiveArr && oldArr.length <= 5 && newArr.length <= 5) {
-            diffs.push({
-              field: fullKey,
-              fieldLabel: label,
-              oldValue: oldArr.length ? oldArr.join(', ') : 'None',
-              newValue: newArr.length ? newArr.join(', ') : 'None',
-            });
-          } else {
-            diffs.push({
-              field: fullKey,
-              fieldLabel: label,
-              oldValue: `${oldArr.length} item(s)`,
-              newValue:
-                oldArr.length === newArr.length
-                  ? `${newArr.length} item(s) (Modified)`
-                  : `${newArr.length} item(s)`,
-            });
-          }
-        }
-      } else {
-        // Nested plain object (e.g. approval, specs, dimensions)
-        const sOld = JSON.stringify(oldVal ?? null);
-        const sNew = JSON.stringify(newVal ?? null);
-        if (sOld !== sNew) {
-          if (depth < 2 && oldVal && newVal && typeof oldVal === 'object' && typeof newVal === 'object') {
-            compareObjects(oldVal, newVal, fullKey, depth + 1);
-          } else {
-            diffs.push({
-              field: fullKey,
-              fieldLabel: label,
-              oldValue: formatVal(oldVal),
-              newValue: formatVal(newVal),
-            });
-          }
-        }
-      }
-    }
-  };
-
-  compareObjects(oldRecord || {}, newRecord || {}, '', 0);
-  return diffs;
-}
-
-function formatFieldLabel(camelCase: string): string {
-  return camelCase
-    .replace(/([A-Z])/g, ' $1')
-    .replace(/^./, (str) => str.toUpperCase())
-    .trim();
-}
-
-/**
  * Record a View on an entity record.
  * Tracks view count, viewer metadata, and records a debounced VIEW audit event.
  */
@@ -498,17 +266,20 @@ export function trackEntityView(
     return { viewCount: 1 };
   }
 
-  const key = `${entity}:${entityId}`;
+  const canonicalEntity = normalizeEntityName(entity);
+  const key = `${canonicalEntity}:${entityId}`;
+  const legacyKey = `${entity}:${entityId}`;
   const viewsMap = getStoredViewsMap();
-  const existing = viewsMap[key] || {
+  const existing = viewsMap[key] || viewsMap[legacyKey] || {
     viewCount: 0,
     history: [],
   };
 
+  const clientUser = resolveClientUserFallback();
   const nowISO = new Date().toISOString();
-  const userName = user?.name || 'Authorized User';
-  const userRole = user?.role || 'VIEWER';
-  const userId = user?.id || 'usr_current';
+  const userName = user?.name || clientUser?.name || 'Authorized User';
+  const userRole = user?.role || clientUser?.role || 'VIEWER';
+  const userId = user?.id || clientUser?.id || 'usr_current';
 
   const newViewEntry: RecordViewEntry = {
     userId,
@@ -534,7 +305,7 @@ export function trackEntityView(
   const currentLogs = getStoredAuditLogs();
   const recentSameView = currentLogs.find(
     (l) =>
-      l.entity === entity &&
+      normalizeEntityName(l.entity) === canonicalEntity &&
       l.entityId === entityId &&
       l.action === 'VIEW' &&
       l.performedBy === userName &&
@@ -545,16 +316,16 @@ export function trackEntityView(
     const viewLog: AuditLog = {
       id: `view-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       action: 'VIEW',
-      entity,
+      entity: canonicalEntity,
       entityId,
       entityCode: entityCode || entityId,
-      moduleName: moduleName || entity,
+      moduleName: moduleName || getModuleMeta(canonicalEntity).moduleName,
       performedBy: userName,
       userRole,
       userId,
-      userAvatar: user?.avatarUrl,
+      userAvatar: user?.avatarUrl || clientUser?.avatarUrl,
       timestamp: nowISO,
-      details: `Viewed record ${entityCode || entityId} in ${moduleName || entity} module.`,
+      details: `Viewed record ${entityCode || entityId} in ${moduleName || canonicalEntity} module.`,
       metadata: {
         totalViews: updatedStats.viewCount,
       },
@@ -642,27 +413,31 @@ export function trackEntityCreate(
     };
   }
 
+  const canonicalEntity = normalizeEntityName(entity);
+  const clientUser = resolveClientUserFallback();
   const nowISO = new Date().toISOString();
-  const userName = user?.name || 'Administrator';
-  const userRole = user?.role || 'ADMIN';
-  const userId = user?.id || 'usr_current';
+  const userName = user?.name || clientUser?.name || 'Administrator';
+  const userRole = user?.role || clientUser?.role || 'ADMIN';
+  const userId = user?.id || clientUser?.id || 'usr_current';
 
   const changes = recordData ? diffRecordFields(null, recordData) : [];
+  const resolvedCode = entityCode || getRecordCode(recordData, entityId);
+  const resolvedModule = moduleName || getModuleMeta(canonicalEntity).moduleName;
 
   const newLog: AuditLog = {
     id: `audit-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     action: 'CREATE',
-    entity,
+    entity: canonicalEntity,
     entityId,
-    entityCode: entityCode || entityId,
-    moduleName: moduleName || entity,
+    entityCode: resolvedCode || entityId,
+    moduleName: resolvedModule,
     performedBy: userName,
     userRole,
     userId,
-    userAvatar: user?.avatarUrl,
+    userAvatar: user?.avatarUrl || clientUser?.avatarUrl,
     timestamp: nowISO,
-    details: details || `Created new ${moduleName || entity} record (${entityCode || entityId}).`,
-    changes: changes.slice(0, 15),
+    details: details || `Created new ${resolvedModule} record (${resolvedCode || entityId}).`,
+    changes: changes.slice(0, 20),
   };
 
   const currentLogs = getStoredAuditLogs();
@@ -760,12 +535,16 @@ export function trackEntityUpdate(
     };
   }
 
+  const canonicalEntity = normalizeEntityName(entity);
+  const clientUser = resolveClientUserFallback();
   const nowISO = new Date().toISOString();
-  const userName = user?.name || 'Administrator';
-  const userRole = user?.role || 'ADMIN';
-  const userId = user?.id || 'usr_current';
+  const userName = user?.name || clientUser?.name || 'Administrator';
+  const userRole = user?.role || clientUser?.role || 'ADMIN';
+  const userId = user?.id || clientUser?.id || 'usr_current';
 
   const changes = explicitChanges || diffRecordFields(oldRecord, newRecord);
+  const resolvedCode = entityCode || getRecordCode(newRecord || oldRecord, entityId);
+  const resolvedModule = moduleName || getModuleMeta(canonicalEntity).moduleName;
 
   // Check if status specifically changed
   let resolvedAction = action || 'UPDATE';
@@ -777,29 +556,31 @@ export function trackEntityUpdate(
 
   // Generate friendly details text summarizing the changes
   let summaryDetails = details;
-  if (!summaryDetails) {
-    if (changes.length > 0) {
-      const topDiffs = changes
-        .slice(0, 3)
-        .map((c) => `${c.fieldLabel}: ${c.oldValue ?? 'None'} → ${c.newValue}`)
-        .join(', ');
-      summaryDetails = `Updated ${entityCode || entityId}: ${topDiffs}${changes.length > 3 ? ` (+${changes.length - 3} more)` : ''}`;
-    } else {
-      summaryDetails = `Updated ${moduleName || entity} record (${entityCode || entityId}).`;
+  if (changes.length > 0) {
+    const topDiffs = changes
+      .slice(0, 3)
+      .map((c) => `${c.fieldLabel}: ${c.oldValue ?? 'None'} → ${c.newValue}`)
+      .join(', ');
+    if (!summaryDetails) {
+      summaryDetails = `Updated ${resolvedCode || entityId}: ${topDiffs}${changes.length > 3 ? ` (+${changes.length - 3} more)` : ''}`;
+    } else if (!summaryDetails.includes('→')) {
+      summaryDetails = `${summaryDetails} — ${topDiffs}${changes.length > 3 ? ` (+${changes.length - 3} more)` : ''}`;
     }
+  } else if (!summaryDetails) {
+    summaryDetails = `Updated ${resolvedModule} record (${resolvedCode || entityId}).`;
   }
 
   const newLog: AuditLog = {
     id: `audit-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     action: resolvedAction,
-    entity,
+    entity: canonicalEntity,
     entityId,
-    entityCode: entityCode || entityId,
-    moduleName: moduleName || entity,
+    entityCode: resolvedCode || entityId,
+    moduleName: resolvedModule,
     performedBy: userName,
     userRole,
     userId,
-    userAvatar: user?.avatarUrl,
+    userAvatar: user?.avatarUrl || clientUser?.avatarUrl,
     timestamp: nowISO,
     details: summaryDetails,
     changes,
@@ -887,24 +668,28 @@ export function trackEntityDelete(
     };
   }
 
+  const canonicalEntity = normalizeEntityName(entity);
+  const clientUser = resolveClientUserFallback();
   const nowISO = new Date().toISOString();
-  const userName = user?.name || 'Administrator';
-  const userRole = user?.role || 'ADMIN';
-  const userId = user?.id || 'usr_current';
+  const userName = user?.name || clientUser?.name || 'Administrator';
+  const userRole = user?.role || clientUser?.role || 'ADMIN';
+  const userId = user?.id || clientUser?.id || 'usr_current';
+  const resolvedCode = entityCode || getRecordCode(deletedRecord, entityId);
+  const resolvedModule = moduleName || getModuleMeta(canonicalEntity).moduleName;
 
   const newLog: AuditLog = {
     id: `audit-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     action: 'DELETE',
-    entity,
+    entity: canonicalEntity,
     entityId,
-    entityCode: entityCode || entityId,
-    moduleName: moduleName || entity,
+    entityCode: resolvedCode || entityId,
+    moduleName: resolvedModule,
     performedBy: userName,
     userRole,
     userId,
-    userAvatar: user?.avatarUrl,
+    userAvatar: user?.avatarUrl || clientUser?.avatarUrl,
     timestamp: nowISO,
-    details: details || `Deleted ${moduleName || entity} record (${entityCode || entityId}).`,
+    details: details || `Deleted ${resolvedModule} record (${resolvedCode || entityId}).`,
     changes: [
       {
         field: 'status',
@@ -986,6 +771,7 @@ export async function syncEntityAuditLogs(entity: string, entityId: string, enti
           .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
           .slice(0, 500);
         localStorage.setItem(STORAGE_KEYS.AUDIT_LOGS, JSON.stringify(merged));
+        window.dispatchEvent(new CustomEvent(AUDIT_LOGS_UPDATED_EVENT, { detail: merged }));
       }
     }
   } catch {}
@@ -996,9 +782,11 @@ export async function syncEntityAuditLogs(entity: string, entityId: string, enti
  * Get View Stats for a specific entity ID.
  */
 export function getViewStatsForEntity(entity: string, entityId: string): RecordViewStats {
-  const key = `${entity}:${entityId}`;
+  const canonicalEntity = normalizeEntityName(entity);
+  const key = `${canonicalEntity}:${entityId}`;
+  const legacyKey = `${entity}:${entityId}`;
   const viewsMap = getStoredViewsMap();
-  const found = viewsMap[key];
+  const found = viewsMap[key] || viewsMap[legacyKey];
   if (found) return found;
 
   // Fallback defaults if record exists but not tracked yet

@@ -25,6 +25,7 @@ import {
 } from '@/lib/types/machine-maintenance';
 import { printBreakdownWorkOrder } from './machine-maintenance-export-utils';
 import { trackEntityView } from '@/lib/services/audit-trail-service';
+import { RecordAuditHistory } from '@/components/ui/RecordAuditHistory';
 import { useErpAuth } from '@/hooks/use-erp-auth';
 import { useModulePermission } from '@/hooks/use-module-permission';
 
@@ -279,6 +280,19 @@ export function BreakdownDetailsPage({
           </p>
         </div>
       )}
+
+      {/* Record Audit Trail & Change History */}
+      <RecordAuditHistory
+        entity="BreakdownRepair"
+        entityId={record.id}
+        entityCode={record.breakdownTicket}
+        moduleName="Machine Maintenance Management"
+        data={record}
+        createdAt={(record as any).createdAt || record.downtimeStart}
+        createdBy={(record as any).createdBy || record.assignedMechanic || 'Maintenance Engineer'}
+        updatedAt={(record as any).updatedAt}
+        updatedBy={(record as any).updatedBy || record.verifiedBy || record.assignedMechanic}
+      />
       </div>
     </div>
   );

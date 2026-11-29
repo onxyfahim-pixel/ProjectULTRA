@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   AlertTriangle,
@@ -17,8 +17,10 @@ import {
   Mail,
   Tag,
   Search,
+  Link2,
 } from 'lucide-react';
-import { CustomerComplaint } from '@/lib/types/modules';
+import { CustomerComplaint, BuyerOrder, BuyerProfile } from '@/lib/types/modules';
+import { getClientAuthHeaders } from '@/lib/auth/client-auth';
 
 interface AddComplaintModalProps {
   isOpen: boolean;
@@ -68,7 +70,56 @@ export function AddComplaintModal({
     settlementType: initialData?.settlementType || 'RE_SCREENING',
   }));
 
+  const [liveOrders, setLiveOrders] = useState<BuyerOrder[]>([]);
+  const [liveBuyerNames, setLiveBuyerNames] = useState<string[]>(BUYER_OPTIONS);
+
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+    if (localStorage.getItem('erp_zero_state') === 'true') {
+      setLiveOrders([]);
+      return;
+    }
+    try {
+      const rawOrders = localStorage.getItem('erp_buyer_orders_v1') || localStorage.getItem('erp_buyer_orders');
+      if (rawOrders) {
+        const parsed = JSON.parse(rawOrders);
+        if (Array.isArray(parsed)) setLiveOrders(parsed);
+      }
+      const rawBuyers = localStorage.getItem('erp_module_erp_buyers_list') || localStorage.getItem('erp_buyer_profiles_v1');
+      if (rawBuyers) {
+        const parsedBuyers: BuyerProfile[] = JSON.parse(rawBuyers);
+        if (Array.isArray(parsedBuyers) && parsedBuyers.length > 0) {
+          setLiveBuyerNames(Array.from(new Set([...parsedBuyers.map((b) => b.name), ...BUYER_OPTIONS])));
+        }
+      }
+    } catch {}
+
+    fetch('/api/buyer-orders', { headers: getClientAuthHeaders() })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (Array.isArray(json?.orders)) {
+          setLiveOrders(json.orders);
+          const names = Array.from(new Set([...json.orders.map((o: BuyerOrder) => o.buyerName), ...BUYER_OPTIONS]));
+          setLiveBuyerNames(names);
+        }
+      })
+      .catch(() => {});
+  }, [isOpen]);
+
   if (!isOpen) return null;
+
+  const handleSelectLinkedOrder = (po: string) => {
+    const found = liveOrders.find((o) => o.orderNumber === po);
+    if (!found) return;
+    setFormData((prev) => ({
+      ...prev,
+      poNumber: found.orderNumber,
+      buyerName: found.buyerName,
+      brand: found.brand || prev.brand,
+      styleNumber: found.styleNumber,
+      styleDescription: found.styleDescription || prev.styleDescription,
+    }));
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,6 +165,27 @@ export function AddComplaintModal({
               </h4>
             </div>
 
+            {liveOrders.length > 0 && (
+              <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-blue-800">
+                  <Link2 className="w-4 h-4 text-blue-600 shrink-0" />
+                  <span>Link Existing Buyer Order (Auto-Fills Buyer, PO &amp; Style):</span>
+                </div>
+                <select
+                  value={liveOrders.some((o) => o.orderNumber === formData.poNumber) ? formData.poNumber : ''}
+                  onChange={(e) => handleSelectLinkedOrder(e.target.value)}
+                  className="px-3 py-1.5 rounded-lg bg-white border border-blue-300 text-xs font-mono font-bold text-slate-900 cursor-pointer min-w-[240px]"
+                >
+                  <option value="">-- Select Active PO ({liveOrders.length} Available) --</option>
+                  {liveOrders.map((ord) => (
+                    <option key={ord.id} value={ord.orderNumber}>
+                      {ord.orderNumber} • {ord.buyerName} ({ord.styleNumber})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 mb-1">
@@ -137,7 +209,10 @@ export function AddComplaintModal({
                   onChange={(e) => setFormData({ ...formData, buyerName: e.target.value })}
                   className="w-full px-3 py-1.5 text-xs rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-medium focus:outline-hidden focus:ring-2 focus:ring-blue-500 cursor-pointer"
                 >
-                  {BUYER_OPTIONS.map((b) => (
+                  {formData.buyerName && !liveBuyerNames.includes(formData.buyerName) && (
+                    <option value={formData.buyerName}>{formData.buyerName}</option>
+                  )}
+                  {liveBuyerNames.map((b) => (
                     <option key={b} value={b}>
                       {b}
                     </option>

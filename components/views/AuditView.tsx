@@ -550,10 +550,10 @@ export function AuditView() {
         audit={subView.audit}
         onBack={() => setSubView({ type: 'none' })}
         onEdit={(auditToEdit) => setSubView({ type: 'edit', audit: auditToEdit })}
+        onUpdateAudit={handleSaveAudit}
         onDelete={(auditToDelete) => {
           handleDeleteAudit(auditToDelete);
         }}
-        onUpdateAudit={handleSaveAudit}
         showToast={showToast}
       />
     );

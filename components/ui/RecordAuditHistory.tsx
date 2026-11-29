@@ -119,12 +119,14 @@ export function RecordAuditHistory({
 
     window.addEventListener(AUDIT_LOGS_UPDATED_EVENT, handleLogsUpdate);
     window.addEventListener(RECORD_VIEWS_UPDATED_EVENT, handleViewsUpdate);
+    window.addEventListener('erp_live_reconnected', handleLogsUpdate);
 
     return () => {
       window.removeEventListener(AUDIT_LOGS_UPDATED_EVENT, handleLogsUpdate);
       window.removeEventListener(RECORD_VIEWS_UPDATED_EVENT, handleViewsUpdate);
+      window.removeEventListener('erp_live_reconnected', handleLogsUpdate);
     };
-  }, [entity, entityId, entityCode, moduleName, user?.name]);
+  }, [entity, entityId, entityCode, moduleName, user?.name, user?.id, propUpdated]);
 
   // Derive creation trace
   const creationTrace = useMemo(() => {
@@ -493,11 +495,15 @@ export function RecordAuditHistory({
                                   </span>
                                   <div className="flex items-center gap-1.5 shrink-0 font-mono">
                                     <span className="text-rose-600 dark:text-rose-400 line-through text-[10px]">
-                                      {ch.oldValue ?? 'None'}
+                                      {ch.oldValue !== null && ch.oldValue !== undefined && ch.oldValue !== ''
+                                        ? String(ch.oldValue)
+                                        : 'None'}
                                     </span>
                                     <ArrowRight className="w-2.5 h-2.5 text-slate-400" />
                                     <span className="text-emerald-600 dark:text-emerald-400 font-bold text-[10px]">
-                                      {ch.newValue}
+                                      {ch.newValue !== null && ch.newValue !== undefined && ch.newValue !== ''
+                                        ? String(ch.newValue)
+                                        : 'Cleared'}
                                     </span>
                                   </div>
                                 </div>

@@ -95,6 +95,7 @@ export async function POST(req: NextRequest) {
       performedBy: logData.performedBy || user.name,
       userRole: logData.userRole || user.role,
       userId: logData.userId || user.id,
+      userAvatar: logData.userAvatar,
       details: logData.details || 'User operation registered.',
       changes: logData.changes,
       metadata: logData.metadata,

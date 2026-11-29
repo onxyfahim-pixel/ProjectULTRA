@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -236,6 +236,72 @@ export function CapaEntryPage({
 
   // Hidden file inputs for local image upload
   const fileInputRefs = useRef<{ [key: string]: HTMLInputElement | null }>({});
+
+  // Live Cross-Module Source Options (Audits, Customer Complaints, Sub-Suppliers, Inspections, Buyer Orders)
+  const [sourceOptions, setSourceOptions] = useState<{ code: string; label: string }[]>([]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || localStorage.getItem('erp_zero_state') === 'true') {
+      setSourceOptions([]);
+      return;
+    }
+    const token = localStorage.getItem('erp_token');
+    const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+
+    let endpoint = '/api/modules/audit_records';
+    if (source === 'CUSTOMER_COMPLAINT') endpoint = '/api/modules/customer_complaints';
+    else if (source === 'SUPPLIER') endpoint = '/api/modules/sub_suppliers';
+    else if (source === 'QUALITY_INSPECTION') endpoint = '/api/qms/inspections';
+    else if (source === 'LINE_REJECTION' || source === 'PROCESS_AUDIT') endpoint = '/api/production-records';
+
+    fetch(endpoint, { headers })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (!json || json.isZeroState) {
+          setSourceOptions([]);
+          return;
+        }
+        const rawList: any[] = Array.isArray(json.data)
+          ? json.data
+          : Array.isArray(json.records)
+            ? json.records
+            : [];
+        const mapped = rawList
+          .map((item) => {
+            if (source === 'CUSTOMER_COMPLAINT') {
+              return {
+                code: item.complaintNumber,
+                label: `${item.complaintNumber} • ${item.buyerName} (${item.poNumber})`,
+              };
+            }
+            if (source === 'SUPPLIER') {
+              return {
+                code: item.code || item.name,
+                label: `${item.code || 'SUP'} • ${item.name}`,
+              };
+            }
+            if (source === 'QUALITY_INSPECTION') {
+              return {
+                code: item.inspectionCode,
+                label: `${item.inspectionCode} • ${item.orderNumber || item.styleNumber} (${item.status})`,
+              };
+            }
+            if (source === 'LINE_REJECTION' || source === 'PROCESS_AUDIT') {
+              return {
+                code: `${item.orderNumber} (${item.sewingLine})`,
+                label: `${item.orderNumber} • ${item.sewingLine} (${item.styleNumber || item.styleName})`,
+              };
+            }
+            return {
+              code: item.auditCode,
+              label: `${item.auditCode} • ${item.standard} (${item.auditeeDepartment || item.supplierName || 'Plant'})`,
+            };
+          })
+          .filter((x) => Boolean(x.code));
+        setSourceOptions(mapped);
+      })
+      .catch(() => {});
+  }, [source]);
 
   // ────────────────── ISSUE MANAGEMENT HANDLERS ────────────────── //
 
@@ -684,13 +750,31 @@ export function CapaEntryPage({
               <label className="block font-semibold text-slate-700 mb-1">
                 Source Document Reference
               </label>
-              <input
-                type="text"
-                value={sourceReference}
-                onChange={(e) => setSourceReference(e.target.value)}
-                placeholder="e.g. AUD-INT-2026-09, CLM-089"
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 font-mono text-xs focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-              />
+              <div className="space-y-1.5">
+                {sourceOptions.length > 0 && (
+                  <select
+                    value={sourceOptions.some((o) => o.code === sourceReference) ? sourceReference : ''}
+                    onChange={(e) => {
+                      if (e.target.value) setSourceReference(e.target.value);
+                    }}
+                    className="w-full px-3 py-1.5 rounded-xl bg-blue-50/70 border border-blue-200 text-blue-900 font-semibold text-xs cursor-pointer"
+                  >
+                    <option value="">-- Quick-Link Existing {source.replace(/_/g, ' ')} Record --</option>
+                    {sourceOptions.map((opt) => (
+                      <option key={opt.code} value={opt.code}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <input
+                  type="text"
+                  value={sourceReference}
+                  onChange={(e) => setSourceReference(e.target.value)}
+                  placeholder="e.g. AUD-INT-2026-09, CLM-089"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 font-mono text-xs focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
             </div>
 
             <div>

@@ -1,153 +1,105 @@
-import { ProductionOrder, InspectionRecord } from '@/lib/types/erp';
-import { ProductionLine } from '@/lib/types/production-management';
-import {
-  getProductionLines,
-  getProductionSections,
-  getProductionUnits,
-} from '@/lib/db/production-management-store';
-import { getProductionRecords } from '@/lib/db/production-records-store';
-import { getStoredInspections } from '@/lib/db/wip-record-store';
+import { ProductionOrder } from '@/lib/types/erp';
+import { calculateRecordTargetQty } from '@/lib/db/production-records-store';
 import { DailyProductionReportRecord } from './daily-production-report-types';
+import {
+  loadLiveProductionReportInputs,
+  fetchLatestProductionRecordsFromServer,
+  enrichProductionRecordBase,
+  findMatchingLine,
+} from './production-report-shared';
 
 const DAILY_REPORT_STORAGE_KEY = 'erp_daily_production_reports_v1';
 
 /**
- * Synchronize Daily Production Report logically from:
- * 1. Active Managed Lines from Production & Quality Management Store (getProductionLines)
- * 2. Real Production Records & Hourly Logs (getProductionRecords)
- * 3. Floor Quality Audit & Inspection Logs (getStoredInspections)
+ * Synchronize Daily Production Report directly from all live Production & Quality records,
+ * enriched with managed line metadata and floor quality inspection audits.
  */
-export function syncDailyProductionReports(): DailyProductionReportRecord[] {
+export function syncDailyProductionReports(
+  sourceRecords?: ProductionOrder[]
+): DailyProductionReportRecord[] {
   if (typeof window === 'undefined') {
     return [];
   }
 
   try {
-    // 1. Get managed lines from management store (e.g. 8 sewing lines or all active lines)
-    const managedLines: ProductionLine[] = getProductionLines().filter(
-      (line) => line.status !== 'INACTIVE'
-    );
-    const productionOrders: ProductionOrder[] = getProductionRecords();
-    const inspections: InspectionRecord[] = getStoredInspections();
+    const { isZeroState, productionOrders, managedLines, inspections } =
+      loadLiveProductionReportInputs(sourceRecords);
 
-    const reportRows: DailyProductionReportRecord[] = managedLines.map((line, index) => {
-      // Find matching production order for this line
-      const lineCodeLower = (line.lineCode || '').toLowerCase().trim();
-      const lineNameLower = (line.name || '').toLowerCase().trim();
-      const lineIdLower = (line.id || '').toLowerCase().trim();
+    if (isZeroState) {
+      localStorage.setItem(DAILY_REPORT_STORAGE_KEY, JSON.stringify([]));
+      return [];
+    }
 
-      const matchingOrder = productionOrders.find((po) => {
-        const poLineId = (po.lineId || '').toLowerCase().trim();
-        const poLineName = (po.sewingLine || '').toLowerCase().trim();
+    const reportRows: DailyProductionReportRecord[] = productionOrders.map((po, index) => {
+      const base = enrichProductionRecordBase(po, managedLines, inspections);
+      const matchedLine = findMatchingLine(po, managedLines);
 
-        if (poLineId && (poLineId === lineCodeLower || poLineId === lineIdLower)) return true;
-        if (poLineName && (poLineName === lineNameLower || poLineName.includes(lineNameLower) || lineNameLower.includes(poLineName))) return true;
-        if (lineCodeLower && poLineId && (poLineId.includes(lineCodeLower) || lineCodeLower.includes(poLineId))) return true;
-        return false;
-      });
-
-      // Find matching quality audit / inspection record from Quality module
-      const matchingInspection = inspections.find((insp) => {
-        if (matchingOrder && insp.orderNumber && matchingOrder.orderNumber && insp.orderNumber === matchingOrder.orderNumber) {
-          return true;
-        }
-        if (matchingOrder && insp.styleNumber && matchingOrder.styleNumber && insp.styleNumber === matchingOrder.styleNumber) {
-          return true;
-        }
-        const inspLine = (insp.sewingLine || insp.lineId || '').toLowerCase().trim();
-        if (inspLine && (inspLine === lineNameLower || inspLine === lineCodeLower || inspLine.includes(lineCodeLower))) {
-          return true;
-        }
-        return false;
-      });
-
-      // Line attributes from Management Tab
-      const unit = line.unitName || matchingOrder?.unit || 'Unit 01 (Dhaka Complex)';
-      const section = line.sectionName || matchingOrder?.section || 'Sewing Floor';
-      const lineTitle = line.name;
-
-      // Real hourly values for 15 hours
+      const hourlyReports = Array.isArray(po.hourlyReports) ? po.hourlyReports : [];
       const hours: number[] = new Array(15).fill(0);
-      let workingHour = 8;
-      let target = (line.targetCapacityPerHour || 140) * 8;
-      let production = 0;
-      let buyer = 'Scheduled';
-      let style = 'Line Standby / Setup';
-      let styleNumber: string | undefined = undefined;
-      let totalManpower = line.operatorCount || 48;
-      let qualityStatus: DailyProductionReportRecord['qualityStatus'] = 'IN_PROGRESS';
-      let qualityInspector = line.qualityController || 'Floor QC Auditor';
-      let supervisorName = line.lineChief || 'Line Supervisor';
-      let totalDefects = 0;
-      let dhuRate = 0;
-      let dateStr = new Date().toISOString().split('T')[0];
+      const workingHour = base.workingHour;
 
-      if (matchingOrder) {
-        dateStr = matchingOrder.recordDate || (matchingOrder.createdAt ? matchingOrder.createdAt.split('T')[0] : dateStr);
-        buyer = matchingOrder.buyer || buyer;
-        style = matchingOrder.styleName || style;
-        styleNumber = matchingOrder.styleNumber;
-        totalManpower = matchingOrder.operatorCount || line.operatorCount || 48;
-        supervisorName = matchingOrder.supervisorName || line.lineChief || supervisorName;
-        qualityInspector = matchingOrder.qualityInspector || line.qualityController || qualityInspector;
-        totalDefects = matchingOrder.totalDefects || 0;
-        dhuRate = matchingOrder.dhuRate ?? matchingOrder.defectRate ?? 0;
+      let sumTgt = 0;
+      let sumAct = 0;
 
-        if (matchingOrder.hourlyReports && matchingOrder.hourlyReports.length > 0) {
-          workingHour = matchingOrder.hourlyReports.length;
-          let sumTgt = 0;
-          let sumAct = 0;
+      if (hourlyReports.length > 0) {
+        hourlyReports.forEach((hr, hIdx) => {
+          const slotChecked = Number(hr.checkedQty) || 0;
+          const slotReject = Number(hr.rejectQty) || 0;
+          const slotOut =
+            hr.passedQty !== undefined && hr.passedQty !== null
+              ? Number(hr.passedQty) || 0
+              : hr.actual !== undefined && hr.actual !== null
+                ? Number(hr.actual) || 0
+                : Math.max(0, slotChecked - slotReject);
+          const slotTgt = Number(hr.targetQty ?? hr.target) || 0;
 
-          matchingOrder.hourlyReports.forEach((hr, idx) => {
-            if (idx < 15) {
-              const out = Number(hr.passedQty ?? (Number(hr.checkedQty || 0) - Number(hr.rejectQty || 0))) || 0;
-              hours[idx] = out;
-              sumAct += out;
-              sumTgt += Number(hr.targetQty) || 0;
-            }
-          });
-
-          target = sumTgt > 0 ? sumTgt : (matchingOrder.shiftTarget || target);
-          production = sumAct > 0 ? sumAct : (matchingOrder.completedQuantity || 0);
-        } else {
-          production = matchingOrder.completedQuantity || 0;
-          target = matchingOrder.shiftTarget || (matchingOrder.hourlyTarget ? matchingOrder.hourlyTarget * 8 : target);
-          // Distribute real completed quantity evenly across 8 hours if no hourly report array
-          const perHr = Math.round(production / 8);
-          for (let i = 0; i < 8; i++) {
-            hours[i] = perHr;
+          sumAct += slotOut;
+          sumTgt += slotTgt;
+          if (hIdx < 15) {
+            hours[hIdx] = slotOut;
           }
+        });
+      }
+
+      const production =
+        sumAct > 0 ? sumAct : Number(po.completedQuantity) || base.passedQty || 0;
+
+      if (hourlyReports.length === 0 && production > 0) {
+        const slots = Math.min(Math.max(workingHour, 1), 15);
+        const perHr = Math.floor(production / slots);
+        const rem = production % slots;
+        for (let i = 0; i < slots; i++) {
+          hours[i] = perHr + (i < rem ? 1 : 0);
         }
       }
 
-      // Quality Module cross-reference
-      if (matchingInspection) {
-        if (matchingInspection.status === 'REJECTED') qualityStatus = 'REJECTED';
-        else if (matchingInspection.status === 'CONDITIONAL_PASS') qualityStatus = 'PENDING';
-        else qualityStatus = 'PASSED';
-
-        if (matchingInspection.inspectorName) {
-          qualityInspector = matchingInspection.inspectorName;
-        }
-        if (matchingInspection.defectCount && totalDefects === 0) {
-          totalDefects = matchingInspection.defectCount;
-        }
-      } else if (matchingOrder) {
-        qualityStatus = matchingOrder.status === 'COMPLETED' ? 'PASSED' : 'IN_PROGRESS';
+      let target = 0;
+      if (sumTgt > 0) {
+        target = sumTgt;
+      } else if (po.shiftTarget && Number(po.shiftTarget) > 0) {
+        target = Number(po.shiftTarget);
+      } else if (po.hourlyTarget && Number(po.hourlyTarget) > 0) {
+        target = Number(po.hourlyTarget) * workingHour;
+      } else if (matchedLine?.targetCapacityPerHour && matchedLine.targetCapacityPerHour > 0) {
+        target = matchedLine.targetCapacityPerHour * workingHour;
+      } else {
+        target = calculateRecordTargetQty(po);
       }
 
+      const totalManpower = Number(po.operatorCount) || matchedLine?.operatorCount || 0;
       const shortExcess = production - target;
-      const achievePercent = target > 0 ? Number(((production / target) * 100).toFixed(1)) : 0;
+      const achievePercent =
+        target > 0 ? Number(((production / target) * 100).toFixed(1)) : 0;
 
       return {
-        id: `dpr-line-${line.id || index + 1}`,
-        date: dateStr,
-        unit,
-        section,
-        line: lineTitle,
-        buyer,
-        style,
-        styleNumber,
+        id: `dpr-${po.id || index + 1}`,
+        date: base.date,
+        unit: base.unit,
+        section: base.section,
+        line: base.line,
+        buyer: base.buyer,
+        style: base.style,
+        styleNumber: base.styleNumber,
         totalManpower,
         workingHour,
         target,
@@ -169,14 +121,14 @@ export function syncDailyProductionReports(): DailyProductionReportRecord[] {
         hour13: hours[12] || 0,
         hour14: hours[13] || 0,
         hour15: hours[14] || 0,
-        qualityStatus,
-        qualityInspector,
-        supervisorName,
-        totalDefects,
-        dhuRate,
-        sourceOrderId: matchingOrder?.id,
-        sourceOrderNumber: matchingOrder?.orderNumber,
-        lastSyncedAt: new Date().toISOString(),
+        qualityStatus: base.qualityStatus,
+        qualityInspector: base.qualityInspector,
+        supervisorName: base.supervisorName,
+        totalDefects: base.totalDefects,
+        dhuRate: base.dhuRate,
+        sourceOrderId: base.sourceOrderId,
+        sourceOrderNumber: po.orderNumber || undefined,
+        lastSyncedAt: base.lastSyncedAt,
       };
     });
 
@@ -186,6 +138,11 @@ export function syncDailyProductionReports(): DailyProductionReportRecord[] {
     console.error('Failed to sync Daily Production Report:', err);
     return [];
   }
+}
+
+export async function fetchAndSyncDailyProductionReports(): Promise<DailyProductionReportRecord[]> {
+  const fresh = await fetchLatestProductionRecordsFromServer();
+  return syncDailyProductionReports(fresh);
 }
 
 /**

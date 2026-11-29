@@ -445,11 +445,11 @@ export function ComplaintDetailsPage({
           entityId={complaint.id}
           entityCode={complaint.complaintNumber}
           moduleName="Customer Complaints"
-          createdAt="2026-09-25T10:00:00.000Z"
+          createdAt={(complaint as any).createdAt || (complaint as any).receivedDate || '2026-09-25T10:00:00.000Z'}
           createdBy={complaint.buyerName || 'Buyer Quality Representative'}
           createdByRole="BUYER_QA"
-          updatedAt={new Date().toISOString()}
-          updatedBy={complaint.assignedEngineer || 'Tanzim Ahmed'}
+          updatedAt={(complaint as any).updatedAt || (complaint as any).receivedDate}
+          updatedBy={(complaint as any).updatedBy || complaint.assignedEngineer}
           updatedByRole="CLAIMS_LEAD"
         />
       </div>

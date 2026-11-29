@@ -451,11 +451,11 @@ export function SubSupplierDetailsPage({
           entityId={supplier.id}
           entityCode={supplier.code || supplier.name}
           moduleName="Sub-Supplier Profiles & Audits"
-          createdAt="2026-07-15T08:00:00.000Z"
+          createdAt={(supplier as any).createdAt || '2026-07-15T08:00:00.000Z'}
           createdBy="Sourcing & Vendor Evaluation Team"
           createdByRole="SOURCING_MANAGER"
-          updatedAt={new Date().toISOString()}
-          updatedBy={supplier.contactPerson}
+          updatedAt={(supplier as any).updatedAt || supplier.lastAuditDate}
+          updatedBy={(supplier as any).updatedBy || supplier.contactPerson}
           updatedByRole="COMPLIANCE_LEAD"
         />
       </div>

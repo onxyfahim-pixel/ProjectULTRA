@@ -108,7 +108,7 @@ export function BuyerOrderView({
   });
   const [buyers, setBuyers] = useLiveModuleData<BuyerProfile[]>(
     'erp_buyers_list',
-    EMPTY_BUYER_PROFILES,
+    MOCK_BUYER_PROFILES,
     'erp_buyer_profiles_v1'
   );
 
@@ -458,6 +458,20 @@ export function BuyerOrderView({
           ...o,
           bomItems: updatedBom,
         };
+
+        trackEntityUpdate(
+          'BUYER_ORDER',
+          updatedOrder.id,
+          updatedOrder.orderNumber,
+          o,
+          updatedOrder,
+          {
+            userName: user?.name || record.receivedBy || 'Authorized Merchandiser',
+            userRole: user?.role || 'MERCHANDISER',
+            userId: user?.id,
+            summary: `Inwarded ${record.receivedQty} ${record.unit} (${record.grnNumber}) to BOM`,
+          }
+        );
 
         if (orderSubView.type === 'details' && orderSubView.order.id === o.id) {
           setOrderSubView({ type: 'details', order: updatedOrder });

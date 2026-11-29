@@ -56,12 +56,15 @@ export function AuditTrailsTab() {
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data.logs) && data.logs.length > 0) {
-          // Merge API logs with local stored logs for completeness
+          // Merge API logs with local stored logs, preferring entries that have detailed field diffs
           const local = getStoredAuditLogs();
           const map = new Map<string, AuditLog>();
-          data.logs.forEach((l: AuditLog) => map.set(l.id, l));
-          local.forEach((l: AuditLog) => {
-            if (!map.has(l.id)) map.set(l.id, l);
+          local.forEach((l: AuditLog) => map.set(l.id, l));
+          data.logs.forEach((l: AuditLog) => {
+            const existing = map.get(l.id);
+            if (!existing || (!existing.changes?.length && l.changes?.length)) {
+              map.set(l.id, l);
+            }
           });
           const merged = Array.from(map.values()).sort(
             (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
@@ -112,10 +115,14 @@ export function AuditTrailsTab() {
           matchesModule = ent.includes('CAPA') || mod.includes('CAPA');
         } else if (moduleFilter === 'AUDIT') {
           matchesModule = ent.includes('AUDIT') || mod.includes('AUDIT');
+        } else if (moduleFilter === 'MACHINE') {
+          matchesModule = ent.includes('MACHINE') || ent.includes('BREAKDOWN') || ent.includes('PREVENTIVE') || mod.includes('MACHINE');
+        } else if (moduleFilter === 'PPM') {
+          matchesModule = ent.includes('PPM') || mod.includes('PPM');
         } else if (moduleFilter === 'VIEWS') {
           matchesModule = log.action === 'VIEW';
         } else if (moduleFilter === 'SYSTEM') {
-          matchesModule = ent.includes('USER') || ent.includes('SYSTEM') || ent.includes('AUTH');
+          matchesModule = ent.includes('USER') || ent.includes('SYSTEM') || ent.includes('AUTH') || ent.includes('RBAC') || ent.includes('SETTING') || ent.includes('SECURITY') || ent.includes('CLOUD');
         } else {
           matchesModule = mod.includes(moduleFilter.toUpperCase()) || ent.includes(moduleFilter.toUpperCase());
         }
@@ -325,12 +332,14 @@ export function AuditTrailsTab() {
               }}
               className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-500 outline-hidden"
             >
-              <option value="ALL">-- All 33 Modules --</option>
-              <option value="BUYER">Buyer Order Management</option>
-              <option value="PRODUCTION">Production Operations & Sewing</option>
+              <option value="ALL">-- All Modules --</option>
+              <option value="BUYER_ORDER">Buyer Order Management</option>
+              <option value="PRODUCTION">Production Operations &amp; Sewing</option>
               <option value="INSPECTION">Quality Inspections</option>
               <option value="INVENTORY">Warehouse Inventory</option>
-              <option value="CAPA">CAPA & 8D Actions</option>
+              <option value="MACHINE">Machine Maintenance Management</option>
+              <option value="PPM">PPM Meeting Management</option>
+              <option value="CAPA">CAPA &amp; 8D Actions</option>
               <option value="AUDIT">Quality Audits</option>
               <option value="COMPLAINT">Customer Complaints</option>
               <option value="SUPPLIER">Sub-Suppliers & Mills</option>
@@ -428,7 +437,18 @@ export function AuditTrailsTab() {
                           <span className="truncate">
                             {log.changes
                               .slice(0, 2)
-                              .map((c) => `${c.fieldLabel || c.field}: ${c.oldValue ?? 'None'} → ${c.newValue}`)
+                              .map(
+                                (c) =>
+                                  `${c.fieldLabel || c.field}: ${
+                                    c.oldValue !== null && c.oldValue !== undefined && c.oldValue !== ''
+                                      ? String(c.oldValue)
+                                      : 'None'
+                                  } → ${
+                                    c.newValue !== null && c.newValue !== undefined && c.newValue !== ''
+                                      ? String(c.newValue)
+                                      : 'Cleared'
+                                  }`
+                              )
                               .join('; ')}
                             {log.changes.length > 2 ? ` (+${log.changes.length - 2} more)` : ''}
                           </span>
@@ -587,7 +607,9 @@ export function AuditTrailsTab() {
                               {c.oldValue !== null && c.oldValue !== undefined ? String(c.oldValue) : 'None'}
                             </td>
                             <td className="p-2.5 text-emerald-600 font-bold">
-                              {String(c.newValue)}
+                              {c.newValue !== null && c.newValue !== undefined && c.newValue !== ''
+                                ? String(c.newValue)
+                                : 'Cleared / Empty'}
                             </td>
                           </tr>
                         ))}

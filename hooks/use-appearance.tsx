@@ -11,18 +11,57 @@ export type OverallUiStyle =
   | 'glassmorphism'
   | 'midnight';
 
-export type OverallUiSize = 'compact' | 'standard' | 'roomy' | 'large';
+export type OverallUiSize =
+  | 'ultra_compact'
+  | 'compact'
+  | 'cozy'
+  | 'standard'
+  | 'roomy'
+  | 'large'
+  | 'extra_large';
 export type SidebarStyle = 'dark_slate' | 'clean_light' | 'frosted_glass' | 'vibrant_accent' | 'deep_indigo';
 export type TopbarStyle = 'clean_white' | 'glassmorphic' | 'dark_contrast' | 'accent_tint';
 export type CardStyle = 'bordered' | 'elevated' | 'glassmorphic' | 'flat' | 'crisp_pop';
 export type ButtonStyle = 'rounded' | 'pill' | 'sharp' | 'elevated_3d' | 'radiant_glow';
 export type AccentColor = 'blue' | 'indigo' | 'emerald' | 'violet' | 'rose' | 'amber' | 'cyan';
-export type FontFamily = 'inter' | 'roboto' | 'outfit' | 'mono';
+export type FontFamily =
+  | 'inter'
+  | 'jakarta'
+  | 'poppins'
+  | 'roboto'
+  | 'outfit'
+  | 'dm_sans'
+  | 'space_grotesk'
+  | 'hind_siliguri'
+  | 'mono';
+
+export const UI_SIZE_PRESETS: Record<OverallUiSize, { percent: number; ratio: number; densityGap: number; fontSizePx: number }> = {
+  ultra_compact: { percent: 85, ratio: 0.85, densityGap: 0.78, fontSizePx: 13.6 },
+  compact: { percent: 92, ratio: 0.92, densityGap: 0.88, fontSizePx: 14.72 },
+  cozy: { percent: 96, ratio: 0.96, densityGap: 0.94, fontSizePx: 15.36 },
+  standard: { percent: 100, ratio: 1.0, densityGap: 1.0, fontSizePx: 16.0 },
+  roomy: { percent: 108, ratio: 1.08, densityGap: 1.08, fontSizePx: 17.28 },
+  large: { percent: 116, ratio: 1.16, densityGap: 1.16, fontSizePx: 18.56 },
+  extra_large: { percent: 124, ratio: 1.24, densityGap: 1.24, fontSizePx: 19.84 },
+};
+
+export const FONT_FAMILY_STACKS: Record<FontFamily, string> = {
+  inter: "var(--font-inter), var(--font-hind-siliguri), system-ui, -apple-system, sans-serif",
+  jakarta: "var(--font-jakarta), var(--font-hind-siliguri), system-ui, -apple-system, sans-serif",
+  poppins: "var(--font-poppins), var(--font-hind-siliguri), system-ui, -apple-system, sans-serif",
+  roboto: "var(--font-roboto), var(--font-hind-siliguri), system-ui, -apple-system, sans-serif",
+  outfit: "var(--font-outfit), var(--font-hind-siliguri), system-ui, -apple-system, sans-serif",
+  dm_sans: "var(--font-dm-sans), var(--font-hind-siliguri), system-ui, -apple-system, sans-serif",
+  space_grotesk: "var(--font-space-grotesk), var(--font-hind-siliguri), system-ui, -apple-system, sans-serif",
+  hind_siliguri: "var(--font-hind-siliguri), var(--font-inter), system-ui, -apple-system, sans-serif",
+  mono: "var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, 'Courier New', monospace",
+};
 
 export interface AppearanceSettings {
   theme: ThemeMode;
   overallStyle: OverallUiStyle;
   overallSize: OverallUiSize;
+  customScalePercent: number | null;
   sidebarStyle: SidebarStyle;
   topbarStyle: TopbarStyle;
   cardStyle: CardStyle;
@@ -36,7 +75,8 @@ export interface AppearanceSettings {
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
   theme: 'light',
   overallStyle: 'clean',
-  overallSize: 'standard',
+  overallSize: 'roomy',
+  customScalePercent: null,
   sidebarStyle: 'clean_light',
   topbarStyle: 'clean_white',
   cardStyle: 'bordered',
@@ -61,24 +101,48 @@ interface AppearanceContextType {
 
 const AppearanceContext = createContext<AppearanceContextType | undefined>(undefined);
 
-const STORAGE_KEY = 'garments_qms_ultra_appearance_v4';
+const STORAGE_KEY = 'garments_qms_ultra_appearance_v5';
+const LEGACY_STORAGE_KEY_V4 = 'garments_qms_ultra_appearance_v4';
 
 export function AppearanceProvider({ children }: { children: React.ReactNode }) {
   const [appearance, setAppearance] = useState<AppearanceSettings>(DEFAULT_APPEARANCE);
   const [isDark, setIsDark] = useState<boolean>(false);
   const [mounted, setMounted] = useState<boolean>(false);
 
-  // Load saved appearance on mount
+  // Load saved appearance on mount (and upgrade legacy v4 default 'standard' -> 'roomy')
   useEffect(() => {
     try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        const merged = { ...DEFAULT_APPEARANCE, ...parsed };
+      const storedV5 = localStorage.getItem(STORAGE_KEY);
+      if (storedV5) {
+        const parsed = JSON.parse(storedV5);
+        const merged: AppearanceSettings = {
+          ...DEFAULT_APPEARANCE,
+          ...parsed,
+          overallSize: UI_SIZE_PRESETS[parsed?.overallSize as OverallUiSize] ? parsed.overallSize : DEFAULT_APPEARANCE.overallSize,
+          fontFamily: FONT_FAMILY_STACKS[parsed?.fontFamily as FontFamily] ? parsed.fontFamily : DEFAULT_APPEARANCE.fontFamily,
+        };
         setAppearance(merged);
         applyGlobalStyles(merged);
       } else {
-        applyGlobalStyles(DEFAULT_APPEARANCE);
+        const legacyV4 = localStorage.getItem(LEGACY_STORAGE_KEY_V4);
+        if (legacyV4) {
+          const parsed = JSON.parse(legacyV4);
+          const upgradedSize: OverallUiSize =
+            !parsed?.overallSize || parsed.overallSize === 'standard' || !UI_SIZE_PRESETS[parsed.overallSize as OverallUiSize]
+              ? 'roomy'
+              : parsed.overallSize;
+          const migrated: AppearanceSettings = {
+            ...DEFAULT_APPEARANCE,
+            ...parsed,
+            overallSize: upgradedSize,
+            fontFamily: FONT_FAMILY_STACKS[parsed?.fontFamily as FontFamily] ? parsed.fontFamily : DEFAULT_APPEARANCE.fontFamily,
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+          setAppearance(migrated);
+          applyGlobalStyles(migrated);
+        } else {
+          applyGlobalStyles(DEFAULT_APPEARANCE);
+        }
       }
     } catch {
       applyGlobalStyles(DEFAULT_APPEARANCE);
@@ -116,34 +180,28 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
     root.dataset.accent = cfg.accentColor;
     root.dataset.font = cfg.fontFamily;
 
-    // 3. UI Size / Font Scaling
-    if (cfg.overallSize === 'compact') {
-      root.style.fontSize = '14.5px';
-      root.style.setProperty('--erp-scale-ratio', '0.92');
-    } else if (cfg.overallSize === 'roomy') {
-      root.style.fontSize = '17px';
-      root.style.setProperty('--erp-scale-ratio', '1.08');
-    } else if (cfg.overallSize === 'large') {
-      root.style.fontSize = '18.5px';
-      root.style.setProperty('--erp-scale-ratio', '1.16');
-    } else {
-      // standard
-      root.style.fontSize = '16px';
-      root.style.setProperty('--erp-scale-ratio', '1.0');
-    }
+    // 3. UI Size & Density Scaling (Preset tiers + optional custom percentage slider 80%-130%)
+    const preset = UI_SIZE_PRESETS[cfg.overallSize] || UI_SIZE_PRESETS.roomy;
+    const clampedCustom =
+      typeof cfg.customScalePercent === 'number' && !Number.isNaN(cfg.customScalePercent)
+        ? Math.min(130, Math.max(80, Math.round(cfg.customScalePercent)))
+        : null;
+    const effectiveRatio = clampedCustom !== null ? clampedCustom / 100 : preset.ratio;
+    const effectiveFontPx = Number((16 * effectiveRatio).toFixed(2));
+    const effectiveDensityGap = clampedCustom !== null ? Number(effectiveRatio.toFixed(2)) : preset.densityGap;
 
-    // 4. Auto-Match Font Family based on Overall Style or User Selection
-    if (cfg.overallStyle === 'blueprint') {
-      body.style.fontFamily = "'JetBrains Mono', 'Courier New', monospace";
-    } else if (cfg.fontFamily === 'roboto') {
-      body.style.fontFamily = "'Roboto', system-ui, -apple-system, sans-serif";
-    } else if (cfg.fontFamily === 'outfit') {
-      body.style.fontFamily = "'Outfit', system-ui, -apple-system, sans-serif";
-    } else if (cfg.fontFamily === 'mono') {
-      body.style.fontFamily = "'JetBrains Mono', 'Courier New', monospace";
-    } else {
-      body.style.fontFamily = "'Inter', system-ui, -apple-system, sans-serif";
-    }
+    root.style.fontSize = `${effectiveFontPx}px`;
+    root.style.setProperty('--erp-scale-ratio', effectiveRatio.toFixed(2));
+    root.style.setProperty('--erp-density-gap', String(effectiveDensityGap));
+    root.dataset.uiDensity =
+      effectiveRatio <= 0.92 ? 'compact' : effectiveRatio >= 1.07 ? 'touch' : 'balanced';
+
+    // 4. Functional Application Typography Family (sets CSS custom properties + Tailwind --font-sans + body)
+    const activeFontStack = FONT_FAMILY_STACKS[cfg.fontFamily] || FONT_FAMILY_STACKS.inter;
+    root.style.setProperty('--erp-font-family', activeFontStack);
+    root.style.setProperty('--font-sans', activeFontStack);
+    root.style.fontFamily = activeFontStack;
+    body.style.fontFamily = activeFontStack;
 
     // 5. Accent Color Hex mappings
     const accentColorsHex: Record<AccentColor, { primary: string; hover: string; light: string; ring: string }> = {
