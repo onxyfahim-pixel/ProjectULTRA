@@ -87,25 +87,77 @@ export function DatabaseBackupTab() {
   const isSuperAdmin = !currentUser || currentUser?.isSuperAdmin === true || currentUser?.role === 'Super Admin' || currentUser?.role === 'ADMIN' || currentUser?.role?.toLowerCase().includes('admin');
 
   const [activeGuideTab, setActiveGuideTab] = useState<'xampp' | 'installer' | 'docker' | 'bat'>('xampp');
-  const [resetModal, setResetModal] = useState<{ isOpen: boolean; mode: 'blank' | 'defaults' } | null>(null);
-  const [confirmText, setConfirmText] = useState('');
+  const [isTabUnlocked, setIsTabUnlocked] = useState(false);
+  const [tabPassword, setTabPassword] = useState('');
+  const [showTabPassword, setShowTabPassword] = useState(false);
+  const [tabAuthError, setTabAuthError] = useState<string | null>(null);
+  const [verifyingTab, setVerifyingTab] = useState(false);
+
+  const [resetModal, setResetModal] = useState<{
+    isOpen: boolean;
+    mode: 'blank' | 'defaults' | 'wizard';
+  } | null>(null);
+  const [actionPassword, setActionPassword] = useState('');
+  const [showActionPassword, setShowActionPassword] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleConfirmReset = async () => {
+  const openActionModal = (mode: 'blank' | 'defaults' | 'wizard') => {
+    setActionPassword('');
+    setShowActionPassword(false);
+    setModalError(null);
+    setResetModal({ isOpen: true, mode });
+  };
+
+  const handleVerifyTabAccess = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tabPassword) {
+      setTabAuthError('Please enter your Super Admin password to unlock this section.');
+      return;
+    }
+    setVerifyingTab(true);
+    setTabAuthError(null);
+    try {
+      const headers = getClientAuthHeaders(true);
+      const res = await fetch('/api/auth/verify-super-admin', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ password: tabPassword }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setIsTabUnlocked(true);
+        setTabPassword('');
+        setTabAuthError(null);
+        fetchDatabaseStatus();
+      } else {
+        setTabAuthError(data.error || 'Invalid Super Admin password.');
+      }
+    } catch (err: any) {
+      setTabAuthError(err?.message || 'Verification failed. Please try again.');
+    } finally {
+      setVerifyingTab(false);
+    }
+  };
+
+  const handleConfirmReset = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!resetModal) return;
 
-    if (resetModal.mode === 'blank' && !isSuperAdmin) {
-      setMessage({
-        type: 'error',
-        text: 'Access Denied: Only an Administrator has permission to factory reset all data to zero.',
-      });
-      setResetModal(null);
+    if (!isSuperAdmin) {
+      setModalError('Access Denied: Only a Super Administrator can execute this action.');
+      return;
+    }
+
+    if (!actionPassword) {
+      setModalError('Super Admin password is required to confirm this action.');
       return;
     }
 
     setResetting(true);
+    setModalError(null);
     setMessage(null);
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -113,12 +165,35 @@ export function DatabaseBackupTab() {
         headers['Authorization'] = `Bearer ${token}`;
       }
 
+      if (resetModal.mode === 'wizard') {
+        const res = await fetch('/api/setup/reopen', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ superAdminPassword: actionPassword }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+          try {
+            localStorage.removeItem('erp_setup_mode');
+            localStorage.removeItem('erp_token');
+            localStorage.removeItem('erp_user_profile');
+            document.cookie = 'erp_token=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT;';
+          } catch {}
+          setResetModal(null);
+          setActionPassword('');
+          window.dispatchEvent(new CustomEvent('erp_setup_reopened'));
+        } else {
+          setModalError(data.error || 'Invalid Super Admin password or failed to reopen Setup Wizard.');
+        }
+        return;
+      }
+
       const res = await fetch('/api/database/reset', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ mode: resetModal.mode }),
+        body: JSON.stringify({ mode: resetModal.mode, superAdminPassword: actionPassword }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
         if (resetModal.mode === 'blank') {
           clearBrowserErpDataCaches('blank');
@@ -128,6 +203,8 @@ export function DatabaseBackupTab() {
         }
 
         window.dispatchEvent(new CustomEvent('erp_production_records_updated'));
+        window.dispatchEvent(new CustomEvent('erp_production_management_updated'));
+        window.dispatchEvent(new CustomEvent('erp_production_defects_updated'));
         window.dispatchEvent(new CustomEvent('erp_buyer_orders_updated'));
         window.dispatchEvent(new CustomEvent('erp_inspection_records_updated'));
         window.dispatchEvent(new CustomEvent('erp_inspections_updated'));
@@ -159,6 +236,8 @@ export function DatabaseBackupTab() {
               ? 'All mock records have been completely wiped! Clean slate (0 records across all modules).'
               : 'Full ERP Demo Dataset loaded across all modules! Refreshing workspace...'),
         });
+        setResetModal(null);
+        setActionPassword('');
         fetchDatabaseStatus();
         if (resetModal.mode === 'defaults') {
           setTimeout(() => {
@@ -166,17 +245,12 @@ export function DatabaseBackupTab() {
           }, 700);
         }
       } else {
-        setMessage({
-          type: 'error',
-          text: data.error || 'Failed to reset database.',
-        });
+        setModalError(data.error || 'Failed to reset database.');
       }
     } catch (err: any) {
-      setMessage({ type: 'error', text: `Reset error: ${err.message}` });
+      setModalError(`Error: ${err.message}`);
     } finally {
       setResetting(false);
-      setResetModal(null);
-      setConfirmText('');
     }
   };
 
@@ -446,6 +520,56 @@ export function DatabaseBackupTab() {
     }
   };
 
+  if (!isTabUnlocked) {
+    return (
+      <div className="max-w-md mx-auto my-10 p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="p-3 rounded-xl bg-rose-100 text-rose-700">
+            <Lock className="w-6 h-6" />
+          </div>
+          <div>
+            <h3 className="text-base font-black text-slate-900 dark:text-white">Super Admin Verification</h3>
+            <p className="text-xs text-slate-500">
+              Enter the Super Admin password to access Database, Backup, Reset &amp; Setup Wizard.
+            </p>
+          </div>
+        </div>
+        <form onSubmit={handleVerifyTabAccess} className="space-y-3">
+          <div className="relative">
+            <input
+              type={showTabPassword ? 'text' : 'password'}
+              value={tabPassword}
+              onChange={(e) => setTabPassword(e.target.value)}
+              placeholder="Super Admin password"
+              autoFocus
+              className="w-full pl-3 pr-9 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+            />
+            <button
+              type="button"
+              onClick={() => setShowTabPassword((v) => !v)}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+            >
+              {showTabPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+          </div>
+          {tabAuthError && (
+            <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+              {tabAuthError}
+            </div>
+          )}
+          <button
+            type="submit"
+            disabled={verifyingTab}
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>{verifyingTab ? 'Verifying...' : 'Unlock Backup, Reset & Setup Wizard'}</span>
+          </button>
+        </form>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Top Banner Card */}
@@ -493,6 +617,15 @@ export function DatabaseBackupTab() {
           >
             <Download className="w-3.5 h-3.5 text-emerald-600" />
             Download JSON Dump
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsTabUnlocked(false)}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 shadow-xs cursor-pointer"
+          >
+            <Lock className="w-3.5 h-3.5 text-rose-600" />
+            Lock Tab
           </button>
         </div>
       </div>
@@ -1004,7 +1137,27 @@ export function DatabaseBackupTab() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+          {/* Option C: Go Back to Setup Wizard */}
+          <div className="p-4 rounded-xl bg-white dark:bg-slate-800/80 border border-indigo-200 dark:border-indigo-800/60 space-y-3 flex flex-col justify-between md:order-3">
+            <div>
+              <div className="flex items-center gap-2 text-indigo-700 dark:text-indigo-400 font-bold text-xs">
+                <Sparkles className="w-4 h-4 shrink-0" />
+                <span>Go Back to Setup Wizard</span>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
+                Re-open the first-time Setup Wizard to switch between Demo State and a Clean New Setup, or reconfigure Super Admin, Appearance, General Info, PDF Export and Security.
+              </p>
+            </div>
+            <button
+              onClick={() => openActionModal('wizard')}
+              disabled={resetting}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-xs font-bold transition-all shadow-md shadow-indigo-600/20 disabled:opacity-50"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Go Back to Setup Wizard</span>
+            </button>
+          </div>
           {/* Option A: Clean Slate (Blank ERP) */}
           <div className="p-4 rounded-xl bg-white dark:bg-slate-800/80 border border-rose-200 dark:border-rose-800/60 space-y-3 flex flex-col justify-between">
             <div>
@@ -1017,7 +1170,7 @@ export function DatabaseBackupTab() {
               </p>
             </div>
             <button
-              onClick={() => setResetModal({ isOpen: true, mode: 'blank' })}
+              onClick={() => openActionModal('blank')}
               disabled={resetting}
               className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-95 text-white text-xs font-bold transition-all shadow-md shadow-rose-600/20 disabled:opacity-50"
             >
@@ -1038,7 +1191,7 @@ export function DatabaseBackupTab() {
               </p>
             </div>
             <button
-              onClick={() => setResetModal({ isOpen: true, mode: 'defaults' })}
+              onClick={() => openActionModal('defaults')}
               disabled={resetting}
               className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 active:scale-95 text-white text-xs font-bold transition-all shadow-md shadow-amber-600/20 disabled:opacity-50"
             >
@@ -1049,31 +1202,44 @@ export function DatabaseBackupTab() {
         </div>
       </div>
 
-      {/* CONFIRMATION MODAL */}
+      {/* CONFIRMATION MODAL (SUPER ADMIN PASSWORD REQUIRED) */}
       {resetModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4">
+          <form
+            onSubmit={handleConfirmReset}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4"
+          >
             <div className="flex items-center gap-3">
               <div
                 className={`p-3 rounded-xl ${
                   resetModal.mode === 'blank'
                     ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+                    : resetModal.mode === 'wizard'
+                    ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300'
                     : 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
                 }`}
               >
                 {resetModal.mode === 'blank' ? (
                   <Trash2 className="w-6 h-6" />
+                ) : resetModal.mode === 'wizard' ? (
+                  <Sparkles className="w-6 h-6" />
                 ) : (
                   <RotateCcw className="w-6 h-6" />
                 )}
               </div>
               <div>
                 <h3 className="text-base font-black text-slate-900 dark:text-white">
-                  {resetModal.mode === 'blank' ? 'Purge Database to Clean Slate?' : 'Reset to Factory Baseline?'}
+                  {resetModal.mode === 'blank'
+                    ? 'Purge Database to Clean Slate?'
+                    : resetModal.mode === 'wizard'
+                    ? 'Go Back to Setup Wizard?'
+                    : 'Reset to Factory Baseline?'}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   {resetModal.mode === 'blank'
                     ? 'This will permanently wipe all existing orders and records.'
+                    : resetModal.mode === 'wizard'
+                    ? 'Reopens the first-time Setup Wizard for Super Admin configuration.'
                     : 'This will overwrite existing data with factory baseline records.'}
                 </p>
               </div>
@@ -1089,6 +1255,12 @@ export function DatabaseBackupTab() {
                     <li>Broadcasts real-time system reset to connected floor mobiles</li>
                     <li>Gives you a clean 0-record ERP for authentic live production</li>
                   </>
+                ) : resetModal.mode === 'wizard' ? (
+                  <>
+                    <li>Signs out this session and opens the First-Time Setup Wizard</li>
+                    <li>Allows switching between Demo State and New Production Setup</li>
+                    <li>Reconfigure Super Admin, Appearance, General Info, PDF &amp; Security</li>
+                  </>
                 ) : (
                   <>
                     <li>Overwrites MySQL tables with verified sample baseline records</li>
@@ -1098,36 +1270,83 @@ export function DatabaseBackupTab() {
               </ul>
             </div>
 
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5 text-rose-600" />
+                <span>Super Admin Password Required *</span>
+              </label>
+              <div className="relative">
+                <input
+                  type={showActionPassword ? 'text' : 'password'}
+                  value={actionPassword}
+                  onChange={(e) => {
+                    setActionPassword(e.target.value);
+                    if (modalError) setModalError(null);
+                  }}
+                  placeholder="Enter Super Admin password to authorize"
+                  autoFocus
+                  className="w-full pl-3 pr-9 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowActionPassword((v) => !v)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  {showActionPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+              {modalError && (
+                <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                  {modalError}
+                </div>
+              )}
+            </div>
+
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => setResetModal(null)}
+                onClick={() => {
+                  setResetModal(null);
+                  setActionPassword('');
+                  setModalError(null);
+                }}
                 disabled={resetting}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors"
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 Cancel
               </button>
               <button
-                type="button"
-                onClick={handleConfirmReset}
-                disabled={resetting}
-                className={`px-5 py-2.5 rounded-xl text-xs font-bold text-white shadow-md transition-all active:scale-95 disabled:opacity-50 flex items-center gap-2 ${
+                type="submit"
+                disabled={resetting || !actionPassword}
+                className={`px-5 py-2.5 rounded-xl text-xs font-bold text-white shadow-md transition-all active:scale-95 disabled:opacity-50 flex items-center gap-2 cursor-pointer ${
                   resetModal.mode === 'blank'
                     ? 'bg-rose-600 hover:bg-rose-700 shadow-rose-600/30'
+                    : resetModal.mode === 'wizard'
+                    ? 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-600/30'
                     : 'bg-amber-600 hover:bg-amber-700 shadow-amber-600/30'
                 }`}
               >
-                {resetModal.mode === 'blank' ? <Trash2 className="w-4 h-4" /> : <RotateCcw className="w-4 h-4" />}
+                {resetModal.mode === 'blank' ? (
+                  <Trash2 className="w-4 h-4" />
+                ) : resetModal.mode === 'wizard' ? (
+                  <Sparkles className="w-4 h-4" />
+                ) : (
+                  <RotateCcw className="w-4 h-4" />
+                )}
                 <span>
                   {resetting
-                    ? 'Executing Wipe...'
+                    ? resetModal.mode === 'wizard'
+                      ? 'Opening Setup Wizard...'
+                      : 'Executing Reset...'
                     : resetModal.mode === 'blank'
-                    ? 'Yes, Wipe All Records (Clean Slate 0)'
-                    : 'Yes, Restore Sample Baseline'}
+                    ? 'Verify & Wipe All Records'
+                    : resetModal.mode === 'wizard'
+                    ? 'Verify & Go Back to Setup Wizard'
+                    : 'Verify & Restore Baseline'}
                 </span>
               </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
     </div>

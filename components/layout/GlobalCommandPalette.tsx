@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
   X,
@@ -98,6 +98,25 @@ function getCategoryMeta(cat: Exclude<PaletteCategory, 'ALL'>) {
   }
 }
 
+function readDefectsFromStorage(): DefectDefinition[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    if (localStorage.getItem('erp_zero_state') === 'true') {
+      return [];
+    }
+    const saved =
+      localStorage.getItem('erp_module_defects_library') ||
+      localStorage.getItem('erp_defects_library_v1');
+    if (saved !== null) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) {
+        return parsed;
+      }
+    }
+  } catch {}
+  return MOCK_DEFECTS_LIBRARY;
+}
+
 export function GlobalCommandPalette({
   orders,
   inspections,
@@ -109,26 +128,44 @@ export function GlobalCommandPalette({
   const [query, setQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<PaletteCategory>('ALL');
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [defects, setDefects] = useState<DefectDefinition[]>(MOCK_DEFECTS_LIBRARY);
+  const [defects, setDefects] = useState<DefectDefinition[]>(() => readDefectsFromStorage());
 
   const inputRef = useRef<HTMLInputElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
+  const syncDefects = useCallback(() => {
+    setDefects(readDefectsFromStorage());
+  }, []);
+
   // Refresh live defect library when palette opens
   useEffect(() => {
     if (!isOpen) return;
-    try {
-      const saved = localStorage.getItem('erp_module_defects_library');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setDefects(parsed);
-        }
-      }
-    } catch {}
+    syncDefects();
     const timer = setTimeout(() => inputRef.current?.focus(), 20);
     return () => clearTimeout(timer);
-  }, [isOpen]);
+  }, [isOpen, syncDefects]);
+
+  // Keep defects synced on blank reset and module updates
+  useEffect(() => {
+    const handleResetBlank = () => {
+      setDefects([]);
+    };
+    const handleDefectsUpdated = (e: Event) => {
+      const customEvent = e as CustomEvent;
+      if (Array.isArray(customEvent.detail)) {
+        setDefects(customEvent.detail);
+      } else {
+        syncDefects();
+      }
+    };
+
+    window.addEventListener('erp_system_reset_blank', handleResetBlank);
+    window.addEventListener('erp_module_defects_library_updated', handleDefectsUpdated);
+    return () => {
+      window.removeEventListener('erp_system_reset_blank', handleResetBlank);
+      window.removeEventListener('erp_module_defects_library_updated', handleDefectsUpdated);
+    };
+  }, [syncDefects]);
 
   // Register global Ctrl+K / Cmd+K and click triggers
   useEffect(() => {

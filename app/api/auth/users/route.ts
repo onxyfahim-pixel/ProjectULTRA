@@ -114,6 +114,8 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ success: false, error: result.error }, { status: 400 });
     }
 
+    const sanitizedUser = UserStorageManager.sanitizeUser(result.user);
+
     erpStore.addAuditLog({
       action: 'USER_UPDATED',
       entity: 'UserManagement',
@@ -123,7 +125,14 @@ export async function PATCH(req: NextRequest) {
       details: `Updated attributes for user @${result.user.username} (${result.user.name})`,
     });
 
-    return NextResponse.json({ success: true, user: UserStorageManager.sanitizeUser(result.user) });
+    erpStore.broadcast({
+      type: 'USER_PROFILE_UPDATED',
+      user: sanitizedUser,
+      updatedBy: requester.name,
+      timestamp: new Date().toISOString(),
+    });
+
+    return NextResponse.json({ success: true, user: sanitizedUser });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }

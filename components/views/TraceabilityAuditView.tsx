@@ -88,8 +88,25 @@ export function TraceabilityAuditView() {
   // Filters & Search
   const [activeFilter, setActiveFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [searchTerm, setSearchTerm] = useState<string>(records[0]?.cartonBarcode || 'CTN-HM-99201-0428');
-  const [selectedRecord, setSelectedRecord] = useState<TraceabilityChain>(records[0] || MOCK_TRACEABILITY_RECORDS[0]);
+  const [searchTerm, setSearchTerm] = useState<string>(records[0]?.cartonBarcode || '');
+  const [selectedRecord, setSelectedRecord] = useState<TraceabilityChain | null>(records[0] || null);
+
+  // Keep selectedRecord and searchTerm synced with live records (including zero-state reset)
+  useEffect(() => {
+    if (records.length === 0) {
+      setSelectedRecord(null);
+      setSearchTerm('');
+      return;
+    }
+
+    setSelectedRecord((prev) => {
+      const matched = prev ? records.find((r) => r.id === prev.id) : undefined;
+      if (matched) return matched;
+      const first = records[0];
+      setSearchTerm(first.cartonBarcode || '');
+      return first;
+    });
+  }, [records]);
 
   // Toast Notification
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -535,23 +552,35 @@ export function TraceabilityAuditView() {
             />
             <StatCard
               title="Chain Compliance"
-              value={`${complianceRate}%`}
-              subtitle="Farm to Carton Sealed"
-              delta={{ value: '100%', isPositive: true, label: 'standard met' }}
+              value={totalCount === 0 ? '—' : `${complianceRate}%`}
+              subtitle={totalCount === 0 ? 'No chains recorded' : 'Farm to Carton Sealed'}
+              delta={
+                totalCount > 0
+                  ? { value: `${complianceRate}%`, isPositive: complianceRate >= 90, label: 'verified' }
+                  : undefined
+              }
               icon={<CheckCircle2 className="w-5 h-5 text-emerald-600" />}
             />
             <StatCard
               title="Cotton Origin Standard"
-              value="BCI & US Cotton"
-              subtitle="Full Chain of Custody"
-              delta={{ value: 'Certified', isPositive: true, label: 'sustainable' }}
+              value={totalCount === 0 ? '—' : 'BCI & US Cotton'}
+              subtitle={totalCount === 0 ? 'No origin data recorded' : 'Full Chain of Custody'}
+              delta={
+                totalCount > 0
+                  ? { value: 'Certified', isPositive: true, label: 'sustainable' }
+                  : undefined
+              }
               icon={<Layers className="w-5 h-5 text-indigo-600" />}
             />
             <StatCard
               title="Scan & Recall Speed"
-              value="< 0.4 sec"
-              subtitle="RFID & 2D Barcode"
-              delta={{ value: '-1.6h', isPositive: true, label: 'vs manual' }}
+              value={totalCount === 0 ? '—' : '< 0.4 sec'}
+              subtitle={totalCount === 0 ? 'No scans recorded' : 'RFID & 2D Barcode'}
+              delta={
+                totalCount > 0
+                  ? { value: '-1.6h', isPositive: true, label: 'vs manual' }
+                  : undefined
+              }
               icon={<Search className="w-5 h-5 text-purple-600" />}
             />
             <StatCard
@@ -597,7 +626,7 @@ export function TraceabilityAuditView() {
           </div>
 
           {/* Visual Supply Chain Genealogy Tree */}
-          {selectedRecord && (
+          {selectedRecord ? (
             <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 pb-4 mb-6">
                 <div>
@@ -680,6 +709,16 @@ export function TraceabilityAuditView() {
                   </div>
                 ))}
               </div>
+            </div>
+          ) : (
+            <div className="bg-white rounded-2xl p-10 border border-dashed border-slate-200 text-center flex flex-col items-center justify-center gap-2">
+              <QrCode className="w-8 h-8 text-slate-300" />
+              <h3 className="text-sm font-bold text-slate-700">
+                No traceability records available
+              </h3>
+              <p className="text-xs text-slate-500 max-w-md">
+                Create a new traceability entry to track farm-to-carton supply chain genealogy.
+              </p>
             </div>
           )}
 

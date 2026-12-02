@@ -17,6 +17,8 @@ const ADMIN_ONLY_WRITE_KEYS = new Set([
   'notification_config',
   'security_settings',
   'cloud_integration',
+  'erp_setup_state',
+  'appearance_settings',
 ]);
 
 export async function GET(

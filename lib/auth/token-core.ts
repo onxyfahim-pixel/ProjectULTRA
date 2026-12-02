@@ -75,7 +75,8 @@ export function signToken(user: UserSession, sessionId?: string): { token: strin
       username: user.username || user.email.split('@')[0],
       role: user.role,
       department: user.department,
-      avatarUrl: user.avatarUrl,
+      // Intentionally omit avatarUrl and bio from JWT so base64 data URLs never bloat cookies/headers.
+      // Authoritative avatarUrl & profile fields are always served from UserStorageManager via /api/auth/me & live sync.
       isSuperAdmin: Boolean(
         user.isSuperAdmin ||
           user.role === 'ADMIN' ||
@@ -91,7 +92,6 @@ export function signToken(user: UserSession, sessionId?: string): { token: strin
       emergencyContact: user.emergencyContact,
       timezone: user.timezone,
       language: user.language,
-      bio: user.bio,
     },
     getJwtSecret(),
     { expiresIn: `${expiryHours}h` }

@@ -1,594 +1,103 @@
 import { ProductionUnit, ProductionSection, ProductionLine, ProductionFloor } from '@/lib/types/production-management';
 
-export const INITIAL_PRODUCTION_FLOORS: ProductionFloor[] = [
-  {
-    id: 'floor-g',
-    name: 'Ground Floor',
-    floorCode: 'FL-00',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    buildingName: 'Main Building A',
-    status: 'ACTIVE',
-    description: 'Raw Material Warehouse & Loading Bay',
-    createdAt: '2026-01-01',
-  },
-  {
-    id: 'floor-1',
-    name: 'Floor 1 (Cutting & Preparation)',
-    floorCode: 'FL-01',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    buildingName: 'Main Building A',
-    status: 'ACTIVE',
-    description: 'CAD, Spreading & Automatic Cutting Floor',
-    createdAt: '2026-01-01',
-  },
-  {
-    id: 'floor-2',
-    name: 'Floor 2 (Sewing Lines)',
-    floorCode: 'FL-02',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    buildingName: 'Main Building A',
-    status: 'ACTIVE',
-    description: 'Assembly Lines 01 to 08 & In-line Quality Inspection',
-    createdAt: '2026-01-01',
-  },
-  {
-    id: 'floor-3',
-    name: 'Floor 3 (Finishing & Inspection)',
-    floorCode: 'FL-03',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    buildingName: 'Main Building A',
-    status: 'ACTIVE',
-    description: 'Ironing, AQL Final Audit Room & Cartoning',
-    createdAt: '2026-01-01',
-  },
-  {
-    id: 'floor-4',
-    name: 'Floor 4 (Executive & Sampling)',
-    floorCode: 'FL-04',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    buildingName: 'Main Building A',
-    status: 'ACTIVE',
-    description: 'Sample Development Room & IE Time-Study Bay',
-    createdAt: '2026-01-01',
-  },
-  {
-    id: 'floor-b',
-    name: 'Basement (Utility & Compressors)',
-    floorCode: 'FL-B1',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    buildingName: 'Utility Complex',
-    status: 'ACTIVE',
-    description: 'Boilers, Air Compressors, Substations & Maintenance Workshop',
-    createdAt: '2026-01-01',
-  },
-];
+export const INITIAL_PRODUCTION_FLOORS: ProductionFloor[] = [];
+export const INITIAL_PRODUCTION_UNITS: ProductionUnit[] = [];
 
-export const INITIAL_PRODUCTION_UNITS: ProductionUnit[] = [
+/**
+ * System-fixed canonical Production & Quality sections.
+ * Locked against manual add/edit/delete because Main Dashboard KPIs,
+ * Production Summary, WIP Tracking, and Reports & Analysis match records
+ * deterministically against these core operational sections.
+ */
+export const FIXED_PRODUCTION_SECTIONS: ProductionSection[] = [
   {
-    id: 'unit-01',
-    name: 'Unit 01 (Dhaka Complex)',
-    unitCode: 'UNIT-01',
-    location: 'Tongi Industrial Area, Gazipur, Dhaka',
-    managerName: 'Engr. M. A. Hasan',
-    status: 'ACTIVE',
-    description: 'Main manufacturing facility for high-volume knit and denim production.',
-    createdAt: '2026-01-10',
-  },
-  {
-    id: 'unit-02',
-    name: 'Unit 02 (Chittagong SEZ)',
-    unitCode: 'UNIT-02',
-    location: 'Chittagong Export Processing Zone',
-    managerName: 'K. M. Tareq',
-    status: 'ACTIVE',
-    description: 'Special Economic Zone plant dedicated to woven bottoms and activewear.',
-    createdAt: '2026-02-15',
-  },
-  {
-    id: 'unit-03',
-    name: 'Unit 03 (Ashulia Modern Plant)',
-    unitCode: 'UNIT-03',
-    location: 'Ashulia, Savar, Dhaka',
-    managerName: 'Farhan Chowdhury',
-    status: 'ACTIVE',
-    description: 'Specialized plant for premium fleece, sweaters, and jacquard knits.',
-    createdAt: '2026-03-01',
-  },
-  {
-    id: 'unit-04',
-    name: 'Unit 04 (Gazipur Export Zone)',
-    unitCode: 'UNIT-04',
-    location: 'Kashimpur, Gazipur',
-    managerName: 'Nazmul Huq',
-    status: 'ACTIVE',
-    description: 'Modern eco-friendly LEED Platinum certified woven garment facility.',
-    createdAt: '2026-04-12',
-  },
-];
-
-export const INITIAL_PRODUCTION_SECTIONS: ProductionSection[] = [
-  {
-    id: 'sec-01',
-    name: 'Sewing Floor',
-    sectionCode: 'SEC-SEW',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    inchargeName: 'Kabir Hossain',
-    status: 'ACTIVE',
-    description: 'Primary sewing assembly floor featuring high-speed lockstitch & overlock lines.',
-    createdAt: '2026-01-10',
-  },
-  {
-    id: 'sec-02',
-    name: 'Cutting Floor',
+    id: 'sec-cutting',
+    name: 'Cutting Section',
     sectionCode: 'SEC-CUT',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    inchargeName: 'Monir Hossain',
+    unitId: 'ALL',
+    unitName: 'All Manufacturing Units',
+    floor: 'All Plant Floors',
+    inchargeName: 'System Master Link',
     status: 'ACTIVE',
-    description: 'Automated spreading tables, Gerber CNC computerized cutters, and bundling stations.',
-    createdAt: '2026-01-10',
+    description:
+      'Fabric spreading, CAD marker laying, cutting & numbering. Feeds Cutting Summary, WIP & Reports.',
+    isSystemFixed: true,
+    linkedModules: ['Production Summary', 'Reports & Analysis', 'WIP Tracking'],
   },
   {
-    id: 'sec-03',
-    name: 'Finishing & Packing',
+    id: 'sec-sewing',
+    name: 'Sewing Section',
+    sectionCode: 'SEC-SEW',
+    unitId: 'ALL',
+    unitName: 'All Manufacturing Units',
+    floor: 'All Plant Floors',
+    inchargeName: 'System Master Link',
+    status: 'ACTIVE',
+    description:
+      'Line assembly & hourly sewing output tracking. Directly linked to Main Dashboard Sewing KPIs, DHU & Reports.',
+    isSystemFixed: true,
+    linkedModules: ['Main Dashboard', 'Production Summary', 'Reports & Analysis'],
+  },
+  {
+    id: 'sec-finishing',
+    name: 'Finishing Section',
     sectionCode: 'SEC-FIN',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    inchargeName: 'Golam Rabbani',
+    unitId: 'ALL',
+    unitName: 'All Manufacturing Units',
+    floor: 'All Plant Floors',
+    inchargeName: 'System Master Link',
     status: 'ACTIVE',
-    description: 'Thread trimming, steam tunnel pressing, needle detectors, and carton packaging.',
-    createdAt: '2026-01-10',
+    description:
+      'Thread trimming, ironing, pressing & final garment prep. Directly linked to Main Dashboard Finishing KPIs & Reports.',
+    isSystemFixed: true,
+    linkedModules: ['Main Dashboard', 'Production Summary', 'Reports & Analysis'],
   },
   {
-    id: 'sec-04',
-    name: 'Industrial Washing',
-    sectionCode: 'SEC-WASH',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    inchargeName: 'Shah Alam',
+    id: 'sec-packing',
+    name: 'Packing Section',
+    sectionCode: 'SEC-PCK',
+    unitId: 'ALL',
+    unitName: 'All Manufacturing Units',
+    floor: 'All Plant Floors',
+    inchargeName: 'System Master Link',
     status: 'ACTIVE',
-    description: 'Enzyme wash, stone wash, laser whisker patterning, and ozone eco-bleaching.',
-    createdAt: '2026-01-10',
+    description:
+      'Poly-bagging, folding, barcode tagging & export carton packing. Feeds Shipment Readiness & Summary.',
+    isSystemFixed: true,
+    linkedModules: ['Production Summary', 'Reports & Analysis', 'Shipment Readiness'],
   },
   {
-    id: 'sec-05',
-    name: 'Quality Assurance (AQL)',
+    id: 'sec-washing',
+    name: 'Washing Section',
+    sectionCode: 'SEC-WSH',
+    unitId: 'ALL',
+    unitName: 'All Manufacturing Units',
+    floor: 'All Plant Floors',
+    inchargeName: 'System Master Link',
+    status: 'ACTIVE',
+    description:
+      'Enzyme wash, garment dyeing & shade-lot wet processing. Feeds Production Summary & Lab/Wash Reports.',
+    isSystemFixed: true,
+    linkedModules: ['Production Summary', 'Reports & Analysis'],
+  },
+  {
+    id: 'sec-qa',
+    name: 'Quality & Audit (QA/QC)',
     sectionCode: 'SEC-QA',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    inchargeName: 'Md. Rafiqul Islam',
+    unitId: 'ALL',
+    unitName: 'All Manufacturing Units',
+    floor: 'All Plant Floors',
+    inchargeName: 'System Master Link',
     status: 'ACTIVE',
-    description: 'AQL 1.5/2.5 pre-final & final audit room, shade checking & measurement calibration.',
-    createdAt: '2026-01-10',
-  },
-  {
-    id: 'sec-06',
-    name: 'Sewing Floor',
-    sectionCode: 'SEC-SEW-02',
-    unitId: 'unit-02',
-    unitName: 'Unit 02 (Chittagong SEZ)',
-    inchargeName: 'Delowar Hossain',
-    status: 'ACTIVE',
-    description: 'Specialized sewing assembly for outerwear and active fleece.',
-    createdAt: '2026-02-15',
-  },
-  {
-    id: 'sec-07',
-    name: 'Cutting Floor',
-    sectionCode: 'SEC-CUT-02',
-    unitId: 'unit-02',
-    unitName: 'Unit 02 (Chittagong SEZ)',
-    inchargeName: 'Tariqul Islam',
-    status: 'ACTIVE',
-    description: 'Automated spreading and precision knife cutting facility.',
-    createdAt: '2026-02-15',
-  },
-  {
-    id: 'sec-08',
-    name: 'Finishing & Packing',
-    sectionCode: 'SEC-FIN-02',
-    unitId: 'unit-02',
-    unitName: 'Unit 02 (Chittagong SEZ)',
-    inchargeName: 'Anisur Rahman',
-    status: 'ACTIVE',
-    description: 'Steam pressing, needle inspection and export packing facility.',
-    createdAt: '2026-02-15',
-  },
-  {
-    id: 'sec-09',
-    name: 'Sewing Floor',
-    sectionCode: 'SEC-SEW-03',
-    unitId: 'unit-03',
-    unitName: 'Unit 03 (Ashulia Modern Plant)',
-    inchargeName: 'Shahadat Hossain',
-    status: 'ACTIVE',
-    description: 'High-speed assembly for premium modal knits and activewear.',
-    createdAt: '2026-03-01',
-  },
-  {
-    id: 'sec-10',
-    name: 'Finishing & Packing',
-    sectionCode: 'SEC-FIN-03',
-    unitId: 'unit-03',
-    unitName: 'Unit 03 (Ashulia Modern Plant)',
-    inchargeName: 'Rezaul Karim',
-    status: 'ACTIVE',
-    description: 'Quality finishing and branded retail carton packing.',
-    createdAt: '2026-03-01',
-  },
-  {
-    id: 'sec-11',
-    name: 'Sewing Floor',
-    sectionCode: 'SEC-SEW-04',
-    unitId: 'unit-04',
-    unitName: 'Unit 04 (Gazipur Export Zone)',
-    inchargeName: 'Nazmul Huq',
-    status: 'ACTIVE',
-    description: 'LEED platinum sewing facility for export woven lines.',
-    createdAt: '2026-04-12',
-  },
-  {
-    id: 'sec-12',
-    name: 'Finishing & Packing',
-    sectionCode: 'SEC-FIN-04',
-    unitId: 'unit-04',
-    unitName: 'Unit 04 (Gazipur Export Zone)',
-    inchargeName: 'Farhad Ahmed',
-    status: 'ACTIVE',
-    description: 'Eco steam tunnel and final retail packaging lines.',
-    createdAt: '2026-04-12',
+    description:
+      'In-line, end-line & AQL final quality audit checkpoints. Synced with Main Dashboard Quality Metrics & Reports.',
+    isSystemFixed: true,
+    linkedModules: ['Main Dashboard', 'Quality & AQL', 'Reports & Analysis'],
   },
 ];
 
-export const INITIAL_PRODUCTION_LINES: ProductionLine[] = [
-  {
-    id: 'line-01',
-    name: 'Sewing Line 01 (Knit Tops)',
-    lineCode: 'L-01',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    sectionId: 'sec-01',
-    sectionName: 'Sewing Floor',
-    lineChief: 'Kabir Hossain',
-    qualityController: 'Md. Rafiqul Islam',
-    targetCapacityPerHour: 160,
-    operatorCount: 48,
-    machineCount: 52,
-    status: 'ACTIVE',
-    remarks: 'Dedicated to Zara and H&M knit tees.',
-    createdAt: '2026-01-10',
-  },
-  {
-    id: 'line-02',
-    name: 'Sewing Line 02 (Knit Polo & Fleece)',
-    lineCode: 'L-02',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    sectionId: 'sec-01',
-    sectionName: 'Sewing Floor',
-    lineChief: 'Jahangir Alam',
-    qualityController: 'Mizanur Rahman',
-    targetCapacityPerHour: 140,
-    operatorCount: 52,
-    machineCount: 56,
-    status: 'ACTIVE',
-    remarks: 'Polo collar placket & rib cuff assembly.',
-    createdAt: '2026-01-10',
-  },
-  {
-    id: 'line-03',
-    name: 'Sewing Line 03 (Woven Bottoms)',
-    lineCode: 'L-03',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    sectionId: 'sec-01',
-    sectionName: 'Sewing Floor',
-    lineChief: 'Abul Kashem',
-    qualityController: 'Nasir Uddin',
-    targetCapacityPerHour: 130,
-    operatorCount: 54,
-    machineCount: 58,
-    status: 'ACTIVE',
-    remarks: 'Chino pants and twill shorts assembly.',
-    createdAt: '2026-01-10',
-  },
-  {
-    id: 'line-04',
-    name: 'Sewing Line 04 (Heavy Denim)',
-    lineCode: 'L-04',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    sectionId: 'sec-01',
-    sectionName: 'Sewing Floor',
-    lineChief: 'Shahidul Islam',
-    qualityController: 'Kamal Ahmed',
-    targetCapacityPerHour: 120,
-    operatorCount: 50,
-    machineCount: 54,
-    status: 'ACTIVE',
-    remarks: 'Heavyweight 12-14oz denim felling & waistband.',
-    createdAt: '2026-01-10',
-  },
-  {
-    id: 'line-05',
-    name: 'Sewing Line 05 (Precision Knit)',
-    lineCode: 'L-05',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    sectionId: 'sec-01',
-    sectionName: 'Sewing Floor',
-    lineChief: 'Faruk Ahmed',
-    qualityController: 'Tanvir Hasan',
-    targetCapacityPerHour: 170,
-    operatorCount: 44,
-    machineCount: 48,
-    status: 'ACTIVE',
-    remarks: 'Nike and Adidas seamless performance wear.',
-    createdAt: '2026-01-10',
-  },
-  {
-    id: 'line-06',
-    name: 'Sewing Line 06 (Fleece Assembly)',
-    lineCode: 'L-06',
-    unitId: 'unit-02',
-    unitName: 'Unit 02 (Chittagong SEZ)',
-    sectionId: 'sec-06',
-    sectionName: 'Sewing Floor',
-    lineChief: 'Delowar Hossain',
-    qualityController: 'Rokonuzzaman',
-    targetCapacityPerHour: 140,
-    operatorCount: 46,
-    machineCount: 50,
-    status: 'ACTIVE',
-    remarks: 'Specialized outerwear and softshell fleece.',
-    createdAt: '2026-01-10',
-  },
-  {
-    id: 'line-07',
-    name: 'Sewing Line 07 (Cargo & Utility)',
-    lineCode: 'L-07',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    sectionId: 'sec-01',
-    sectionName: 'Sewing Floor',
-    lineChief: 'Kamrul Hasan',
-    qualityController: 'Mehedi Hasan',
-    targetCapacityPerHour: 130,
-    operatorCount: 52,
-    machineCount: 56,
-    status: 'ACTIVE',
-    remarks: 'Multi-pocket cargo pants and utility jackets.',
-    createdAt: '2026-01-10',
-  },
-  {
-    id: 'line-08',
-    name: 'Sewing Line 08 (Intimates & Activewear)',
-    lineCode: 'L-08',
-    unitId: 'unit-03',
-    unitName: 'Unit 03 (Ashulia Modern Plant)',
-    sectionId: 'sec-09',
-    sectionName: 'Sewing Floor',
-    lineChief: 'Shahadat Hossain',
-    qualityController: 'Anisur Rahman',
-    targetCapacityPerHour: 180,
-    operatorCount: 44,
-    machineCount: 48,
-    status: 'ACTIVE',
-    remarks: 'Micro-modal and elastane performance wear.',
-    createdAt: '2026-01-10',
-  },
-  {
-    id: 'line-09',
-    name: 'Cutting Table 01 (Gerber CNC Auto-Cutter)',
-    lineCode: 'CUT-01',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    sectionId: 'sec-02',
-    sectionName: 'Cutting Floor',
-    lineChief: 'Monir Hossain',
-    qualityController: 'Harunur Rashid',
-    targetCapacityPerHour: 500,
-    operatorCount: 18,
-    machineCount: 6,
-    status: 'ACTIVE',
-    remarks: 'Computerized spreading & band knife cutting.',
-    createdAt: '2026-01-10',
-  },
-  {
-    id: 'line-10',
-    name: 'Cutting Table 02 (Manual Spreader & Band Knife)',
-    lineCode: 'CUT-02',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    sectionId: 'sec-02',
-    sectionName: 'Cutting Floor',
-    lineChief: 'Selim Reza',
-    qualityController: 'Biplob Hossain',
-    targetCapacityPerHour: 450,
-    operatorCount: 16,
-    machineCount: 8,
-    status: 'ACTIVE',
-    remarks: 'Manual spreading tables and precision band knife.',
-    createdAt: '2026-01-10',
-  },
-  {
-    id: 'line-11',
-    name: 'Finishing Line 01 (Steam Tunnel Pressing)',
-    lineCode: 'FIN-01',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    sectionId: 'sec-03',
-    sectionName: 'Finishing & Packing',
-    lineChief: 'Golam Rabbani',
-    qualityController: 'Zahirul Islam',
-    targetCapacityPerHour: 220,
-    operatorCount: 32,
-    machineCount: 16,
-    status: 'ACTIVE',
-    remarks: 'Steam tunnel, hand ironing & metal detection.',
-    createdAt: '2026-01-10',
-  },
-  {
-    id: 'line-12',
-    name: 'Finishing Line 02 (Thread Trimming & Ironing)',
-    lineCode: 'FIN-02',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    sectionId: 'sec-03',
-    sectionName: 'Finishing & Packing',
-    lineChief: 'Moklesur Rahman',
-    qualityController: 'Shakil Khan',
-    targetCapacityPerHour: 200,
-    operatorCount: 28,
-    machineCount: 14,
-    status: 'ACTIVE',
-    remarks: 'Thread suction trimming stations and vacuum boards.',
-    createdAt: '2026-01-10',
-  },
-  {
-    id: 'line-13',
-    name: 'Industrial Washing Bay 01 (Enzyme & Stone)',
-    lineCode: 'WASH-01',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    sectionId: 'sec-04',
-    sectionName: 'Industrial Washing',
-    lineChief: 'Shah Alam',
-    qualityController: 'Babul Akter',
-    targetCapacityPerHour: 300,
-    operatorCount: 22,
-    machineCount: 12,
-    status: 'ACTIVE',
-    remarks: 'Hydro-extractors and industrial belly washers.',
-    createdAt: '2026-01-10',
-  },
-  {
-    id: 'line-14',
-    name: 'Carton Boxing & Barcode Packing Line 01',
-    lineCode: 'PACK-01',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    sectionId: 'sec-03',
-    sectionName: 'Finishing & Packing',
-    lineChief: 'Saiful Islam',
-    qualityController: 'Ashikur Rahman',
-    targetCapacityPerHour: 350,
-    operatorCount: 24,
-    machineCount: 10,
-    status: 'ACTIVE',
-    remarks: 'Automated carton taping and barcode verification.',
-    createdAt: '2026-01-10',
-  },
-  {
-    id: 'line-15',
-    name: 'AQL Pre-Final & Final Audit Chamber 01',
-    lineCode: 'QA-01',
-    unitId: 'unit-01',
-    unitName: 'Unit 01 (Dhaka Complex)',
-    sectionId: 'sec-05',
-    sectionName: 'Quality Assurance (AQL)',
-    lineChief: 'Md. Rafiqul Islam',
-    qualityController: 'Senior QA Manager',
-    targetCapacityPerHour: 150,
-    operatorCount: 12,
-    machineCount: 4,
-    status: 'ACTIVE',
-    remarks: 'Final carton audit and shade verification.',
-    createdAt: '2026-01-10',
-  },
-  {
-    id: 'line-16',
-    name: 'Cutting Table 03 (Auto Spreader & Band Knife)',
-    lineCode: 'CUT-03',
-    unitId: 'unit-02',
-    unitName: 'Unit 02 (Chittagong SEZ)',
-    sectionId: 'sec-07',
-    sectionName: 'Cutting Floor',
-    lineChief: 'Tariqul Islam',
-    qualityController: 'Zahid Hasan',
-    targetCapacityPerHour: 450,
-    operatorCount: 16,
-    machineCount: 6,
-    status: 'ACTIVE',
-    remarks: 'Precision spreading and band knife cutting.',
-    createdAt: '2026-02-15',
-  },
-  {
-    id: 'line-17',
-    name: 'Finishing Line 03 (Steam Press & Packing)',
-    lineCode: 'FIN-03',
-    unitId: 'unit-02',
-    unitName: 'Unit 02 (Chittagong SEZ)',
-    sectionId: 'sec-08',
-    sectionName: 'Finishing & Packing',
-    lineChief: 'Anisur Rahman',
-    qualityController: 'Shafiqul Islam',
-    targetCapacityPerHour: 200,
-    operatorCount: 26,
-    machineCount: 12,
-    status: 'ACTIVE',
-    remarks: 'Outerwear steam pressing and retail packaging.',
-    createdAt: '2026-02-15',
-  },
-  {
-    id: 'line-18',
-    name: 'Finishing Line 04 (Retail Packing)',
-    lineCode: 'FIN-04',
-    unitId: 'unit-03',
-    unitName: 'Unit 03 (Ashulia Modern Plant)',
-    sectionId: 'sec-10',
-    sectionName: 'Finishing & Packing',
-    lineChief: 'Rezaul Karim',
-    qualityController: 'Nasir Ahmed',
-    targetCapacityPerHour: 220,
-    operatorCount: 28,
-    machineCount: 14,
-    status: 'ACTIVE',
-    remarks: 'Quality finishing and branded retail carton packing.',
-    createdAt: '2026-03-01',
-  },
-  {
-    id: 'line-19',
-    name: 'Sewing Line 09 (LEED Platinum Assembly)',
-    lineCode: 'L-09',
-    unitId: 'unit-04',
-    unitName: 'Unit 04 (Gazipur Export Zone)',
-    sectionId: 'sec-11',
-    sectionName: 'Sewing Floor',
-    lineChief: 'Nazmul Huq',
-    qualityController: 'Kamal Hossain',
-    targetCapacityPerHour: 150,
-    operatorCount: 48,
-    machineCount: 52,
-    status: 'ACTIVE',
-    remarks: 'High efficiency eco assembly line.',
-    createdAt: '2026-04-12',
-  },
-  {
-    id: 'line-20',
-    name: 'Finishing Line 05 (Eco Steam Press)',
-    lineCode: 'FIN-05',
-    unitId: 'unit-04',
-    unitName: 'Unit 04 (Gazipur Export Zone)',
-    sectionId: 'sec-12',
-    sectionName: 'Finishing & Packing',
-    lineChief: 'Farhad Ahmed',
-    qualityController: 'Al-Amin Hossain',
-    targetCapacityPerHour: 240,
-    operatorCount: 30,
-    machineCount: 15,
-    status: 'ACTIVE',
-    remarks: 'Energy efficient steam tunnel and packing stations.',
-    createdAt: '2026-04-12',
-  },
-];
+export const INITIAL_PRODUCTION_SECTIONS: ProductionSection[] = FIXED_PRODUCTION_SECTIONS;
+export const INITIAL_PRODUCTION_LINES: ProductionLine[] = [];
 
 const STORAGE_KEYS = {
   UNITS: 'erp_production_units_v1',
@@ -662,46 +171,23 @@ export function saveProductionUnits(units: ProductionUnit[]): void {
 }
 
 // -------------------------------------------------------------
-// SECTIONS API
+// SECTIONS API (System-Fixed Master Sections)
 // -------------------------------------------------------------
 export function getProductionSections(): ProductionSection[] {
-  if (typeof window === 'undefined') return INITIAL_PRODUCTION_SECTIONS;
-  try {
-    if (localStorage.getItem('erp_zero_state') === 'true') {
-      const rawZero = localStorage.getItem('erp_module_production_sections') || localStorage.getItem(STORAGE_KEYS.SECTIONS);
-      if (!rawZero) return [];
-      const parsedZero = JSON.parse(rawZero);
-      return Array.isArray(parsedZero) ? parsedZero : [];
-    }
-    const raw = localStorage.getItem('erp_module_production_sections') || localStorage.getItem(STORAGE_KEYS.SECTIONS);
-    if (!raw) {
-      localStorage.setItem(STORAGE_KEYS.SECTIONS, JSON.stringify(INITIAL_PRODUCTION_SECTIONS));
-      return INITIAL_PRODUCTION_SECTIONS;
-    }
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_PRODUCTION_SECTIONS;
-  } catch {
-    return INITIAL_PRODUCTION_SECTIONS;
-  }
+  return FIXED_PRODUCTION_SECTIONS.map((s) => ({ ...s }));
 }
 
-export function saveProductionSections(sections: ProductionSection[]): void {
+export function saveProductionSections(_sections: ProductionSection[]): void {
+  // System-fixed sections (Cutting, Sewing, Finishing, Packing, Washing, QA/QC)
+  // cannot be manually added, edited, or deleted because Dashboard, Production Summary,
+  // and Reports & Analysis depend on these canonical section links.
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(STORAGE_KEYS.SECTIONS, JSON.stringify(sections));
-    localStorage.setItem('erp_module_production_sections', JSON.stringify(sections));
+    localStorage.setItem(STORAGE_KEYS.SECTIONS, JSON.stringify(FIXED_PRODUCTION_SECTIONS));
+    localStorage.setItem('erp_module_production_sections', JSON.stringify(FIXED_PRODUCTION_SECTIONS));
     notifyManagementUpdate();
-    const storedToken = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
-    fetch('/api/modules/production_sections', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
-      },
-      body: JSON.stringify({ data: sections }),
-    }).catch(() => { });
   } catch (err) {
-    console.error('Failed to save production sections to localStorage', err);
+    console.error('Failed to sync system-fixed production sections', err);
   }
 }
 
@@ -793,6 +279,78 @@ export function saveProductionFloors(floors: ProductionFloor[]): void {
   }
 }
 
+/**
+ * Reconciles browser-cached production units, lines, and floors with the
+ * authoritative backend store (/api/modules/production_*) so stale pre-cleanup
+ * localStorage records (or remote updates) are replaced immediately.
+ */
+export async function syncProductionManagementFromServer(): Promise<{
+  units: ProductionUnit[];
+  sections: ProductionSection[];
+  lines: ProductionLine[];
+  floors: ProductionFloor[];
+}> {
+  if (typeof window === 'undefined') {
+    return {
+      units: INITIAL_PRODUCTION_UNITS,
+      sections: FIXED_PRODUCTION_SECTIONS,
+      lines: INITIAL_PRODUCTION_LINES,
+      floors: INITIAL_PRODUCTION_FLOORS,
+    };
+  }
+
+  const storedToken = localStorage.getItem('erp_token');
+  const headers: Record<string, string> = storedToken ? { Authorization: `Bearer ${storedToken}` } : {};
+
+  const targets: Array<{
+    moduleKey: string;
+    legacyKey: string;
+    cacheKey: string;
+  }> = [
+    { moduleKey: 'production_units', legacyKey: STORAGE_KEYS.UNITS, cacheKey: 'erp_module_production_units' },
+    { moduleKey: 'production_lines', legacyKey: STORAGE_KEYS.LINES, cacheKey: 'erp_module_production_lines' },
+    { moduleKey: 'production_floors', legacyKey: STORAGE_KEYS.FLOORS, cacheKey: 'erp_module_production_floors' },
+  ];
+
+  let anySynced = false;
+  await Promise.all(
+    targets.map(async ({ moduleKey, legacyKey, cacheKey }) => {
+      try {
+        const res = await fetch(`/api/modules/${moduleKey}`, {
+          headers,
+          cache: 'no-store',
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        if (!json?.success) return;
+
+        const authoritative = Array.isArray(json.data) ? json.data : [];
+        localStorage.setItem(legacyKey, JSON.stringify(authoritative));
+        localStorage.setItem(cacheKey, JSON.stringify(authoritative));
+        anySynced = true;
+      } catch {
+        // Keep existing local cache when server is temporarily unreachable
+      }
+    })
+  );
+
+  try {
+    localStorage.setItem(STORAGE_KEYS.SECTIONS, JSON.stringify(FIXED_PRODUCTION_SECTIONS));
+    localStorage.setItem('erp_module_production_sections', JSON.stringify(FIXED_PRODUCTION_SECTIONS));
+  } catch {}
+
+  if (anySynced) {
+    notifyManagementUpdate();
+  }
+
+  return {
+    units: getProductionUnits(),
+    sections: getProductionSections(),
+    lines: getProductionLines(),
+    floors: getProductionFloors(),
+  };
+}
+
 // -------------------------------------------------------------
 // CASCADE MANAGEMENT UPDATES TO PRODUCTION & MACHINE RECORDS
 // -------------------------------------------------------------
@@ -806,25 +364,7 @@ export function cascadeManagementUpdateToRecords(
     const prevName = prevItem?.name;
     const newName = updatedItem?.name;
 
-    // 1. Cascade to Production Sections
-    if (type === 'unit' && prevName && newName && prevName !== newName) {
-      try {
-        const rawSec = localStorage.getItem(STORAGE_KEYS.SECTIONS);
-        if (rawSec) {
-          const secs = JSON.parse(rawSec);
-          if (Array.isArray(secs)) {
-            const modSecs = secs.map((s: any) => {
-              if (s.unitId === updatedItem.id || s.unitName === prevName) {
-                return { ...s, unitName: newName, unitId: updatedItem.id || s.unitId };
-              }
-              return s;
-            });
-            localStorage.setItem(STORAGE_KEYS.SECTIONS, JSON.stringify(modSecs));
-            localStorage.setItem('erp_module_production_sections', JSON.stringify(modSecs));
-          }
-        }
-      } catch {}
-    }
+    // 1. Production Sections are system-fixed across all units & floors (no cascade mutation).
 
     // 2. Cascade to Production Floors
     if (type === 'unit' && prevName && newName && prevName !== newName) {
@@ -846,25 +386,8 @@ export function cascadeManagementUpdateToRecords(
       } catch {}
     }
 
-    // 3. Cascade Floor changes to Sections & Lines
+    // 3. Cascade Floor changes to Lines
     if (type === 'floor' && prevName && newName && prevName !== newName) {
-      try {
-        const rawSec = localStorage.getItem(STORAGE_KEYS.SECTIONS);
-        if (rawSec) {
-          const secs = JSON.parse(rawSec);
-          if (Array.isArray(secs)) {
-            const modSecs = secs.map((s: any) => {
-              if (s.floor === prevName) {
-                return { ...s, floor: newName };
-              }
-              return s;
-            });
-            localStorage.setItem(STORAGE_KEYS.SECTIONS, JSON.stringify(modSecs));
-            localStorage.setItem('erp_module_production_sections', JSON.stringify(modSecs));
-          }
-        }
-      } catch {}
-
       try {
         const rawLines = localStorage.getItem(STORAGE_KEYS.LINES);
         if (rawLines) {

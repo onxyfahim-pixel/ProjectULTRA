@@ -331,7 +331,7 @@ export function BuyerOrderView({
       setOrderSubView({ type: 'details', order: newOrder });
     } else {
       setOrderSubView({ type: 'none' });
-      setViewMode('records');
+      setViewMode('list');
     }
     showToast(`Successfully created purchase order ${newOrder.orderNumber}`);
   };

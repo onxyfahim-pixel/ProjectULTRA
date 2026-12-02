@@ -64,7 +64,7 @@ export function AuditManagementTab({ onConductAudit, showToast }: AuditManagemen
   // Active Selected Audit Type
   const [activeTypeId, setActiveTypeId] = useState<string>(() => {
     const stored = getStoredAuditTypes();
-    return stored[0]?.id || 'type-safety-ehs';
+    return stored[0]?.id || '';
   });
 
   // Filters & Search for Questions within Selected Audit Type
@@ -106,8 +106,8 @@ export function AuditManagementTab({ onConductAudit, showToast }: AuditManagemen
   }, [questions]);
 
   // Active Audit Type Definition
-  const activeType = useMemo(() => {
-    return auditTypes.find((t) => t.id === activeTypeId) || auditTypes[0] || INITIAL_AUDIT_TYPES[0];
+  const activeType = useMemo<AuditTypeDefinition | undefined>(() => {
+    return auditTypes.find((t) => t.id === activeTypeId) || auditTypes[0];
   }, [auditTypes, activeTypeId]);
 
   // Questions of Active Audit Type
@@ -191,7 +191,7 @@ export function AuditManagementTab({ onConductAudit, showToast }: AuditManagemen
     // Also remove questions associated with this audit type
     setQuestions((prev) => prev.filter((q) => q.auditTypeId !== typeToDelete.id));
     setAuditTypes(updatedTypes);
-    setActiveTypeId(updatedTypes[0].id);
+    setActiveTypeId(updatedTypes[0]?.id || '');
     showToast(`Deleted audit type "${typeToDelete.name}" and its questions.`);
   };
 
@@ -203,7 +203,7 @@ export function AuditManagementTab({ onConductAudit, showToast }: AuditManagemen
       showToast(`Updated question ${savedQuestion.clauseNumber}`);
     } else {
       setQuestions((prev) => [savedQuestion, ...prev]);
-      showToast(`Added question ${savedQuestion.clauseNumber} to ${activeType.name}`);
+      showToast(`Added question ${savedQuestion.clauseNumber} to ${activeType?.name || 'Audit Type'}`);
     }
   };
 
@@ -337,9 +337,31 @@ export function AuditManagementTab({ onConductAudit, showToast }: AuditManagemen
         </div>
 
         {/* Audit Types Cards Grid */}
+        {auditTypes.length === 0 ? (
+          <div className="p-8 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 space-y-3">
+            <ShieldCheck className="w-8 h-8 text-slate-300 mx-auto" />
+            <div>
+              <h4 className="text-xs font-bold text-slate-800">No Audit Types Configured Yet</h4>
+              <p className="text-[11px] text-slate-500 mt-1 max-w-md mx-auto">
+                Create your first audit framework (e.g. Internal QMS ISO 9001, Buyer Technical, Social Compliance, or Safety &amp; EHS) to manage checklists and scoring thresholds.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setTypeToEdit(null);
+                setIsAddEditTypeModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-all shadow-xs cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Create First Audit Type</span>
+            </button>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
           {auditTypes.map((type) => {
-            const isActive = type.id === activeType.id;
+            const isActive = type.id === activeType?.id;
             const theme = getCategoryTheme(type.category);
             const IconComp = theme.icon;
             const typeQuestionsCount = questions.filter((q) => q.auditTypeId === type.id).length;
@@ -398,8 +420,11 @@ export function AuditManagementTab({ onConductAudit, showToast }: AuditManagemen
             );
           })}
         </div>
+        )}
       </div>
 
+      {activeType && (
+        <>
       {/* ─── SECTION 2: ACTIVE AUDIT TYPE COMMAND BAR & MARKING SYSTEM ─────────── */}
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
         {/* Command Bar Header */}
@@ -919,6 +944,8 @@ export function AuditManagementTab({ onConductAudit, showToast }: AuditManagemen
           </div>
         </div>
       </div>
+        </>
+      )}
 
       {/* ─── MODALS ──────────────────────────────────────────────────────────── */}
       {/* Add / Edit Audit Type Modal */}
@@ -936,7 +963,7 @@ export function AuditManagementTab({ onConductAudit, showToast }: AuditManagemen
       )}
 
       {/* Add / Edit Question Modal */}
-      {isAddEditQuestionModalOpen && (
+      {isAddEditQuestionModalOpen && activeType && (
         <AddEditQuestionModal
           isOpen={isAddEditQuestionModalOpen}
           onClose={() => {
@@ -951,7 +978,7 @@ export function AuditManagementTab({ onConductAudit, showToast }: AuditManagemen
       )}
 
       {/* Import Questions Modal (Borrow from other audit types) */}
-      {isImportModalOpen && (
+      {isImportModalOpen && activeType && (
         <ImportQuestionsModal
           isOpen={isImportModalOpen}
           onClose={() => setIsImportModalOpen(false)}
@@ -964,7 +991,7 @@ export function AuditManagementTab({ onConductAudit, showToast }: AuditManagemen
       )}
 
       {/* Marking System Modal */}
-      {isMarkingModalOpen && (
+      {isMarkingModalOpen && activeType && (
         <MarkingSystemModal
           isOpen={isMarkingModalOpen}
           onClose={() => setIsMarkingModalOpen(false)}
@@ -1013,7 +1040,7 @@ export function AuditManagementTab({ onConductAudit, showToast }: AuditManagemen
             deleteModal.type === 'audit_type'
               ? `Are you sure you want to delete the audit type "${deleteModal.auditType?.name}"? All associated questions will also be removed.`
               : deleteModal.type === 'batch_questions'
-              ? `Are you sure you want to permanently delete ${selectedQuestionIds.size} questions from ${activeType.name}?`
+              ? `Are you sure you want to permanently delete ${selectedQuestionIds.size} questions from ${activeType?.name || 'this audit type'}?`
               : `Are you sure you want to delete question "${deleteModal.question?.clauseNumber}"?`
           }
           itemDescription={

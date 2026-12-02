@@ -17,12 +17,15 @@ import {
   AlertCircle,
   FileCheck,
   Check,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 import {
   QualityManualSection,
   QualityManualStatus,
   QualityManualComplianceItem,
   QualityManualLinkedDoc,
+  QualityManualSubClause,
 } from '@/lib/types/modules';
 
 interface QualityManualEntryPageProps {
@@ -73,9 +76,10 @@ export function QualityManualEntryPage({
     }
     return {
       id: `qm-${Date.now()}`,
-      chapterNumber: 'QM-09',
+      chapterNumber: 'QM-01',
       title: '',
-      clauseReference: ISO_CLAUSE_PRESETS[4],
+      clauseReference: '',
+      subClauses: [],
       summary: '',
       responsibleDepartment: 'Quality Assurance',
       status: 'ACTIVE',
@@ -119,6 +123,11 @@ export function QualityManualEntryPage({
   });
 
   // New item inputs
+  const [newSubClauseNo, setNewSubClauseNo] = useState('');
+  const [newSubClauseTitle, setNewSubClauseTitle] = useState('');
+  const [newSubClauseOwner, setNewSubClauseOwner] = useState('');
+  const [newSubClauseDesc, setNewSubClauseDesc] = useState('');
+
   const [newCommitment, setNewCommitment] = useState('');
   const [newReqText, setNewReqText] = useState('');
   const [newReqMethod, setNewReqMethod] = useState('');
@@ -155,6 +164,54 @@ export function QualityManualEntryPage({
     };
 
     onSave(toSave);
+  };
+
+  // Sub-Clauses Management
+  const handleAddSubClause = () => {
+    if (!newSubClauseNo.trim() || !newSubClauseTitle.trim()) {
+      showToast('Enter both Sub-Clause Number (e.g. 8.5.1) and Sub-Clause Title');
+      return;
+    }
+    const item: QualityManualSubClause = {
+      id: `sub-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      subClauseNumber: newSubClauseNo.trim(),
+      title: newSubClauseTitle.trim(),
+      owner: newSubClauseOwner.trim() || undefined,
+      description: newSubClauseDesc.trim(),
+    };
+    setFormData((prev) => ({
+      ...prev,
+      subClauses: [...(prev.subClauses || []), item],
+    }));
+    setNewSubClauseNo('');
+    setNewSubClauseTitle('');
+    setNewSubClauseOwner('');
+    setNewSubClauseDesc('');
+  };
+
+  const handleUpdateSubClause = (id: string, patch: Partial<QualityManualSubClause>) => {
+    setFormData((prev) => ({
+      ...prev,
+      subClauses: (prev.subClauses || []).map((sc) => (sc.id === id ? { ...sc, ...patch } : sc)),
+    }));
+  };
+
+  const handleMoveSubClause = (index: number, dir: -1 | 1) => {
+    setFormData((prev) => {
+      const list = [...(prev.subClauses || [])];
+      const target = index + dir;
+      if (target < 0 || target >= list.length) return prev;
+      const [moved] = list.splice(index, 1);
+      list.splice(target, 0, moved);
+      return { ...prev, subClauses: list };
+    });
+  };
+
+  const handleRemoveSubClause = (id: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      subClauses: (prev.subClauses || []).filter((sc) => sc.id !== id),
+    }));
   };
 
   // Add commitment
@@ -362,19 +419,20 @@ export function QualityManualEntryPage({
 
             <div className="md:col-span-2">
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                ISO 9001 Clause Reference <span className="text-rose-500">*</span>
+                ISO Clause Reference (Manual Input) <span className="text-rose-500">*</span>
               </label>
-              <select
+              <input
+                type="text"
                 value={formData.clauseReference}
                 onChange={(e) => setFormData({ ...formData, clauseReference: e.target.value })}
-                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:outline-hidden focus:ring-2 focus:ring-blue-500 font-mono font-semibold text-slate-800"
-              >
-                {ISO_CLAUSE_PRESETS.map((clause) => (
-                  <option key={clause} value={clause}>
-                    {clause}
-                  </option>
-                ))}
-              </select>
+                placeholder="e.g. ISO 9001:2015 Clause 8.5 - Production & Service Provision"
+                className={`w-full px-3 py-2 text-xs rounded-lg border ${
+                  errors.clauseReference ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200 bg-slate-50'
+                } focus:outline-hidden focus:ring-2 focus:ring-blue-500 font-mono font-semibold text-slate-800`}
+              />
+              {errors.clauseReference && (
+                <p className="text-[11px] text-rose-500 mt-1">{errors.clauseReference}</p>
+              )}
             </div>
 
             <div>
@@ -452,6 +510,157 @@ export function QualityManualEntryPage({
                 className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 bg-slate-50"
               />
             </div>
+          </div>
+
+          {/* SUB-CLAUSES BUILDER */}
+          <div className="pt-5 border-t border-slate-200 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-blue-600" />
+                  <span>ISO Sub-Clauses ({(formData.subClauses || []).length})</span>
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Break this manual chapter into structured sub-clauses (e.g. 8.5.1, 8.5.2) with titles, owners, and policy clauses.
+                </p>
+              </div>
+            </div>
+
+            {/* Add Sub-Clause Input Box */}
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Sub-Clause No. *
+                  </label>
+                  <input
+                    type="text"
+                    value={newSubClauseNo}
+                    onChange={(e) => setNewSubClauseNo(e.target.value)}
+                    placeholder="e.g. 8.5.1"
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 bg-white font-mono font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Sub-Clause Title *
+                  </label>
+                  <input
+                    type="text"
+                    value={newSubClauseTitle}
+                    onChange={(e) => setNewSubClauseTitle(e.target.value)}
+                    placeholder="e.g. Control of Production & Service Provision"
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 bg-white font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Custodian / Owner
+                  </label>
+                  <input
+                    type="text"
+                    value={newSubClauseOwner}
+                    onChange={(e) => setNewSubClauseOwner(e.target.value)}
+                    placeholder="e.g. Sewing QA Lead"
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-end">
+                <div className="flex-1">
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Sub-Clause Requirement &amp; Policy Narrative
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={newSubClauseDesc}
+                    onChange={(e) => setNewSubClauseDesc(e.target.value)}
+                    placeholder="Describe controlled conditions, verification rules, and documentation criteria for this sub-clause..."
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAddSubClause}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs cursor-pointer shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Sub-Clause</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Added Sub-Clauses List */}
+            {(formData.subClauses || []).length > 0 && (
+              <div className="space-y-2.5">
+                {(formData.subClauses || []).map((sc, idx) => (
+                  <div
+                    key={sc.id}
+                    className="p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 flex-1 min-w-0">
+                        <input
+                          type="text"
+                          value={sc.subClauseNumber}
+                          onChange={(e) => handleUpdateSubClause(sc.id, { subClauseNumber: e.target.value })}
+                          className="w-24 px-2 py-1 text-xs font-mono font-bold bg-blue-50 text-blue-800 border border-blue-200 rounded-md"
+                        />
+                        <input
+                          type="text"
+                          value={sc.title}
+                          onChange={(e) => handleUpdateSubClause(sc.id, { title: e.target.value })}
+                          className="flex-1 min-w-[160px] px-2.5 py-1 text-xs font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-md"
+                        />
+                        <input
+                          type="text"
+                          value={sc.owner || ''}
+                          onChange={(e) => handleUpdateSubClause(sc.id, { owner: e.target.value })}
+                          placeholder="Owner"
+                          className="w-36 px-2 py-1 text-[11px] text-slate-700 bg-slate-50 border border-slate-200 rounded-md"
+                        />
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleMoveSubClause(idx, -1)}
+                          disabled={idx === 0}
+                          className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                          title="Move Up"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleMoveSubClause(idx, 1)}
+                          disabled={idx === (formData.subClauses || []).length - 1}
+                          className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                          title="Move Down"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveSubClause(sc.id)}
+                          className="p-1 rounded text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          title="Remove Sub-Clause"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={sc.description}
+                      onChange={(e) => handleUpdateSubClause(sc.id, { description: e.target.value })}
+                      placeholder="Sub-clause details..."
+                      className="w-full px-2.5 py-1.5 text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-lg"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="pt-4 border-t border-slate-100 flex justify-end">

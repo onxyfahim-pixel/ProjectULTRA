@@ -25,7 +25,7 @@ import { ProcessFlowChart, ProcessFlowStep } from '@/lib/types/modules';
 import { INITIAL_PROCESS_FLOW_CHARTS } from '../modules/process-flow/process-flow-data';
 import { useLiveModuleData } from '@/hooks/use-live-module-data';
 import { ProcessFlowVisualTree } from '../modules/process-flow/ProcessFlowVisualTree';
-import { QuickNewFlowModal } from '../modules/process-flow/QuickNewFlowModal';
+import { ProcessFlowBuilderPage } from '../modules/process-flow/ProcessFlowBuilderPage';
 import { ProcessFlowSingleExportModal } from '../modules/process-flow/ProcessFlowSingleExportModal';
 import { ProcessFlowExportModal } from '../modules/process-flow/ProcessFlowExportModal';
 import { DeleteProcessFlowModal } from '../modules/process-flow/DeleteProcessFlowModal';
@@ -71,17 +71,19 @@ export function ProcessFlowView() {
   // Active Flow for Visual Tree Canvas (defaults to Sewing Section flow)
   const [selectedFlowId, setSelectedFlowId] = useState<string>('pfc-sew-01');
 
-  const activeFlow: ProcessFlowChart = useMemo(() => {
+  const activeFlow: ProcessFlowChart | null = useMemo(() => {
     const found = flows.find((f) => f.id === selectedFlowId || f.flowCode === selectedFlowId);
-    return found || flows[0] || INITIAL_PROCESS_FLOW_CHARTS[0];
+    return found || flows[0] || null;
   }, [flows, selectedFlowId]);
 
   // Search & Filter in Register
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
 
-  // Modals
-  const [isNewModalOpen, setIsNewModalOpen] = useState(false);
+  // Modals & Interactive Builder Page
+  const [builderState, setBuilderState] = useState<
+    { mode: 'create' } | { mode: 'edit'; flow: ProcessFlowChart } | null
+  >(null);
   const [deleteModal, setDeleteModal] = useState<{ isOpen: boolean; flows: ProcessFlowChart[] } | null>(null);
   const [isSingleExportOpen, setIsSingleExportOpen] = useState(false);
   const [singleExportFlow, setSingleExportFlow] = useState<ProcessFlowChart | null>(null);
@@ -193,6 +195,24 @@ export function ProcessFlowView() {
         </div>
       )}
 
+      {builderState ? (
+        <ProcessFlowBuilderPage
+          initialFlow={builderState.mode === 'edit' ? builderState.flow : null}
+          onSave={(savedFlow) => {
+            if (builderState.mode === 'edit') {
+              handleUpdateFlow(savedFlow);
+              setSelectedFlowId(savedFlow.id);
+              setActiveTab('tree');
+            } else {
+              handleCreateFlow(savedFlow);
+            }
+            setBuilderState(null);
+          }}
+          onCancel={() => setBuilderState(null)}
+          showToast={showToast}
+        />
+      ) : (
+        <>
       {/* TOP HEADER: Clean, Restructured Navigation Bar */}
       <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -247,7 +267,7 @@ export function ProcessFlowView() {
           {canCreate && (
             <button
               type="button"
-              onClick={() => setIsNewModalOpen(true)}
+              onClick={() => setBuilderState({ mode: 'create' })}
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-xs hover:shadow cursor-pointer"
             >
               <Plus className="w-4 h-4" />
@@ -275,78 +295,110 @@ export function ProcessFlowView() {
       {/* ========================================================================= */}
       {activeTab === 'tree' && (
         <div className="space-y-4 animate-in fade-in duration-200">
-          {/* Quick 1-Click Flowchart Selector Bar */}
-          <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 md:pb-0">
-              <span className="text-[11px] font-bold uppercase text-slate-400 whitespace-nowrap mr-1">
-                Select Flowchart:
-              </span>
-              {flows.map((f) => {
-                const isSelected = f.id === activeFlow.id;
-                const isSewing = f.flowCode.includes('SEW');
-                return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setSelectedFlowId(f.id)}
-                    className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap border ${
-                      isSelected
-                        ? 'bg-blue-600 text-white border-blue-600 shadow-md ring-2 ring-blue-400/30'
-                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                    }`}
-                  >
-                    <span>
-                      {isSewing
-                        ? '🧵'
-                        : f.flowCode.includes('CUT')
-                        ? '✂️'
-                        : f.flowCode.includes('DNM')
-                        ? '👖'
-                        : f.flowCode.includes('FIN')
-                        ? '📦'
-                        : '👕'}
-                    </span>
-                    <span>{f.flowCode}</span>
-                    <span className={`text-[11px] font-medium ${isSelected ? 'text-blue-100' : 'text-slate-500'}`}>
-                      • {f.title.split(' ')[0]} {f.title.split(' ')[1] || ''}
-                    </span>
-                    {isSewing && (
-                      <span
-                        className={`px-1.5 py-0.2 rounded text-[9px] uppercase font-mono font-bold ${
-                          isSelected ? 'bg-amber-400 text-slate-950' : 'bg-amber-100 text-amber-900'
+          {!activeFlow ? (
+            <div className="bg-white rounded-3xl border border-dashed border-slate-200 p-12 text-center space-y-3">
+              <p className="text-sm font-bold text-slate-700">No manufacturing process flowcharts created yet</p>
+              <p className="text-xs text-slate-500">
+                Launch the Interactive Flowchart Builder to map cutting, sewing, and finishing quality gates.
+              </p>
+              {canCreate && (
+                <button
+                  type="button"
+                  onClick={() => setBuilderState({ mode: 'create' })}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Open Flowchart Builder</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
+              {/* Quick 1-Click Flowchart Selector Bar */}
+              <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="flex items-center gap-2 overflow-x-auto pb-1 md:pb-0">
+                  <span className="text-[11px] font-bold uppercase text-slate-400 whitespace-nowrap mr-1">
+                    Select Flowchart:
+                  </span>
+                  {flows.map((f) => {
+                    const isSelected = f.id === activeFlow.id;
+                    const isSewing = f.flowCode.includes('SEW');
+                    return (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setSelectedFlowId(f.id)}
+                        className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap border ${
+                          isSelected
+                            ? 'bg-blue-600 text-white border-blue-600 shadow-md ring-2 ring-blue-400/30'
+                            : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                         }`}
                       >
-                        Ref Match
-                      </span>
-                    )}
+                        <span>
+                          {isSewing
+                            ? '🧵'
+                            : f.flowCode.includes('CUT')
+                            ? '✂️'
+                            : f.flowCode.includes('DNM')
+                            ? '👖'
+                            : f.flowCode.includes('FIN')
+                            ? '📦'
+                            : '👕'}
+                        </span>
+                        <span>{f.flowCode}</span>
+                        <span className={`text-[11px] font-medium ${isSelected ? 'text-blue-100' : 'text-slate-500'}`}>
+                          • {f.title.split(' ')[0]} {f.title.split(' ')[1] || ''}
+                        </span>
+                        {isSewing && (
+                          <span
+                            className={`px-1.5 py-0.2 rounded text-[9px] uppercase font-mono font-bold ${
+                              isSelected ? 'bg-amber-400 text-slate-950' : 'bg-amber-100 text-amber-900'
+                            }`}
+                          >
+                            Ref Match
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Quick Actions for Active Flow */}
+                <div className="flex items-center gap-2 shrink-0">
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => setBuilderState({ mode: 'edit', flow: activeFlow })}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold border border-blue-200 transition-colors cursor-pointer"
+                      title="Open this flowchart in full Interactive Builder"
+                    >
+                      <Edit className="w-3.5 h-3.5" />
+                      <span>Edit in Builder</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSingleExportFlow(activeFlow);
+                      setIsSingleExportOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition-colors cursor-pointer"
+                    title="Export PDF Dossier"
+                  >
+                    <FileDown className="w-3.5 h-3.5 text-slate-600" />
+                    <span>Export PDF</span>
                   </button>
-                );
-              })}
-            </div>
+                </div>
+              </div>
 
-            {/* Quick Export for Active Flow */}
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setSingleExportFlow(activeFlow);
-                  setIsSingleExportOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition-colors cursor-pointer"
-                title="Export PDF Dossier"
-              >
-                <FileDown className="w-3.5 h-3.5 text-slate-600" />
-                <span>Export PDF</span>
-              </button>
-            </div>
-          </div>
-
-          {/* The Visual Tree Canvas Component (White Background) */}
-          <ProcessFlowVisualTree
-            flow={activeFlow}
-            onUpdateFlow={handleUpdateFlow}
-            showEditorToggle={true}
-          />
+              {/* The Visual Tree Canvas Component (White Background) */}
+              <ProcessFlowVisualTree
+                flow={activeFlow}
+                onUpdateFlow={handleUpdateFlow}
+                showEditorToggle={true}
+              />
+            </>
+          )}
         </div>
       )}
 
@@ -494,6 +546,17 @@ export function ProcessFlowView() {
                         <span>Open Visual Flowchart</span>
                       </button>
 
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => setBuilderState({ mode: 'edit', flow: flowItem })}
+                          className="p-2.5 rounded-2xl bg-blue-50 hover:bg-blue-100 text-blue-700 transition-colors border border-blue-200 cursor-pointer"
+                          title="Edit in Builder"
+                        >
+                          <Edit className="w-4 h-4" />
+                        </button>
+                      )}
+
                       <button
                         type="button"
                         onClick={() => {
@@ -580,6 +643,16 @@ export function ProcessFlowView() {
                             <Network className="w-3.5 h-3.5" />
                             <span>Open Tree</span>
                           </button>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => setBuilderState({ mode: 'edit', flow: flowItem })}
+                              className="p-1.5 rounded-xl text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 cursor-pointer"
+                              title="Edit in Builder"
+                            >
+                              <Edit className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => {
@@ -611,13 +684,8 @@ export function ProcessFlowView() {
           )}
         </div>
       )}
-
-      {/* QUICK NEW FLOWCHART CREATION MODAL */}
-      <QuickNewFlowModal
-        isOpen={isNewModalOpen}
-        onClose={() => setIsNewModalOpen(false)}
-        onCreate={handleCreateFlow}
-      />
+        </>
+      )}
 
       {/* INDIVIDUAL EXPORT MODAL */}
       <ProcessFlowSingleExportModal

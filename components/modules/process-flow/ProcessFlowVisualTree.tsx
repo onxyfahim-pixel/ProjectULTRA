@@ -136,12 +136,9 @@ export function ProcessFlowVisualTree({
   // LIVE CANVAS EDITOR ACTIONS
   // ----------------------------------------------------------------
 
-  const updateCurrentStepField = <K extends keyof ProcessFlowStep>(
-    field: K,
-    val: ProcessFlowStep[K]
-  ) => {
+  const updateCurrentStepFields = (patch: Partial<ProcessFlowStep>) => {
     if (!inspectingStep) return;
-    const updatedStep = { ...inspectingStep, [field]: val };
+    const updatedStep = { ...inspectingStep, ...patch };
     const updatedSteps = (activeFlow.steps || []).map((s) =>
       s.id === inspectingStep.id ? updatedStep : s
     );
@@ -156,6 +153,90 @@ export function ProcessFlowVisualTree({
     setInspectingStep(updatedStep);
     setIsDirty(true);
     onUpdateFlow?.(updatedFlow);
+  };
+
+  const updateCurrentStepField = <K extends keyof ProcessFlowStep>(
+    field: K,
+    val: ProcessFlowStep[K]
+  ) => {
+    updateCurrentStepFields({ [field]: val });
+  };
+
+  const handleAddDecisionGateToFlow = () => {
+    const steps = activeFlow.steps || [];
+    const nextSeq = steps.length + 1;
+    const now = Date.now();
+    const gateId = `step-${now}-dec`;
+
+    const gateStep: ProcessFlowStep = {
+      id: gateId,
+      stepNumber: nextSeq,
+      stageName: 'QUALITY INSPECTION GATE',
+      department: 'Quality & Audit (QA/QC)',
+      inputMaterials: 'Processed Garments',
+      transformation: '100% Quality & Tolerance Acceptance Audit',
+      qualityGate: 'AQL / Tolerance Acceptance Criteria',
+      standardTool: 'QC Inspection Table',
+      leadTimeHours: 1,
+      responsibleRole: 'QC Inspector',
+      criticalGate: true,
+      shape: 'diamond',
+      nodeType: 'DECISION',
+      actionTag: 'MAKE REPORT',
+      actionTagPosition: 'left',
+    };
+
+    const passStep: ProcessFlowStep = {
+      id: `step-${now}-pass`,
+      stepNumber: nextSeq + 1,
+      stageName: 'RELEASE PASSED UNITS',
+      department: 'Finishing Section',
+      inputMaterials: 'QC Passed Garments',
+      transformation: 'Forward verified batch downstream',
+      qualityGate: '100% Pass Tag',
+      standardTool: 'Transfer Trolley',
+      leadTimeHours: 1,
+      responsibleRole: 'QA Lead',
+      criticalGate: false,
+      shape: 'rectangle',
+      nodeType: 'PROCESS',
+      parentStepId: gateId,
+      branchLabel: 'PASS',
+      decisionBranch: 'PASS',
+    };
+
+    const failStep: ProcessFlowStep = {
+      id: `step-${now}-fail`,
+      stepNumber: nextSeq + 2,
+      stageName: 'RETURN FOR REWORK',
+      department: 'Sewing Section',
+      inputMaterials: 'Rejected Garments',
+      transformation: 'Rectify stitching defects and re-inspect',
+      qualityGate: 'Rework Clearance',
+      standardTool: 'Rework Station',
+      leadTimeHours: 2,
+      responsibleRole: 'Rework Operator',
+      criticalGate: true,
+      shape: 'rectangle',
+      nodeType: 'CORRECTION',
+      parentStepId: gateId,
+      branchLabel: 'FAIL',
+      decisionBranch: 'FAIL',
+    };
+
+    const updatedFlow: ProcessFlowChart = {
+      ...activeFlow,
+      steps: [...steps, gateStep, passStep, failStep],
+      updatedAt: new Date().toISOString(),
+    };
+
+    setActiveFlow(updatedFlow);
+    setInspectingStep(gateStep);
+    setIsDirty(true);
+    onUpdateFlow?.(updatedFlow);
+
+    setSaveToast(`Added Decision Gate (#${nextSeq}) with PASS & FAIL branches`);
+    setTimeout(() => setSaveToast(null), 3000);
   };
 
   const handleAddStepToFlow = () => {
@@ -475,6 +556,15 @@ export function ProcessFlowVisualTree({
               </button>
               <button
                 type="button"
+                onClick={handleAddDecisionGateToFlow}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
+                title="Add a Decision Diamond with PASS & FAIL branches"
+              >
+                <GitCommit className="w-3.5 h-3.5" />
+                <span>+ Decision (PASS/FAIL)</span>
+              </button>
+              <button
+                type="button"
                 onClick={handleManualSave}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
                 title="Commit and save all changes"
@@ -767,10 +857,12 @@ export function ProcessFlowVisualTree({
                     value={inspectingStep.parentStepId || ''}
                     onChange={(e) => {
                       const pId = e.target.value || undefined;
-                      updateCurrentStepField('parentStepId', pId);
-                      if (pId && !inspectingStep.branchLabel) {
-                        updateCurrentStepField('branchLabel', 'Stream A');
-                      }
+                      const existingLbl = inspectingStep.branchLabel || inspectingStep.decisionBranch;
+                      updateCurrentStepFields({
+                        parentStepId: pId,
+                        branchLabel: pId ? existingLbl || 'Stream A' : undefined,
+                        decisionBranch: pId ? existingLbl || 'Stream A' : undefined,
+                      });
                     }}
                     className="w-full px-2.5 py-1.5 rounded-xl bg-white border border-slate-300 font-medium text-slate-800 text-xs"
                   >
@@ -795,8 +887,10 @@ export function ProcessFlowVisualTree({
                     value={inspectingStep.branchLabel || inspectingStep.decisionBranch || ''}
                     onChange={(e) => {
                       const val = e.target.value;
-                      updateCurrentStepField('branchLabel', val);
-                      updateCurrentStepField('decisionBranch', val);
+                      updateCurrentStepFields({
+                        branchLabel: val,
+                        decisionBranch: val,
+                      });
                     }}
                     placeholder="e.g. Stream A, PASS, FAIL..."
                     className="w-full px-2.5 py-1.5 rounded-xl bg-white border border-slate-300 font-medium text-slate-800 text-xs"
@@ -1482,6 +1576,24 @@ function GenericSequentialTreeDiagram({
   isEditorMode?: boolean;
 }) {
   const steps = flow.steps || [];
+
+  if (steps.length === 0) {
+    return (
+      <div
+        className={`w-full max-w-md mx-auto my-12 p-8 rounded-2xl border-2 border-dashed text-center space-y-2 ${
+          isDark
+            ? 'border-slate-700 bg-slate-900/50 text-slate-300'
+            : 'border-slate-200 bg-slate-50/70 text-slate-600'
+        }`}
+      >
+        <Network className="w-8 h-8 mx-auto text-slate-400" />
+        <p className="text-sm font-bold">Flowchart Canvas Is Empty</p>
+        <p className="text-xs text-slate-500">
+          Add Start/End ovals, Process stages, Decision diamonds, or load a Starter Layout from the builder toolbar.
+        </p>
+      </div>
+    );
+  }
 
   // Group steps by their hierarchy / branching
   const stepIdSet = new Set(steps.map((s) => s.id));

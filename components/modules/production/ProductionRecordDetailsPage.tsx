@@ -76,7 +76,7 @@ export function ProductionRecordDetailsPage({
   const dhu = Number((order.dhuRate ?? order.defectRate ?? 1.2).toFixed(2));
   const rft = Number((order.rftRate ?? (100 - dhu * 1.2)).toFixed(1));
   const eff = Number((order.efficiencyPercent ?? 82).toFixed(1));
-  const reject = order.rejectQuantity ?? Math.max(Math.round(completed * 0.002), 5);
+  const reject = order.rejectQuantity || 0;
   const rejectRate = completed > 0 ? ((reject / completed) * 100).toFixed(2) : '0.00';
 
   const daysLeft = Math.ceil(
@@ -636,10 +636,10 @@ export function ProductionRecordDetailsPage({
           totalCompleted={order.completedQuantity || 0}
           totalDefects={order.totalDefects || 0}
           totalRejects={order.rejectQuantity || 0}
-          avgDHU={String((order.dhuRate ?? order.defectRate ?? 1.2).toFixed(2))}
-          avgRFT={String((order.rftRate ?? 98.2).toFixed(1))}
-          avgEfficiency={String((order.efficiencyPercent ?? 84.5).toFixed(1))}
-          totalRejectRate={order.completedQuantity ? ((order.rejectQuantity || 0) / order.completedQuantity * 100).toFixed(2) : '0.24'}
+          avgDHU={String((order.dhuRate ?? order.defectRate ?? 0).toFixed(2))}
+          avgRFT={String((order.rftRate ?? (order.completedQuantity ? 100 : 0)).toFixed(1))}
+          avgEfficiency={String((order.efficiencyPercent ?? 0).toFixed(1))}
+          totalRejectRate={order.completedQuantity ? ((order.rejectQuantity || 0) / order.completedQuantity * 100).toFixed(2) : '0.00'}
         />
 
         {/* Quality Standard Guidance Callout */}

@@ -21,7 +21,7 @@ import { DataTable, ColumnDef } from '@/components/ui/DataTable';
 import { StatCard } from '@/components/ui/StatCard';
 import { ModuleHeader, SwitchToListBanner, ModuleViewMode } from '@/components/ui/ModuleHeader';
 import { ProcedureItem } from '@/lib/types/modules';
-import { INITIAL_PROCEDURES_LIBRARY, INITIAL_CONFORMING_PROCESS_CONTROL } from '../modules/procedure/procedure-data';
+import { INITIAL_PROCEDURES_LIBRARY } from '../modules/procedure/procedure-data';
 import { useLiveModuleData } from '@/hooks/use-live-module-data';
 import { ProcedureDetailsPage } from '../modules/procedure/ProcedureDetailsPage';
 import { ProcedureEntryPage } from '../modules/procedure/ProcedureEntryPage';
@@ -479,17 +479,16 @@ export function ProcedureView() {
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const flagship = procedures[0] || INITIAL_CONFORMING_PROCESS_CONTROL;
-                      setSubView({ type: 'details', procedure: flagship });
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors border border-slate-200 cursor-pointer"
-                  >
-                    <Eye className="w-3.5 h-3.5 text-slate-600" />
-                    <span>View Flagship SOP</span>
-                  </button>
+                  {procedures.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSubView({ type: 'details', procedure: procedures[0] })}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors border border-slate-200 cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5 text-slate-600" />
+                      <span>View Flagship SOP</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setSubView({ type: 'add' })}
@@ -683,17 +682,16 @@ export function ProcedureView() {
                     Cross-department conforming control gates and operational inspection steps
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const flagship = procedures[0] || INITIAL_CONFORMING_PROCESS_CONTROL;
-                    setSubView({ type: 'details', procedure: flagship });
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg border border-blue-200 transition-colors cursor-pointer"
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                  <span>View Conforming Control SOP</span>
-                </button>
+                {procedures.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSubView({ type: 'details', procedure: procedures[0] })}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg border border-blue-200 transition-colors cursor-pointer"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>View Conforming Control SOP</span>
+                  </button>
+                )}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

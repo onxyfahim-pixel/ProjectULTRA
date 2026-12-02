@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { erpStore } from '@/lib/db/store';
 import { requireAdmin } from '@/lib/auth/server-auth';
+import { UserStorageManager } from '@/lib/auth/user-storage';
 
 export async function POST(req: NextRequest) {
   try {
@@ -10,6 +11,19 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json().catch(() => ({}));
     const mode = (body.mode || 'blank') as 'blank' | 'defaults';
+    const superAdminPassword = typeof body.superAdminPassword === 'string'
+      ? body.superAdminPassword
+      : typeof body.password === 'string'
+      ? body.password
+      : '';
+
+    const verification = UserStorageManager.verifySuperAdminPassword(superAdminPassword, user);
+    if (!verification.valid) {
+      return NextResponse.json(
+        { success: false, error: verification.error || 'Invalid Super Admin password.' },
+        { status: 401 }
+      );
+    }
 
     const result = await erpStore.resetDatabase(mode, user);
     if (!result.success) {

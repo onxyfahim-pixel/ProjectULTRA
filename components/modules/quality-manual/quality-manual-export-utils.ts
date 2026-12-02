@@ -258,7 +258,10 @@ export function exportQualityManualRegisterPdf(
               (s) => `
             <tr>
               <td style="font-weight: 700; font-family: monospace; color: #1e40af;">${s.chapterNumber}</td>
-              <td style="font-weight: 600; color: #334155;">${s.clauseReference}</td>
+              <td style="font-weight: 600; color: #334155;">
+                ${s.clauseReference}
+                ${(s.subClauses?.length || 0) > 0 ? `<div style="font-size: 8.5px; color: #1d4ed8; font-family: monospace; margin-top: 2px;">${s.subClauses!.map((sc) => sc.subClauseNumber).join(', ')} (${s.subClauses!.length} Sub-Clauses)</div>` : ''}
+              </td>
               <td>
                 <strong style="color: #0f172a;">${s.title}</strong>
                 ${s.summary ? `<div style="color: #64748b; font-size: 9px; margin-top: 2px;">${s.summary.slice(0, 110)}${s.summary.length > 110 ? '...' : ''}</div>` : ''}
@@ -390,6 +393,7 @@ export function exportQualityManualRegisterCsv(
   const headers = [
     'Chapter Number',
     'Clause Reference',
+    'Sub-Clauses',
     'Title',
     'Custodian Department',
     'Revision',
@@ -404,6 +408,7 @@ export function exportQualityManualRegisterCsv(
   const rows = sections.map((s) => [
     s.chapterNumber,
     s.clauseReference,
+    (s.subClauses || []).map((sc) => `${sc.subClauseNumber} ${sc.title}`).join('; '),
     s.title,
     s.responsibleDepartment,
     s.version || 'Rev 1.0',
@@ -618,9 +623,35 @@ export function exportQualityManualSinglePdf(section: QualityManualSection): voi
       </div>
 
       ${
+        section.subClauses && section.subClauses.length > 0
+          ? `
+        <div class="section-header">2. ISO Clause &amp; Sub-Clauses Breakdown (${section.subClauses.length})</div>
+        <div style="margin-bottom: 10px;">
+          ${section.subClauses
+            .map(
+              (sc) => `
+            <div style="border: 1px solid #cbd5e1; border-left: 3px solid #2563eb; border-radius: 6px; padding: 8px 10px; margin-bottom: 6px; background: #f8fafc;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px;">
+                <div>
+                  <span style="display: inline-block; font-family: monospace; font-weight: 800; font-size: 9.5px; background: #2563eb; color: #ffffff; padding: 1px 6px; border-radius: 4px; margin-right: 6px;">${sc.subClauseNumber}</span>
+                  <strong style="color: #0f172a; font-size: 10.5px;">${sc.title}</strong>
+                </div>
+                ${sc.owner ? `<span style="font-size: 9px; color: #475569; font-weight: 600;">Owner: ${sc.owner}</span>` : ''}
+              </div>
+              ${sc.description ? `<div style="font-size: 9.8px; color: #334155; line-height: 1.45;">${sc.description}</div>` : ''}
+            </div>
+          `
+            )
+            .join('')}
+        </div>
+      `
+          : ''
+      }
+
+      ${
         section.policyCommitments && section.policyCommitments.length > 0
           ? `
-        <div class="section-header">2. Governing Policy Commitments &amp; Directives</div>
+        <div class="section-header">${section.subClauses && section.subClauses.length > 0 ? '3' : '2'}. Governing Policy Commitments &amp; Directives</div>
         <div class="box">
           <ul class="bullet-list">
             ${section.policyCommitments.map((com) => `<li><strong>${com}</strong></li>`).join('')}
@@ -633,7 +664,7 @@ export function exportQualityManualSinglePdf(section: QualityManualSection): voi
       ${
         section.complianceRequirements && section.complianceRequirements.length > 0
           ? `
-        <div class="section-header">3. Compliance Verification &amp; Audit Requirements Matrix</div>
+        <div class="section-header">${section.subClauses && section.subClauses.length > 0 ? '4' : '3'}. Compliance Verification &amp; Audit Requirements Matrix</div>
         <table>
           <thead>
             <tr>
@@ -807,6 +838,29 @@ export function exportQualityManualSingleExcel(section: QualityManualSection): v
         <tr></tr>
   `;
 
+  if (section.subClauses && section.subClauses.length > 0) {
+    tableHtml += `
+      <tr><td colspan="4" class="sec">ISO Sub-Clauses Breakdown</td></tr>
+      <tr>
+        <th>Sub-Clause No.</th>
+        <th>Sub-Clause Title</th>
+        <th>Owner</th>
+        <th>Policy / Requirement Details</th>
+      </tr>
+    `;
+    section.subClauses.forEach((sc) => {
+      tableHtml += `
+        <tr>
+          <td style="font-weight: bold;">${sc.subClauseNumber}</td>
+          <td style="font-weight: bold;">${sc.title}</td>
+          <td>${sc.owner || '-'}</td>
+          <td>${sc.description || ''}</td>
+        </tr>
+      `;
+    });
+    tableHtml += `<tr></tr>`;
+  }
+
   if (section.policyCommitments && section.policyCommitments.length > 0) {
     tableHtml += `
       <tr><td colspan="4" class="sec">Policy Commitments</td></tr>
@@ -881,6 +935,16 @@ export function exportQualityManualSingleCsv(section: QualityManualSection): voi
     ['Details', 'Summary', section.summary || ''],
     ['Details', 'Scope', section.scope || ''],
   ];
+
+  if (section.subClauses && section.subClauses.length > 0) {
+    section.subClauses.forEach((sc) => {
+      rows.push([
+        'ISO Sub-Clause',
+        `${sc.subClauseNumber} - ${sc.title}`,
+        `${sc.description || ''}${sc.owner ? ` (Owner: ${sc.owner})` : ''}`,
+      ]);
+    });
+  }
 
   if (section.policyCommitments) {
     section.policyCommitments.forEach((com, idx) => {

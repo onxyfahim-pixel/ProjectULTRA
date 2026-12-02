@@ -27,6 +27,21 @@ import path from 'path';
 
 const UPLOADS_DIR = path.join(process.cwd(), 'data', 'uploads');
 
+const SYSTEM_CONFIG_MODULE_KEYS = new Set([
+  'erp_users_list',
+  'erp_roles_matrix',
+  'erp_totp_root_secret',
+  'erp_active_sessions',
+  'system_settings',
+  'pdf_header_settings',
+  'notification_config',
+  'security_settings',
+  'cloud_integration',
+  'appearance_settings',
+  'erp_setup_state',
+  'system_zero_state',
+]);
+
 function getDiskAttachmentPath(id: string): string {
   const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '_');
   return path.join(UPLOADS_DIR, `${safeId}.dat`);
@@ -136,6 +151,16 @@ class ErpDataStore {
 
   public isZeroState(): boolean {
     return Boolean(this.modulesData._is_zero_state);
+  }
+
+  public async waitForReady(): Promise<void> {
+    if (this.mysqlInitPromise) {
+      try {
+        await this.mysqlInitPromise;
+      } catch {
+        // Ignore MySQL init failure; disk store remains available
+      }
+    }
   }
 
   public async initMysqlSync(): Promise<void> {
@@ -984,8 +1009,8 @@ class ErpDataStore {
 
     this.modulesData[moduleKey] = data;
 
-    // Clearing zero state flag when real records are imported or saved
-    if ((this.modulesData._is_zero_state || this.modulesData.system_zero_state) && moduleKey !== 'system_zero_state') {
+    // Clearing zero state flag when real operational records are imported or saved
+    if ((this.modulesData._is_zero_state || this.modulesData.system_zero_state) && !SYSTEM_CONFIG_MODULE_KEYS.has(moduleKey)) {
       delete this.modulesData._is_zero_state;
       delete this.modulesData.system_zero_state;
     }
@@ -1659,6 +1684,8 @@ class ErpDataStore {
       'notification_config',
       'security_settings',
       'cloud_integration',
+      'appearance_settings',
+      'erp_setup_state',
     ];
     const preservedConfig: Record<string, any> = {};
     for (const k of preservedKeys) {

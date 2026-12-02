@@ -896,17 +896,16 @@ export function TrainingView() {
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const first = courses[0] || INITIAL_TRAINING_COURSES[0];
-                      setSubView({ type: 'details', course: first });
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors border border-slate-200 cursor-pointer"
-                  >
-                    <Eye className="w-3.5 h-3.5 text-slate-600" />
-                    <span>View Needle Policy</span>
-                  </button>
+                  {courses.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSubView({ type: 'details', course: courses[0] })}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors border border-slate-200 cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5 text-slate-600" />
+                      <span>View Needle Policy</span>
+                    </button>
+                  )}
                   {canCreate && (
                     <button
                       type="button"
@@ -1166,8 +1165,11 @@ export function TrainingView() {
                     <button
                       type="button"
                       onClick={() => {
-                        const c = courses[0] || INITIAL_TRAINING_COURSES[0];
-                        setSubView({ type: 'evaluation', course: c });
+                        if (courses[0]) {
+                          setSubView({ type: 'evaluation', course: courses[0] });
+                        } else {
+                          showToast('Please schedule a training course first.');
+                        }
                       }}
                       className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors shadow-xs cursor-pointer shrink-0"
                     >

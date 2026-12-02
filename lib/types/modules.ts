@@ -1345,11 +1345,20 @@ export interface QualityManualRevision {
   description: string;
 }
 
+export interface QualityManualSubClause {
+  id: string;
+  subClauseNumber: string; // e.g. 8.5.1, 8.5.2
+  title: string;
+  description: string;
+  owner?: string;
+}
+
 export interface QualityManualSection {
   id: string;
   chapterNumber: string;
   title: string;
   clauseReference: string; // e.g. ISO 9001:2015 Clause 5.2
+  subClauses?: QualityManualSubClause[];
   summary: string;
   responsibleDepartment: string;
   updatedAt: string;

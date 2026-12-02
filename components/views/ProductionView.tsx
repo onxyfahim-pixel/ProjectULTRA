@@ -65,6 +65,7 @@ import {
   getProductionUnits,
   getProductionSections,
   getProductionFloors,
+  syncProductionManagementFromServer,
   INITIAL_PRODUCTION_UNITS,
   INITIAL_PRODUCTION_SECTIONS,
   INITIAL_PRODUCTION_LINES,
@@ -125,9 +126,8 @@ export function EfficiencyBar({ value }: { value: number }) {
         />
       </div>
       <span
-        className={`text-[11px] font-bold font-mono w-9 text-right ${
-          value >= 85 ? 'text-emerald-700' : value >= 75 ? 'text-blue-700' : 'text-amber-700'
-        }`}
+        className={`text-[11px] font-bold font-mono w-9 text-right ${value >= 85 ? 'text-emerald-700' : value >= 75 ? 'text-blue-700' : 'text-amber-700'
+          }`}
       >
         {value}%
       </span>
@@ -166,7 +166,7 @@ export function ProductionView({
           }
         }
       }
-    } catch {}
+    } catch { }
   }, []);
 
   // Modal States
@@ -291,11 +291,14 @@ export function ProductionView({
       setManagementLinesCount(lines.length);
     };
     refreshManagementData();
+    syncProductionManagementFromServer().then(() => refreshManagementData());
     window.addEventListener('erp_production_management_updated', refreshManagementData);
     window.addEventListener('erp_production_floors_updated', refreshManagementData);
+    window.addEventListener('erp_system_reset_blank', refreshManagementData);
     return () => {
       window.removeEventListener('erp_production_management_updated', refreshManagementData);
       window.removeEventListener('erp_production_floors_updated', refreshManagementData);
+      window.removeEventListener('erp_system_reset_blank', refreshManagementData);
     };
   }, []);
 
@@ -492,7 +495,7 @@ export function ProductionView({
   }, 0);
 
   const totalRejects = summaryOrders.reduce(
-    (sum, o) => sum + (o.rejectQuantity ?? Math.round((o.completedQuantity || 0) * 0.002)),
+    (sum, o) => sum + (o.rejectQuantity || 0),
     0
   );
 
@@ -509,8 +512,8 @@ export function ProductionView({
     totalCheckedQty > 0
       ? (totalDefects / totalCheckedQty) * 100
       : summaryOrders.length > 0
-      ? summaryOrders.reduce((sum, o) => sum + (o.dhuRate ?? o.defectRate ?? 1.15), 0) / summaryOrders.length
-      : 0
+        ? summaryOrders.reduce((sum, o) => sum + (o.dhuRate ?? o.defectRate ?? 1.15), 0) / summaryOrders.length
+        : 0
   ).toFixed(2);
 
   // Real RFT% calculated from (checked - defects) / checked
@@ -518,8 +521,8 @@ export function ProductionView({
     totalCheckedQty > 0
       ? Math.max(0, ((totalCheckedQty - totalDefects) / totalCheckedQty) * 100)
       : summaryOrders.length > 0
-      ? summaryOrders.reduce((sum, o) => sum + (o.rftRate ?? 98.2), 0) / summaryOrders.length
-      : 100
+        ? summaryOrders.reduce((sum, o) => sum + (o.rftRate ?? 98.2), 0) / summaryOrders.length
+        : 100
   ).toFixed(1);
 
   const totalRejectRate = totalCompleted > 0 ? ((totalRejects / totalCompleted) * 100).toFixed(2) : '0.00';
@@ -586,6 +589,7 @@ export function ProductionView({
     const seen = new Set<string>();
     return activeSecs.filter((s: ProductionSection) => {
       const belongsDirectly =
+        s.unitId === 'ALL' ||
         (selUnit && (s.unitId === selUnit.id || s.unitName === selUnit.name)) ||
         s.unitName === unitFilter ||
         s.unitId === unitFilter;
@@ -687,6 +691,7 @@ export function ProductionView({
     const allSecs: ProductionSection[] = managedSections.length > 0 ? managedSections : INITIAL_PRODUCTION_SECTIONS;
     const validSections = allSecs.filter((s: ProductionSection) => {
       const belongs =
+        s.unitId === 'ALL' ||
         (selUnit && (s.unitId === selUnit.id || s.unitName === selUnit.name)) ||
         s.unitName === newUnit ||
         s.unitId === newUnit;
@@ -789,7 +794,7 @@ export function ProductionView({
       method: 'POST',
       headers: getClientAuthHeaders(true),
       body: JSON.stringify({ record: savedOrder }),
-    }).catch(() => {});
+    }).catch(() => { });
   };
 
   // Save / Update Handler
@@ -1110,23 +1115,23 @@ export function ProductionView({
     setRecordDeleteModal(null);
   };
 
-  // DataTable Column Definitions with all required fields including Record Date
+  // DataTable Column Definitions — clean 7-column layout designed to fit desktop without horizontal clipping
   const columns: ColumnDef<ProductionOrder>[] = [
     {
       key: 'record_date',
-      header: 'Record Date',
+      header: 'Date & Shift',
       sortable: true,
       accessor: (row) => row.recordDate || row.createdAt || '',
       cell: (row) => {
-        const dateStr = row.recordDate || (row.createdAt ? row.createdAt.split('T')[0] : '2026-09-21');
+        const dateStr = row.recordDate || (row.createdAt ? row.createdAt.split('T')[0] : '—');
         return (
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-bold bg-blue-50 text-blue-800 border border-blue-100">
+          <div className="whitespace-nowrap">
+            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-mono font-bold bg-blue-50 text-blue-800 border border-blue-100 whitespace-nowrap">
               <Calendar className="w-3 h-3 text-blue-600 shrink-0" />
               <span>{dateStr}</span>
             </div>
             {row.shift && (
-              <div className="text-[10px] text-slate-500 font-medium mt-0.5 truncate max-w-[130px]" title={row.shift}>
+              <div className="text-[11px] text-slate-500 font-medium mt-1 truncate max-w-[115px]" title={row.shift}>
                 {row.shift.split('(')[0].trim()}
               </div>
             )}
@@ -1135,93 +1140,97 @@ export function ProductionView({
       },
     },
     {
-      key: 'unit_section_line',
-      header: 'Unit, Section & Line',
+      key: 'buyer_order_style',
+      header: 'Order & Style',
       sortable: true,
-      accessor: (row) => `${row.unit || ''} ${row.section || ''} ${row.sewingLine || ''} ${row.lineId || ''}`,
+      accessor: (row) => `${row.orderNumber || ''} ${row.buyer || ''} ${row.styleNumber || ''} ${row.styleName || ''}`,
       cell: (row) => (
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-              <Building2 className="w-3 h-3 text-slate-500 shrink-0" />
-              <span>{row.unit ? row.unit.split('(')[0].trim() : 'Unit 01'}</span>
-            </span>
-            {row.floor && (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
-                <span>{row.floor.split('(')[0].trim()}</span>
-              </span>
-            )}
-            {row.section && (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                <Layers className="w-3 h-3 text-indigo-500 shrink-0" />
-                <span>{row.section}</span>
+        <div className="min-w-[185px] max-w-[240px] space-y-0.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setSubView({ type: 'details', order: row })}
+              className="font-mono font-bold text-blue-700 hover:text-blue-900 hover:underline text-xs whitespace-nowrap cursor-pointer text-left"
+              title={`Open details for ${row.orderNumber}`}
+            >
+              {row.orderNumber}
+            </button>
+            {row.styleNumber && (
+              <span className="font-mono text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.2 rounded whitespace-nowrap">
+                {row.styleNumber}
               </span>
             )}
           </div>
-          <div className="flex items-center gap-1.5">
-            {row.lineId && (
-              <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-blue-100 text-blue-800 border border-blue-200 shrink-0">
-                {row.lineId}
-              </span>
-            )}
-            <span className="text-xs font-semibold text-slate-800 line-clamp-1" title={row.sewingLine || row.section}>
-              {row.sewingLine || row.section || 'Production Line'}
-            </span>
+          <div className="text-xs font-semibold text-slate-800 truncate" title={row.buyer}>
+            {row.buyer}
           </div>
-          {(row.supervisorName || row.qualityInspector) && (
-            <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-500 font-medium">
-              {row.supervisorName && (
-                <span className="truncate max-w-[130px]" title={`Line Chief / Supervisor: ${row.supervisorName}`}>
-                  Chief: {row.supervisorName.split('(')[0].trim()}
-                </span>
-              )}
-              {row.qualityInspector && (
-                <span className="inline-flex items-center gap-0.5 text-emerald-700 truncate max-w-[140px]" title={`QC Inspector: ${row.qualityInspector}`}>
-                  <ShieldCheck className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
-                  {row.qualityInspector.split('(')[0].trim()}
-                </span>
-              )}
+          {row.styleName && (
+            <div className="text-[11px] text-slate-500 truncate" title={row.styleName}>
+              {row.styleName}
             </div>
           )}
         </div>
       ),
     },
     {
-      key: 'buyer_order',
-      header: 'Buyer & Order',
+      key: 'unit_section_line',
+      header: 'Unit & Line',
       sortable: true,
-      accessor: (row) => `${row.buyer} ${row.orderNumber}`,
-      cell: (row) => (
-        <div>
-          <div className="font-mono font-bold text-blue-700 text-xs">{row.orderNumber}</div>
-          <div className="text-xs font-medium text-slate-800 mt-0.5">{row.buyer}</div>
-        </div>
-      ),
-    },
-    {
-      key: 'style',
-      header: 'Style',
-      sortable: true,
-      accessor: (row) => `${row.styleNumber || ''} ${row.styleName}`,
-      cell: (row) => (
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-center text-slate-400 shrink-0">
-            <Package className="w-4 h-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="font-mono font-bold text-slate-900 text-xs">
-              {row.styleNumber || 'STY-PROD'}
+      accessor: (row) => `${row.unit || ''} ${row.section || ''} ${row.sewingLine || ''} ${row.lineId || ''}`,
+      cell: (row) => {
+        const unitLabel = row.unit ? row.unit.split('(')[0].trim() : 'Unit 01';
+        const floorLabel = row.floor ? row.floor.split('(')[0].trim() : '';
+        const sectionLabel = row.section ? row.section.replace(/\s*Section$/i, '').trim() : '';
+        return (
+          <div className="min-w-[175px] max-w-[225px] space-y-1">
+            <div className="flex items-center gap-1 flex-wrap">
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200 whitespace-nowrap">
+                <Building2 className="w-2.5 h-2.5 text-slate-500 shrink-0" />
+                {unitLabel}
+                {floorLabel ? ` · ${floorLabel}` : ''}
+              </span>
+              {sectionLabel && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 whitespace-nowrap">
+                  <Layers className="w-2.5 h-2.5 text-indigo-500 shrink-0" />
+                  {sectionLabel}
+                </span>
+              )}
             </div>
-            <div className="text-[11px] text-slate-600 truncate max-w-[160px] sm:max-w-[220px]">
-              {row.styleName}
+            <div className="flex items-center gap-1.5 min-w-0">
+              {row.lineId && (
+                <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-blue-100 text-blue-800 border border-blue-200 shrink-0 whitespace-nowrap">
+                  {row.lineId}
+                </span>
+              )}
+              <span className="text-xs font-semibold text-slate-800 truncate" title={row.sewingLine || row.section}>
+                {row.sewingLine || row.section || 'Production Line'}
+              </span>
             </div>
+            {(row.supervisorName || row.qualityInspector) && (
+              <div className="flex items-center gap-2 text-[10px] text-slate-500 font-medium truncate">
+                {row.supervisorName && (
+                  <span className="truncate" title={`Line Chief: ${row.supervisorName}`}>
+                    Chief: {row.supervisorName.split('(')[0].trim()}
+                  </span>
+                )}
+                {row.qualityInspector && (
+                  <span
+                    className="inline-flex items-center gap-0.5 text-emerald-700 truncate shrink-0"
+                    title={`QC Inspector: ${row.qualityInspector}`}
+                  >
+                    <ShieldCheck className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
+                    {row.qualityInspector.split('(')[0].trim()}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       key: 'production_target',
-      header: 'Output / Floor Target',
+      header: 'Output & Eff.',
       sortable: true,
       align: 'right',
       accessor: (row) => row.completedQuantity,
@@ -1229,21 +1238,18 @@ export function ProductionView({
         const target = calculateRecordTargetQty(row);
         const comp = row.completedQuantity || 0;
         const pct = target > 0 ? Math.round((comp / target) * 100) : 0;
+        const eff = Number((row.efficiencyPercent ?? 0).toFixed(1));
+        const effCls =
+          eff >= 85
+            ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+            : eff >= 75
+              ? 'text-blue-700 bg-blue-50 border-blue-200'
+              : 'text-amber-700 bg-amber-50 border-amber-200';
         return (
-          <div className="text-right min-w-[135px]">
-            <div className="font-mono font-bold text-slate-900 text-xs">
+          <div className="text-right min-w-[140px] max-w-[165px] ml-auto space-y-1">
+            <div className="font-mono font-bold text-slate-900 text-xs whitespace-nowrap">
               {comp.toLocaleString()}{' '}
               <span className="text-[10px] text-slate-400 font-normal">/ {target.toLocaleString()}</span>
-            </div>
-            <div className="flex items-center justify-end gap-1.5 text-[10px] mb-1">
-              <span className={`font-semibold ${pct >= 90 ? 'text-emerald-600' : pct >= 70 ? 'text-blue-600' : 'text-amber-600'}`}>
-                {pct}% target
-              </span>
-              {row.targetQuantity > 0 && (
-                <span className="text-[9px] text-slate-400 font-mono" title="Buyer Order Total WIP">
-                  (WIP: {row.targetQuantity.toLocaleString()})
-                </span>
-              )}
             </div>
             <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
               <div
@@ -1253,103 +1259,67 @@ export function ProductionView({
                 style={{ width: `${Math.min(pct, 100)}%` }}
               />
             </div>
-          </div>
-        );
-      },
-    },
-    {
-      key: 'defects_dhu',
-      header: 'Total Defects & DHU',
-      sortable: true,
-      align: 'right',
-      accessor: (row) => row.dhuRate ?? row.defectRate ?? 1.2,
-      cell: (row) => {
-        const def =
-          row.totalDefects ??
-          Math.round((row.completedQuantity || 0) * ((row.dhuRate || row.defectRate || 1.2) / 100));
-        const dhu = Number((row.dhuRate ?? row.defectRate ?? 1.2).toFixed(2));
-        const dhuColor =
-          dhu <= 2.0
-            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-            : dhu <= 3.0
-            ? 'bg-amber-50 text-amber-700 border-amber-200'
-            : 'bg-rose-50 text-rose-700 border-rose-200';
-        return (
-          <div className="text-right">
-            <div className="font-mono font-bold text-amber-700 text-xs">{def.toLocaleString()} def</div>
-            <span
-              className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold border mt-0.5 ${dhuColor}`}
-            >
-              DHU {dhu}%
-            </span>
-          </div>
-        );
-      },
-    },
-    {
-      key: 'rft',
-      header: 'RFT %',
-      sortable: true,
-      align: 'right',
-      accessor: (row) => row.rftRate ?? 98.2,
-      cell: (row) => {
-        const rft = Number((row.rftRate ?? 98.2).toFixed(1));
-        const rftCls =
-          rft >= 95
-            ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-            : rft >= 90
-            ? 'text-amber-700 bg-amber-50 border-amber-200'
-            : 'text-rose-700 bg-rose-50 border-rose-200';
-        return (
-          <div className="text-right">
-            <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-mono font-bold border ${rftCls}`}>
-              {rft}%
-            </span>
-            <span className="text-[10px] text-slate-400 block mt-0.5">Right 1st Time</span>
-          </div>
-        );
-      },
-    },
-    {
-      key: 'efficiency',
-      header: 'Efficiency',
-      sortable: true,
-      align: 'right',
-      accessor: (row) => row.efficiencyPercent ?? 82,
-      cell: (row) => {
-        const eff = Number((row.efficiencyPercent ?? 82).toFixed(1));
-        return (
-          <div className="text-right min-w-[85px]">
-            <span
-              className={`font-mono font-bold text-xs ${
-                eff >= 85 ? 'text-emerald-700' : eff >= 75 ? 'text-blue-700' : 'text-amber-700'
-              }`}
-            >
-              {eff}%
-            </span>
-            <div className="w-16 ml-auto mt-1">
-              <EfficiencyBar value={eff} />
+            <div className="flex items-center justify-end gap-1.5 text-[10px] whitespace-nowrap">
+              <span className={`font-semibold ${pct >= 90 ? 'text-emerald-600' : pct >= 70 ? 'text-blue-600' : 'text-amber-600'}`}>
+                {pct}%
+              </span>
+              <span className={`font-mono font-bold px-1.5 py-0.2 rounded border ${effCls}`}>
+                Eff {eff}%
+              </span>
             </div>
           </div>
         );
       },
     },
     {
-      key: 'reject',
-      header: 'Reject',
+      key: 'quality_kpis',
+      header: 'Quality & Rejects',
       sortable: true,
       align: 'right',
-      accessor: (row) => row.rejectQuantity ?? 15,
+      accessor: (row) => row.dhuRate ?? row.defectRate ?? 0,
       cell: (row) => {
-        const rej = row.rejectQuantity ?? Math.max(Math.round((row.completedQuantity || 0) * 0.002), 5);
-        const rate =
-          row.completedQuantity && row.completedQuantity > 0
-            ? ((rej / row.completedQuantity) * 100).toFixed(2)
-            : '0.00';
+        const comp = row.completedQuantity || 0;
+        const def = row.totalDefects ?? 0;
+        const dhu =
+          def === 0
+            ? 0
+            : Number((row.dhuRate ?? row.defectRate ?? (comp > 0 ? (def / comp) * 100 : 0)).toFixed(2));
+        const rft = Number(
+          (row.rftRate !== undefined ? row.rftRate : comp > 0 ? Math.max(0, 100 - dhu) : 0).toFixed(1)
+        );
+        const rej = row.rejectQuantity || 0;
+        const scrapRate = comp > 0 ? ((rej / comp) * 100).toFixed(2) : '0.00';
+
+        const dhuColor =
+          dhu <= 2.0
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            : dhu <= 3.0
+              ? 'bg-amber-50 text-amber-700 border-amber-200'
+              : 'bg-rose-50 text-rose-700 border-rose-200';
+        const rftCls =
+          rft >= 95
+            ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+            : rft >= 90
+              ? 'text-amber-700 bg-amber-50 border-amber-200'
+              : 'text-rose-700 bg-rose-50 border-rose-200';
+
         return (
-          <div className="text-right">
-            <div className="font-mono font-bold text-rose-600 text-xs">{rej.toLocaleString()} pcs</div>
-            <span className="text-[10px] text-slate-400 font-mono block">{rate}% scrap</span>
+          <div className="text-right min-w-[145px] ml-auto space-y-1 whitespace-nowrap">
+            <div className="flex items-center justify-end gap-1">
+              <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border ${dhuColor}`}>
+                DHU {dhu}%
+              </span>
+              <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border ${rftCls}`}>
+                RFT {rft}%
+              </span>
+            </div>
+            <div className="flex items-center justify-end gap-2 text-[10px] font-mono">
+              <span className="font-semibold text-amber-700">{def.toLocaleString()} def</span>
+              <span className="text-slate-300">·</span>
+              <span className={`font-semibold ${rej > 0 ? 'text-rose-600' : 'text-slate-500'}`} title={`${scrapRate}% scrap`}>
+                {rej.toLocaleString()} rej
+              </span>
+            </div>
           </div>
         );
       },
@@ -1360,18 +1330,18 @@ export function ProductionView({
       sortable: true,
       accessor: (row) => row.status,
       cell: (row) => (
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1 whitespace-nowrap">
           <StatusChip status={row.status} />
           {row.isReviewed || row.reviewStatus === 'REVIEWED' ? (
             <span
-              className="inline-flex items-center gap-1 text-[9px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-1.5 py-0.2 rounded w-fit"
+              className="inline-flex items-center gap-1 text-[10px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-1.5 py-0.2 rounded w-fit"
               title={`Reviewed by ${row.reviewedBy || 'QC'} (${row.reviewedByRole || 'Reviewer'})`}
             >
               <ClipboardCheck className="w-2.5 h-2.5 text-purple-600" />
               Reviewed
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 text-[9px] font-semibold text-slate-400 bg-slate-50 border border-slate-200 px-1.5 py-0.2 rounded w-fit">
+            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-400 bg-slate-50 border border-slate-200 px-1.5 py-0.2 rounded w-fit">
               Pending
             </span>
           )}
@@ -1381,24 +1351,41 @@ export function ProductionView({
     {
       key: 'actions',
       header: 'Actions',
-      align: 'center',
+      align: 'right',
       cell: (row) => (
-        <div className="flex items-center justify-center gap-1">
-          {/* Individual Export Button */}
-          {canExport && (
+        <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+          <button
+            type="button"
+            onClick={() => setSubView({ type: 'details', order: row })}
+            className="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-colors cursor-pointer"
+            title="View Full Record Details"
+          >
+            <Eye className="w-3.5 h-3.5" />
+          </button>
+          {canEdit && (
             <button
               type="button"
               onClick={() => {
-                setOrderForSingleExport(row);
-                setIsSingleExportModalOpen(true);
+                setSubView({ type: 'edit_record', order: row });
               }}
-              className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 border border-emerald-200 cursor-pointer"
-              title="Export Record (PDF or Excel)"
+              className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 border border-slate-200 transition-colors cursor-pointer"
+              title="Edit Record & Hourly Sheet"
             >
-              <FileDown className="w-3.5 h-3.5" />
+              <Edit className="w-3.5 h-3.5" />
             </button>
           )}
-          {/* Review Action Button - Visible to authorized/approved users in RBAC */}
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => {
+                setSubView({ type: 'mobile_entry', order: row });
+              }}
+              className="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 border border-indigo-200 transition-colors cursor-pointer"
+              title="Mobile QC / Quick Touch Entry Edit"
+            >
+              <Smartphone className="w-3.5 h-3.5" />
+            </button>
+          )}
           {(canReview || canApprove) && (
             <button
               type="button"
@@ -1417,48 +1404,29 @@ export function ProductionView({
               <ClipboardCheck className="w-3.5 h-3.5" />
             </button>
           )}
-          {canEdit && (
+          {canExport && (
             <button
               type="button"
               onClick={() => {
-                setSubView({ type: 'mobile_entry', order: row });
+                setOrderForSingleExport(row);
+                setIsSingleExportModalOpen(true);
               }}
-              className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 border border-blue-200 cursor-pointer"
-              title="Mobile QC / Quick Touch Entry Edit"
+              className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 border border-emerald-200 transition-colors cursor-pointer"
+              title="Export Record (PDF or Excel)"
             >
-              <Smartphone className="w-3.5 h-3.5" />
-            </button>
-          )}
-          {canEdit && (
-            <button
-              type="button"
-              onClick={() => {
-                setSubView({ type: 'edit_record', order: row });
-              }}
-              className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 border border-slate-200 cursor-pointer"
-              title="Edit Record & Hourly Sheet"
-            >
-              <Edit className="w-3.5 h-3.5" />
+              <FileDown className="w-3.5 h-3.5" />
             </button>
           )}
           {canDelete && (
             <button
               type="button"
               onClick={() => setRecordDeleteModal({ isOpen: true, orders: [row] })}
-              className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 border border-rose-200 cursor-pointer"
+              className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 border border-rose-200 transition-colors cursor-pointer"
               title="Delete Record"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setSubView({ type: 'details', order: row })}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold text-[11px] cursor-pointer"
-          >
-            <Eye className="w-3 h-3" />
-            <span>View</span>
-          </button>
         </div>
       ),
     },
@@ -1648,11 +1616,10 @@ export function ProductionView({
                         key={p.id}
                         type="button"
                         onClick={() => handleSelectDatePreset(p.id)}
-                        className={`px-3 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                          dateRangePreset === p.id
-                            ? 'bg-blue-600 text-white shadow-xs font-bold'
-                            : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                        }`}
+                        className={`px-3 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${dateRangePreset === p.id
+                          ? 'bg-blue-600 text-white shadow-xs font-bold'
+                          : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                          }`}
                       >
                         {p.label}
                       </button>
@@ -1857,11 +1824,10 @@ export function ProductionView({
                   {/* 1. Cutting Section */}
                   <div
                     onClick={() => setSectionFilter(sectionFilter === 'Cutting' ? 'ALL' : 'Cutting')}
-                    className={`p-4 rounded-xl border cursor-pointer transition-all duration-150 ${
-                      sectionFilter === 'Cutting'
-                        ? 'bg-indigo-50/80 border-indigo-400 ring-2 ring-indigo-500/30 shadow-xs'
-                        : 'bg-white hover:bg-indigo-50/30 border-slate-200 hover:border-indigo-300 shadow-2xs'
-                    }`}
+                    className={`p-4 rounded-xl border cursor-pointer transition-all duration-150 ${sectionFilter === 'Cutting'
+                      ? 'bg-indigo-50/80 border-indigo-400 ring-2 ring-indigo-500/30 shadow-xs'
+                      : 'bg-white hover:bg-indigo-50/30 border-slate-200 hover:border-indigo-300 shadow-2xs'
+                      }`}
                   >
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-1.5">
@@ -1914,11 +1880,10 @@ export function ProductionView({
                   {/* 2. Sewing Section */}
                   <div
                     onClick={() => setSectionFilter(sectionFilter === 'Sewing' ? 'ALL' : 'Sewing')}
-                    className={`p-4 rounded-xl border cursor-pointer transition-all duration-150 ${
-                      sectionFilter === 'Sewing'
-                        ? 'bg-blue-50/80 border-blue-400 ring-2 ring-blue-500/30 shadow-xs'
-                        : 'bg-white hover:bg-blue-50/30 border-slate-200 hover:border-blue-300 shadow-2xs'
-                    }`}
+                    className={`p-4 rounded-xl border cursor-pointer transition-all duration-150 ${sectionFilter === 'Sewing'
+                      ? 'bg-blue-50/80 border-blue-400 ring-2 ring-blue-500/30 shadow-xs'
+                      : 'bg-white hover:bg-blue-50/30 border-slate-200 hover:border-blue-300 shadow-2xs'
+                      }`}
                   >
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-1.5">
@@ -1975,11 +1940,10 @@ export function ProductionView({
                   {/* 3. Finishing Section */}
                   <div
                     onClick={() => setSectionFilter(sectionFilter === 'Finishing' ? 'ALL' : 'Finishing')}
-                    className={`p-4 rounded-xl border cursor-pointer transition-all duration-150 ${
-                      sectionFilter === 'Finishing'
-                        ? 'bg-emerald-50/80 border-emerald-400 ring-2 ring-emerald-500/30 shadow-xs'
-                        : 'bg-white hover:bg-emerald-50/30 border-slate-200 hover:border-emerald-300 shadow-2xs'
-                    }`}
+                    className={`p-4 rounded-xl border cursor-pointer transition-all duration-150 ${sectionFilter === 'Finishing'
+                      ? 'bg-emerald-50/80 border-emerald-400 ring-2 ring-emerald-500/30 shadow-xs'
+                      : 'bg-white hover:bg-emerald-50/30 border-slate-200 hover:border-emerald-300 shadow-2xs'
+                      }`}
                   >
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-1.5">
@@ -2032,11 +1996,10 @@ export function ProductionView({
                   {/* 4. Packing Section */}
                   <div
                     onClick={() => setSectionFilter(sectionFilter === 'Packing' ? 'ALL' : 'Packing')}
-                    className={`p-4 rounded-xl border cursor-pointer transition-all duration-150 ${
-                      sectionFilter === 'Packing'
-                        ? 'bg-amber-50/80 border-amber-400 ring-2 ring-amber-500/30 shadow-xs'
-                        : 'bg-white hover:bg-amber-50/30 border-slate-200 hover:border-amber-300 shadow-2xs'
-                    }`}
+                    className={`p-4 rounded-xl border cursor-pointer transition-all duration-150 ${sectionFilter === 'Packing'
+                      ? 'bg-amber-50/80 border-amber-400 ring-2 ring-amber-500/30 shadow-xs'
+                      : 'bg-white hover:bg-amber-50/30 border-slate-200 hover:border-amber-300 shadow-2xs'
+                      }`}
                   >
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-1.5">
@@ -2095,11 +2058,10 @@ export function ProductionView({
                         setSectionFilter('Washing');
                       }
                     }}
-                    className={`p-4 rounded-xl border cursor-pointer transition-all duration-150 ${
-                      ['Washing', 'Quality', 'QA', 'Other'].includes(sectionFilter)
-                        ? 'bg-purple-50/80 border-purple-400 ring-2 ring-purple-500/30 shadow-xs'
-                        : 'bg-white hover:bg-purple-50/30 border-slate-200 hover:border-purple-300 shadow-2xs'
-                    }`}
+                    className={`p-4 rounded-xl border cursor-pointer transition-all duration-150 ${['Washing', 'Quality', 'QA', 'Other'].includes(sectionFilter)
+                      ? 'bg-purple-50/80 border-purple-400 ring-2 ring-purple-500/30 shadow-xs'
+                      : 'bg-white hover:bg-purple-50/30 border-slate-200 hover:border-purple-300 shadow-2xs'
+                      }`}
                   >
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-1.5">
@@ -2191,11 +2153,10 @@ export function ProductionView({
                         key={p.id}
                         type="button"
                         onClick={() => handleSelectDatePreset(p.id)}
-                        className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                          dateRangePreset === p.id
-                            ? 'bg-blue-600 text-white shadow-2xs'
-                            : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
-                        }`}
+                        className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${dateRangePreset === p.id
+                          ? 'bg-blue-600 text-white shadow-2xs'
+                          : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                          }`}
                       >
                         {p.label}
                       </button>
@@ -2368,10 +2329,10 @@ export function ProductionView({
 
               <DataTable
                 id="production-quality-records-table"
-          emptyTitle="No production & quality records yet"
-          emptyMessage="Create a sewing line production batch or hourly floor QC record to track line efficiency and DHU."
-          emptyActionLabel={canCreate ? 'Create First Production Record' : undefined}
-          onEmptyAction={canCreate ? () => setSubView({ type: 'add_record' }) : undefined}
+                emptyTitle="No production & quality records yet"
+                emptyMessage="Create a sewing line production batch or hourly floor QC record to track line efficiency and DHU."
+                emptyActionLabel={canCreate ? 'Create First Production Record' : undefined}
+                onEmptyAction={canCreate ? () => setSubView({ type: 'add_record' }) : undefined}
                 data={filteredOrders}
                 columns={columns}
                 searchPlaceholder="Search order, style, buyer, section, unit..."
@@ -2394,9 +2355,9 @@ export function ProductionView({
                 onExport={
                   canExport
                     ? (exportItems) => {
-                        setSelectedOrdersForExport(exportItems.length < orders.length ? exportItems : []);
-                        setIsGlobalExportModalOpen(true);
-                      }
+                      setSelectedOrdersForExport(exportItems.length < orders.length ? exportItems : []);
+                      setIsGlobalExportModalOpen(true);
+                    }
                     : undefined
                 }
                 batchActions={batchActions}

@@ -119,6 +119,38 @@ export function ErpSidebar({
 }: ErpSidebarProps) {
   const { can, user } = useErpAuth();
   const [mobileMenuFilter, setMobileMenuFilter] = useState('');
+  const [brandHeader, setBrandHeader] = useState<{
+    title: string;
+    subtitle: string;
+    logoUrl: string;
+  }>({
+    title: 'QMS ERP',
+    subtitle: 'Garments Quality Management',
+    logoUrl: '',
+  });
+
+  useEffect(() => {
+    const syncBrand = (rawData?: any) => {
+      try {
+        const parsed =
+          rawData ||
+          JSON.parse(localStorage.getItem('garments_erp_general_settings') || 'null');
+        if (parsed && typeof parsed === 'object') {
+          setBrandHeader({
+            title: (parsed.erpName || parsed.tradeName || parsed.companyLegalName || 'QMS ERP').trim(),
+            subtitle: (parsed.companyLegalName || parsed.tradeName || parsed.erpTagline || 'Garments Quality Management').trim(),
+            logoUrl: parsed.erpLogoUrl || '',
+          });
+        }
+      } catch {}
+    };
+    syncBrand();
+    const handleBrandUpdate = (e: Event) => {
+      syncBrand((e as CustomEvent).detail);
+    };
+    window.addEventListener('erp_general_settings_updated', handleBrandUpdate);
+    return () => window.removeEventListener('erp_general_settings_updated', handleBrandUpdate);
+  }, []);
 
   useEffect(() => {
     if (!isOpenMobile) {
@@ -385,15 +417,25 @@ export function ErpSidebar({
           {!isCollapsed ? (
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm shadow-blue-500/20 shrink-0">
-                  <ShieldCheck className="w-5 h-5 text-white" />
-                </div>
+                {brandHeader.logoUrl ? (
+                  <div className="w-8 h-8 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center overflow-hidden shadow-sm shrink-0">
+                    <img
+                      src={brandHeader.logoUrl}
+                      alt={brandHeader.title}
+                      className="max-w-full max-h-full object-contain"
+                    />
+                  </div>
+                ) : (
+                  <div className="w-8 h-8 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm shadow-blue-500/20 shrink-0">
+                    <ShieldCheck className="w-5 h-5 text-white" />
+                  </div>
+                )}
                 <div className="min-w-0">
-                  <div className={`font-bold text-sm tracking-tight leading-tight ${isDarkSidebar ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
-                    QMS ERP
+                  <div className={`font-bold text-sm tracking-tight leading-tight truncate ${isDarkSidebar ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
+                    {brandHeader.title}
                   </div>
                   <div className={`text-[10px] font-medium tracking-tight truncate ${isDarkSidebar ? 'text-slate-400' : 'text-slate-400'}`}>
-                    Garments Quality Management
+                    {brandHeader.subtitle}
                   </div>
                 </div>
               </div>
@@ -426,11 +468,19 @@ export function ErpSidebar({
             /* Collapsed Mode: Centered Logo + Expand Button */
             <div className="flex flex-col items-center gap-2 py-1">
               <div
-                className="w-8 h-8 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm shadow-blue-500/20 cursor-pointer"
-                title="QMS ERP — Garments Quality Management (Click to expand)"
+                className={`w-8 h-8 rounded-xl flex items-center justify-center overflow-hidden shadow-sm cursor-pointer ${brandHeader.logoUrl ? 'bg-white border border-slate-200/80' : 'bg-blue-600 text-white shadow-blue-500/20'}`}
+                title={`${brandHeader.title} — ${brandHeader.subtitle} (Click to expand)`}
                 onClick={onToggleCollapse}
               >
-                <ShieldCheck className="w-5 h-5 text-white" />
+                {brandHeader.logoUrl ? (
+                  <img
+                    src={brandHeader.logoUrl}
+                    alt={brandHeader.title}
+                    className="max-w-full max-h-full object-contain"
+                  />
+                ) : (
+                  <ShieldCheck className="w-5 h-5 text-white" />
+                )}
               </div>
 
               {onToggleCollapse && (

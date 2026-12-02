@@ -48,7 +48,9 @@ export class UserStorageManager {
     let mutated = false;
 
     // Ensure Super Admin exists in the list and matches standard profile
-    const adminIndex = stored.findIndex((u) => u.username === 'admin' || u.id === 'usr_admin');
+    const adminIndex = stored.findIndex(
+      (u) => u.id === 'usr_admin' || u.isSuperAdmin === true || u.username === 'admin'
+    );
     if (adminIndex === -1) {
       const hashedAdmin = {
         ...DEMO_USERS[0],
@@ -305,5 +307,98 @@ export class UserStorageManager {
 
     erpStore.saveModuleData(USERS_MODULE_KEY, filtered);
     return { success: true };
+  }
+
+  public static initializeFreshSuperAdmin(data: {
+    name: string;
+    username: string;
+    email: string;
+    password: string;
+    phone?: string;
+    designation?: string;
+    department?: string;
+    employeeId?: string;
+    factoryUnit?: string;
+    avatarUrl?: string;
+    timezone?: string;
+    language?: string;
+    bio?: string;
+  }): AppUser {
+    const nowIso = new Date().toISOString();
+    const superAdmin: AppUser = {
+      id: 'usr_admin',
+      username: data.username.trim().toLowerCase(),
+      name: data.name.trim(),
+      email: data.email.trim().toLowerCase(),
+      password: this.isBcryptHash(data.password) ? data.password : this.hashPassword(data.password),
+      role: 'Super Admin',
+      department: data.department?.trim() || 'Executive Operations & QMS',
+      designation: data.designation?.trim() || 'System Administrator',
+      phone: data.phone?.trim() || '',
+      employeeId: data.employeeId?.trim() || 'ADMIN-001',
+      factoryUnit: data.factoryUnit?.trim() || 'Main Plant',
+      workShift: 'General Shift',
+      timezone: data.timezone?.trim() || 'Asia/Dhaka (GMT+6)',
+      language: data.language?.trim() || 'English (US)',
+      bio: data.bio?.trim() || '',
+      avatarUrl: data.avatarUrl || '',
+      isActive: true,
+      isSuperAdmin: true,
+      createdAt: nowIso,
+      passwordUpdatedAt: nowIso,
+      profileUpdatedAt: nowIso,
+    };
+
+    erpStore.saveModuleData(USERS_MODULE_KEY, [superAdmin]);
+    return superAdmin;
+  }
+
+  public static restoreDemoUsers(): AppUser[] {
+    const seeded = DEMO_USERS.map((u) => ({
+      ...u,
+      password: this.hashPassword(u.password || '123456'),
+    }));
+    erpStore.saveModuleData(USERS_MODULE_KEY, seeded);
+    return seeded;
+  }
+
+  /**
+   * Verifies that the supplied password matches an active Super Admin account
+   * (checking the requesting admin account first, then any active Super Admin).
+   */
+  public static verifySuperAdminPassword(
+    password: string,
+    requester?: { id?: string; username?: string; isSuperAdmin?: boolean; role?: string } | null
+  ): { valid: boolean; error?: string } {
+    if (typeof password !== 'string' || password.length === 0) {
+      return { valid: false, error: 'Super Admin password is required.' };
+    }
+
+    const users = this.getUsers().filter((u) => u.isActive !== false);
+    const superAdmins = users.filter(
+      (u) =>
+        u.isSuperAdmin === true ||
+        u.id === 'usr_admin' ||
+        u.role === 'Super Admin' ||
+        u.role === 'ADMIN'
+    );
+
+    if (requester?.id || requester?.username) {
+      const reqUser = superAdmins.find(
+        (u) =>
+          (requester.id && u.id === requester.id) ||
+          (requester.username && u.username?.toLowerCase() === requester.username.toLowerCase())
+      );
+      if (reqUser && this.verifyPassword(password, reqUser.password)) {
+        return { valid: true };
+      }
+    }
+
+    const matchedAny = superAdmins.some((u) => this.verifyPassword(password, u.password));
+    if (matchedAny) {
+      return { valid: true };
+    }
+
+    return { valid: false, error: 'Invalid Super Admin password.' };
   }
 }

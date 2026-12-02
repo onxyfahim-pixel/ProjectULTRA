@@ -37,6 +37,11 @@ import { AuditLog, Role, UserSession } from './lib/types/erp';
 import fs from 'fs';
 import path from 'path';
 import { mysqlManager } from './lib/db/mysql-client';
+import {
+  getSetupStatus,
+  completeInitialSetup,
+  reopenSetupWizard,
+} from './lib/services/setup-wizard-service';
 
 if (process.argv.includes('--prod') || process.argv.includes('--production')) {
   (process.env as Record<string, string>).NODE_ENV = 'production';
@@ -94,12 +99,7 @@ export function authenticateToken(req: AuthRequest, res: Response, next: NextFun
   req.jti = verifiedResult.jti;
   req.user = stored
     ? {
-      ...user,
-      name: stored.name,
-      email: stored.email,
-      username: stored.username,
-      role: stored.role,
-      department: stored.department,
+      ...UserStorageManager.sanitizeUser(stored),
       isSuperAdmin: Boolean(stored.isSuperAdmin || isAdminRole(stored.role)),
     }
     : user;
@@ -154,7 +154,7 @@ export function requireRole(allowedRoles: Role[]) {
 
 app.prepare().then(() => {
   const server = express();
-  server.use(express.json());
+  server.use(express.json({ limit: '10mb' }));
   server.use(cookieParser());
 
   const sslCertPath = process.env.SSL_CERT_PATH || path.join(process.cwd(), 'certs', 'cert.pem');
@@ -392,20 +392,26 @@ app.prepare().then(() => {
       success: true,
       token,
       user: {
-        id: user.id,
-        username: user.username,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        department: user.department,
-        avatarUrl: user.avatarUrl,
-        isSuperAdmin: user.isSuperAdmin,
+        ...UserStorageManager.sanitizeUser(user),
+        isSuperAdmin: Boolean(user.isSuperAdmin || isAdminRole(user.role)),
       },
     });
   });
 
-  // 2. Auth: Current user (JWT verified)
+  // 2. Auth: Current user (JWT verified + hydrated from authoritative UserStorageManager)
   server.get('/api/auth/me', authenticateToken, (req: AuthRequest, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    const latest = req.user?.id ? UserStorageManager.findById(req.user.id) : undefined;
+    if (latest) {
+      UserStorageManager.touchLastActive(latest.id);
+      return res.json({
+        success: true,
+        user: {
+          ...UserStorageManager.sanitizeUser(latest),
+          isSuperAdmin: Boolean(latest.isSuperAdmin || isAdminRole(latest.role)),
+        },
+      });
+    }
     return res.json({ success: true, user: req.user });
   });
 
@@ -485,6 +491,7 @@ app.prepare().then(() => {
       if (!result.success || !result.user) {
         return res.status(400).json({ success: false, error: result.error });
       }
+      const sanitizedUser = UserStorageManager.sanitizeUser(result.user);
       erpStore.addAuditLog({
         action: 'USER_UPDATED',
         entity: 'UserManagement',
@@ -493,7 +500,13 @@ app.prepare().then(() => {
         userRole: requester.role,
         details: `Updated attributes for user @${result.user.username} (${result.user.name})`,
       });
-      return res.json({ success: true, user: UserStorageManager.sanitizeUser(result.user) });
+      erpStore.broadcast({
+        type: 'USER_PROFILE_UPDATED',
+        user: sanitizedUser,
+        updatedBy: requester.name,
+        timestamp: new Date().toISOString(),
+      });
+      return res.json({ success: true, user: sanitizedUser });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
     }
@@ -586,6 +599,7 @@ app.prepare().then(() => {
       const requester = req.user!;
       const {
         id,
+        username,
         name,
         email,
         phone,
@@ -604,7 +618,19 @@ app.prepare().then(() => {
       if (targetId !== requester.id && !isAdminRole(requester.role) && !requester.isSuperAdmin) {
         return res.status(403).json({ success: false, error: 'Forbidden: You can only update your own profile.' });
       }
-      const updates: Record<string, any> = {};
+      if (username !== undefined) {
+        const cleanU = String(username).trim().toLowerCase();
+        if (cleanU.length < 3 || !/^[a-z0-9._-]+$/.test(cleanU)) {
+          return res.status(400).json({
+            success: false,
+            error: 'Username must be at least 3 characters and contain only letters, numbers, dots, underscores, or hyphens.',
+          });
+        }
+      }
+      const updates: Record<string, any> = {
+        profileUpdatedAt: new Date().toISOString(),
+      };
+      if (username !== undefined) updates.username = String(username).trim().toLowerCase();
       if (name !== undefined) updates.name = name;
       if (email !== undefined) updates.email = email;
       if (phone !== undefined) updates.phone = phone;
@@ -627,18 +653,26 @@ app.prepare().then(() => {
         });
       }
 
+      const sanitizedUser = UserStorageManager.sanitizeUser(updateRes.user);
+
       erpStore.addAuditLog({
         action: 'PROFILE_UPDATED',
         entity: 'UserProfile',
         entityId: targetId,
         performedBy: requester.name,
         userRole: requester.role,
-        details: `Profile updated for ${updateRes.user.name}`,
+        details: `Profile updated for @${updateRes.user.username} (${updateRes.user.name})`,
+      });
+      erpStore.broadcast({
+        type: 'USER_PROFILE_UPDATED',
+        user: sanitizedUser,
+        updatedBy: requester.name,
+        timestamp: new Date().toISOString(),
       });
       return res.json({
         success: true,
         message: 'Profile updated successfully!',
-        user: UserStorageManager.sanitizeUser(updateRes.user),
+        user: sanitizedUser,
       });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
@@ -1040,6 +1074,8 @@ app.prepare().then(() => {
     'notification_config',
     'security_settings',
     'cloud_integration',
+    'erp_setup_state',
+    'appearance_settings',
   ]);
 
   server.get('/api/modules/:key', authenticateToken, (req: AuthRequest, res: Response) => {
@@ -1630,10 +1666,20 @@ app.prepare().then(() => {
     }
   });
 
-  // 21. Database Reset / Factory Purge - STRICTLY RESTRICTED TO SUPER ADMIN
+  // 21. Database Reset / Factory Purge - STRICTLY RESTRICTED TO SUPER ADMIN + PASSWORD VERIFIED
   server.post('/api/database/reset', requireAdmin, async (req: AuthRequest, res: Response) => {
     try {
       const user = req.user!;
+      const superAdminPassword = typeof req.body?.superAdminPassword === 'string'
+        ? req.body.superAdminPassword
+        : typeof req.body?.password === 'string'
+        ? req.body.password
+        : '';
+
+      const verification = UserStorageManager.verifySuperAdminPassword(superAdminPassword, user);
+      if (!verification.valid) {
+        return res.status(401).json({ success: false, error: verification.error || 'Invalid Super Admin password.' });
+      }
 
       const mode = (req.body.mode || 'blank') as 'blank' | 'defaults';
       const result = await erpStore.resetDatabase(mode, user);
@@ -1722,6 +1768,110 @@ app.prepare().then(() => {
     }
   });
 
+  // --- First-Time ERP Setup Wizard API Endpoints ---
+  server.get('/api/setup/status', async (_req: Request, res: Response) => {
+    try {
+      const status = await getSetupStatus();
+      return res.json(status);
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Failed to read setup status' });
+    }
+  });
+
+  server.post('/api/setup/complete', async (req: Request, res: Response) => {
+    try {
+      const verifiedResult = extractVerifiedDetailed(req);
+      let requester: UserSession | null = null;
+      if (verifiedResult) {
+        const stored = UserStorageManager.findById(verifiedResult.user.id);
+        requester = stored
+          ? {
+              ...verifiedResult.user,
+              name: stored.name,
+              email: stored.email,
+              username: stored.username,
+              role: stored.role,
+              department: stored.department,
+              isSuperAdmin: Boolean(stored.isSuperAdmin || isAdminRole(stored.role)),
+            }
+          : verifiedResult.user;
+      }
+
+      const result = await completeInitialSetup(
+        req.body || {},
+        requester,
+        getExpressClientIp(req),
+        req.headers['user-agent'] || null
+      );
+
+      if (!result.ok) {
+        return res.status(result.status).json({ success: false, error: result.error });
+      }
+
+      res.cookie('erp_token', result.token, {
+        httpOnly: false,
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+        path: '/',
+        sameSite: 'lax',
+      });
+
+      return res.json({
+        success: true,
+        mode: result.mode,
+        token: result.token,
+        user: result.user,
+        setupState: result.setupState,
+        generalSettings: 'generalSettings' in result ? result.generalSettings : undefined,
+        pdfHeaderSettings: 'pdfHeaderSettings' in result ? result.pdfHeaderSettings : undefined,
+        securitySettings: 'securitySettings' in result ? result.securitySettings : undefined,
+        appearanceSettings: 'appearanceSettings' in result ? result.appearanceSettings : undefined,
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Failed to complete setup' });
+    }
+  });
+
+  server.post('/api/auth/verify-super-admin', requireAdmin, (req: AuthRequest, res: Response) => {
+    try {
+      const password = typeof req.body?.password === 'string'
+        ? req.body.password
+        : typeof req.body?.superAdminPassword === 'string'
+        ? req.body.superAdminPassword
+        : '';
+
+      const verification = UserStorageManager.verifySuperAdminPassword(password, req.user);
+      if (!verification.valid) {
+        return res.status(401).json({ success: false, error: verification.error || 'Invalid Super Admin password.' });
+      }
+      return res.json({ success: true });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Verification failed' });
+    }
+  });
+
+  server.post('/api/setup/reopen', requireAdmin, async (req: AuthRequest, res: Response) => {
+    try {
+      const superAdminPassword = typeof req.body?.superAdminPassword === 'string'
+        ? req.body.superAdminPassword
+        : typeof req.body?.password === 'string'
+        ? req.body.password
+        : '';
+
+      const verification = UserStorageManager.verifySuperAdminPassword(superAdminPassword, req.user);
+      if (!verification.valid) {
+        return res.status(401).json({ success: false, error: verification.error || 'Invalid Super Admin password.' });
+      }
+
+      const result = await reopenSetupWizard(req.user!);
+      if (!result.ok) {
+        return res.status(result.status).json({ success: false, error: result.error });
+      }
+      return res.json({ success: true, setupState: result.setupState });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Failed to reopen setup wizard' });
+    }
+  });
+
   // Express 5 regex routing for Next.js App Router
   server.all(/.*/, async (req: Request, res: Response) => {
     try {
@@ -1787,7 +1937,7 @@ app.prepare().then(() => {
     const proto = useHttps ? 'https' : 'http';
     const wsProto = useHttps ? 'wss' : 'ws';
     console.log('===============================================================');
-    console.log('       VALIANT GARMENTS QMS ERP - CENTRAL HOST RUNNING         ');
+    console.log('            GARMENTS QMS ERP - CENTRAL HOST RUNNING            ');
     console.log('===============================================================');
     console.log(` > Localhost URL:      ${proto}://localhost:${port}`);
     console.log(` > Wi-Fi / LAN URL:    ${proto}://${lanIp}:${port}`);

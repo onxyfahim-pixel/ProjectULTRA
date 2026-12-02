@@ -142,7 +142,8 @@ export function useLiveModuleData<T>(
               setDataState(json.data);
               safeCacheToLocalStorage(`erp_module_${moduleKey}`, json.data);
               if (legacyKey) safeCacheToLocalStorage(legacyKey, json.data);
-            } else if (json.isZeroState) {
+            } else if (json.isZeroState || (Array.isArray(initialFallback) && initialFallback.length === 0)) {
+              // Server authoritatively confirmed 0 records for this module; purge any stale localStorage cache
               hasServerDataRef.current = true;
               const emptyVal = Array.isArray(initialFallback) ? ([] as unknown as T) : ({} as unknown as T);
               dataRef.current = emptyVal;

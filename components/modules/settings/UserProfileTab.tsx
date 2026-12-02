@@ -44,7 +44,7 @@ export function UserProfileTab() {
   const [email, setEmail] = useState(user.email || '');
   const [phone, setPhone] = useState(user.phone || '');
   const [employeeId, setEmployeeId] = useState(user.employeeId || '');
-  const [factoryUnit, setFactoryUnit] = useState(user.factoryUnit || 'Unit 01 — Gazipur Industrial Complex');
+  const [factoryUnit, setFactoryUnit] = useState(user.factoryUnit || '');
   const [workShift, setWorkShift] = useState(user.workShift || 'General Shift (08:00 - 17:00)');
   const [emergencyContact, setEmergencyContact] = useState(user.emergencyContact || '');
   const [timezone, setTimezone] = useState(user.timezone || 'Asia/Dhaka (GMT+6)');
@@ -98,7 +98,7 @@ export function UserProfileTab() {
       setEmail(user.email || '');
       setPhone(user.phone || '');
       setEmployeeId(user.employeeId || '');
-      setFactoryUnit(user.factoryUnit || 'Unit 01 — Gazipur Industrial Complex');
+      setFactoryUnit(user.factoryUnit || '');
       setWorkShift(user.workShift || 'General Shift (08:00 - 17:00)');
       setEmergencyContact(user.emergencyContact || '');
       setTimezone(user.timezone || 'Asia/Dhaka (GMT+6)');
@@ -194,7 +194,7 @@ export function UserProfileTab() {
       email: email.trim(),
       phone: phone.trim(),
       employeeId: employeeId.trim(),
-      factoryUnit,
+      factoryUnit: factoryUnit.trim(),
       workShift,
       emergencyContact: emergencyContact.trim(),
       timezone,
@@ -299,7 +299,7 @@ export function UserProfileTab() {
     setEmail('fahim.qms@valiantgarments.com');
     setPhone('+880 1711-234567');
     setEmployeeId('VG-QMS-2024-001');
-    setFactoryUnit('Unit 01 — Gazipur Industrial Complex');
+    setFactoryUnit('');
     setWorkShift('General Shift (08:00 - 17:00)');
     setEmergencyContact('+880 1819-876543 (Factory Security Ops)');
     setTimezone('Asia/Dhaka (GMT+6)');
@@ -365,10 +365,12 @@ export function UserProfileTab() {
                   <Mail className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
                   {email}
                 </span>
-                <span className="flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
-                  {factoryUnit.split('—')[0].trim()}
-                </span>
+                {factoryUnit.trim() && (
+                  <span className="flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
+                    {factoryUnit.split('—')[0].trim()}
+                  </span>
+                )}
                 <span className="flex items-center gap-1.5">
                   <Building className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
                   {department}
@@ -568,16 +570,16 @@ export function UserProfileTab() {
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
                     Assigned Factory Complex / Unit
                   </label>
-                  <select
-                    value={factoryUnit}
-                    onChange={(e) => setFactoryUnit(e.target.value)}
-                    className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-900 dark:text-white outline-hidden focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all font-semibold cursor-pointer"
-                  >
-                    <option value="Unit 01 — Gazipur Industrial Complex">Unit 01 — Gazipur Industrial Complex</option>
-                    <option value="Unit 02 — Ashulia Dyeing & Warehouse">Unit 02 — Ashulia Dyeing &amp; Warehouse</option>
-                    <option value="Unit 03 — Narayanganj Finishing Plant">Unit 03 — Narayanganj Finishing Plant</option>
-                    <option value="Corporate HQ — Dhaka Executive Tower">Corporate HQ — Dhaka Executive Tower</option>
-                  </select>
+                  <div className="relative">
+                    <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={factoryUnit}
+                      onChange={(e) => setFactoryUnit(e.target.value)}
+                      placeholder="Enter factory complex or unit name..."
+                      className="w-full pl-8 pr-3.5 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-900 dark:text-white outline-hidden focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all font-semibold"
+                    />
+                  </div>
                 </div>
 
                 <div>

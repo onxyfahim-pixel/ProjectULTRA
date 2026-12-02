@@ -517,17 +517,16 @@ export function JobDescriptionView() {
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const master = jobs[0] || INITIAL_JOB_DESCRIPTIONS[0];
-                      setSubView({ type: 'details', job: master });
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors border border-slate-200 cursor-pointer"
-                  >
-                    <Eye className="w-3.5 h-3.5 text-slate-600" />
-                    <span>View QA Director Profile</span>
-                  </button>
+                  {jobs.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSubView({ type: 'details', job: jobs[0] })}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors border border-slate-200 cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5 text-slate-600" />
+                      <span>View QA Director Profile</span>
+                    </button>
+                  )}
                   {canCreate && (
                     <button
                       type="button"

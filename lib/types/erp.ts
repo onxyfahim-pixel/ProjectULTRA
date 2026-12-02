@@ -642,5 +642,6 @@ export type RealTimeEvent =
   | { type: 'USER_PASSWORD_CHANGED'; userId: string; username?: string; name?: string; passwordUpdatedAt: string; timestamp: string }
   | { type: 'USER_SESSION_UPDATED'; userId: string; username?: string; name?: string; timestamp: string }
   | { type: 'AUDIT_LOG_ADDED'; log: AuditLog; timestamp: string }
+  | { type: 'SETUP_STATE_UPDATED'; setupCompleted: boolean; mode: 'demo' | 'production' | null; timestamp: string }
   | { type: 'WAREHOUSE_ACTIVITY'; message: string; user: string; timestamp: string; location: string };
 

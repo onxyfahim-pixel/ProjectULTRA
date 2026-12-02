@@ -19,6 +19,8 @@ import {
   Save,
   Filter,
   Sparkles,
+  Lock,
+  Link2,
 } from 'lucide-react';
 import { StatCard } from '@/components/ui/StatCard';
 import { useErpFeedback } from '@/components/ui/ErpFeedbackProvider';
@@ -35,12 +37,12 @@ import {
   getProductionUnits,
   saveProductionUnits,
   getProductionSections,
-  saveProductionSections,
   getProductionLines,
   saveProductionLines,
   getProductionFloors,
   saveProductionFloors,
   cascadeManagementUpdateToRecords,
+  syncProductionManagementFromServer,
 } from '@/lib/db/production-management-store';
 import {
   getProductionDefects,
@@ -50,6 +52,7 @@ import {
   deleteProductionDefect,
   toggleCommonProductionDefect,
   resetProductionDefectsToDefault,
+  syncProductionDefectsFromServer,
 } from '@/lib/db/production-defects-store';
 import { useModulePermission } from '@/hooks/use-module-permission';
 
@@ -89,9 +92,6 @@ export function ProductionManagementView({ showToast }: ProductionManagementView
   const [isUnitModalOpen, setIsUnitModalOpen] = useState(false);
   const [editingUnit, setEditingUnit] = useState<ProductionUnit | null>(null);
 
-  const [isSectionModalOpen, setIsSectionModalOpen] = useState(false);
-  const [editingSection, setEditingSection] = useState<ProductionSection | null>(null);
-
   const [isFloorModalOpen, setIsFloorModalOpen] = useState(false);
   const [editingFloor, setEditingFloor] = useState<ProductionFloor | null>(null);
 
@@ -116,15 +116,19 @@ export function ProductionManagementView({ showToast }: ProductionManagementView
 
   useEffect(() => {
     refreshData();
+    syncProductionManagementFromServer().then(() => refreshData());
+    syncProductionDefectsFromServer().then(() => refreshData());
 
     const handleUpdate = () => refreshData();
     window.addEventListener('erp_production_management_updated', handleUpdate);
     window.addEventListener('erp_production_floors_updated', handleUpdate);
     window.addEventListener('erp_production_defects_updated', handleUpdate);
+    window.addEventListener('erp_system_reset_blank', handleUpdate);
     return () => {
       window.removeEventListener('erp_production_management_updated', handleUpdate);
       window.removeEventListener('erp_production_floors_updated', handleUpdate);
       window.removeEventListener('erp_production_defects_updated', handleUpdate);
+      window.removeEventListener('erp_system_reset_blank', handleUpdate);
     };
   }, []);
 
@@ -152,10 +156,10 @@ export function ProductionManagementView({ showToast }: ProductionManagementView
     });
   }, [lines, searchQuery, unitFilter, floorFilter, sectionFilter, statusFilter]);
 
-  // Connected sections dependent on unitFilter
+  // Connected sections dependent on unitFilter (includes system-fixed sections with unitId === 'ALL')
   const availableSectionsForFilter = useMemo(() => {
     if (unitFilter === 'ALL') return sections;
-    return sections.filter((s) => s.unitName === unitFilter || s.unitId === unitFilter);
+    return sections.filter((s) => s.unitId === 'ALL' || s.unitName === unitFilter || s.unitId === unitFilter);
   }, [sections, unitFilter]);
 
   // Connected floors dependent on unitFilter
@@ -168,7 +172,9 @@ export function ProductionManagementView({ showToast }: ProductionManagementView
     setUnitFilter(val);
     if (val !== 'ALL') {
       if (sectionFilter !== 'ALL') {
-        const valid = sections.filter((s) => (s.unitName === val || s.unitId === val) && s.name === sectionFilter);
+        const valid = sections.filter(
+          (s) => (s.unitId === 'ALL' || s.unitName === val || s.unitId === val) && s.name === sectionFilter
+        );
         if (valid.length === 0) setSectionFilter('ALL');
       }
       if (floorFilter !== 'ALL') {
@@ -256,39 +262,6 @@ export function ProductionManagementView({ showToast }: ProductionManagementView
     }
     setIsUnitModalOpen(false);
     setEditingUnit(null);
-  };
-
-  // Handle Save Section
-  const handleSaveSection = (secData: Partial<ProductionSection>) => {
-    if (editingSection) {
-      const updatedSection = { ...editingSection, ...secData } as ProductionSection;
-      const updated = sections.map((s) => (s.id === editingSection.id ? updatedSection : s));
-      saveProductionSections(updated);
-      setSections(updated);
-      cascadeManagementUpdateToRecords('section', updatedSection, editingSection);
-      refreshData();
-      showToast(`Updated Section: ${secData.name} (synced across modules)`);
-    } else {
-      const newSec: ProductionSection = {
-        id: `sec-${Date.now()}`,
-        name: secData.name || 'New Section',
-        sectionCode: secData.sectionCode || `SEC-0${sections.length + 1}`,
-        unitId: secData.unitId || units[0]?.id || 'unit-01',
-        unitName: secData.unitName || units[0]?.name || 'Unit 01 (Dhaka Complex)',
-        floor: secData.floor || floors[0]?.name || 'Floor 2 (Sewing Lines)',
-        inchargeName: secData.inchargeName || '',
-        status: secData.status || 'ACTIVE',
-        description: secData.description || '',
-        createdAt: new Date().toISOString().split('T')[0],
-      };
-      const updated = [...sections, newSec];
-      saveProductionSections(updated);
-      setSections(updated);
-      refreshData();
-      showToast(`Added Section: ${newSec.name} (${newSec.floor})`);
-    }
-    setIsSectionModalOpen(false);
-    setEditingSection(null);
   };
 
   // Handle Save Floor
@@ -387,12 +360,6 @@ export function ProductionManagementView({ showToast }: ProductionManagementView
       setUnits(updated);
       refreshData();
       showToast(`Deleted manufacturing unit ${itemToDelete.title}`);
-    } else if (itemToDelete.type === 'section') {
-      const updated = sections.filter((s) => s.id !== itemToDelete.id);
-      saveProductionSections(updated);
-      setSections(updated);
-      refreshData();
-      showToast(`Deleted section ${itemToDelete.title}`);
     } else if (itemToDelete.type === 'floor') {
       const updated = floors.filter((f) => f.id !== itemToDelete.id);
       saveProductionFloors(updated);
@@ -429,7 +396,7 @@ export function ProductionManagementView({ showToast }: ProductionManagementView
         <StatCard
           title="Active Sections"
           value={`${sections.length} Sections`}
-          subtitle="Sewing, Cutting, Finishing & QA"
+          subtitle="System-fixed dashboard & report links"
           icon={Layers}
           tone="indigo"
         />
@@ -550,17 +517,6 @@ export function ProductionManagementView({ showToast }: ProductionManagementView
             >
               <Plus className="w-3.5 h-3.5 text-slate-600" />
               <span>Add Unit</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setEditingSection(null);
-                setIsSectionModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5 text-slate-600" />
-              <span>Add Section</span>
             </button>
             <button
               type="button"
@@ -834,93 +790,110 @@ export function ProductionManagementView({ showToast }: ProductionManagementView
       )}
 
       {/* ------------------------------------------------------------- */}
-      {/* VIEW 2: SECTIONS MANAGEMENT                                    */}
+      {/* VIEW 2: SECTIONS MANAGEMENT (SYSTEM-FIXED & READ-ONLY)         */}
       {/* ------------------------------------------------------------- */}
       {activeSubTab === 'sections' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {sections.map((sec) => {
-            const secLines = lines.filter(
-              (l) => l.sectionName === sec.name || l.sectionId === sec.id
-            );
-            return (
-              <div
-                key={sec.id}
-                className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3.5 hover:border-blue-300 transition-colors"
-              >
-                <div className="flex items-start justify-between">
-                  <div>
-                    <span className="text-[10px] font-mono font-bold bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-md border border-indigo-100">
-                      {sec.sectionCode}
-                    </span>
-                    <h3 className="text-sm font-bold text-slate-900 mt-1.5">{sec.name}</h3>
-                    <p className="text-xs text-slate-500">{sec.unitName}</p>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    {canEdit && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingSection(sec);
-                          setIsSectionModalOpen(true);
-                        }}
-                        className="p-1.5 text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
-                        title="Edit Section"
-                      >
-                        <Edit className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                    {canDelete && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setItemToDelete({
-                            type: 'section',
-                            id: sec.id,
-                            title: sec.name,
-                          })
-                        }
-                        className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
-                        title="Delete Section"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {sec.description && (
-                  <p className="text-xs text-slate-600 leading-relaxed">{sec.description}</p>
-                )}
-
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                    <span className="text-[10px] text-slate-400 font-semibold block">Section Incharge</span>
-                    <span className="font-bold text-slate-800">{sec.inchargeName || 'Unassigned'}</span>
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                    <span className="text-[10px] text-slate-400 font-semibold block">Assigned Floor</span>
-                    <span className="font-semibold text-indigo-700">{sec.floor || 'Floor 2 (Sewing Lines)'}</span>
-                  </div>
-                </div>
-
-                <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                  <span>Assigned Lines:</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setUnitFilter('ALL');
-                      setFloorFilter('ALL');
-                      setSectionFilter(sec.name);
-                      setActiveSubTab('lines');
-                    }}
-                    className="font-mono font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-md transition-colors cursor-pointer"
-                  >
-                    {secLines.length} Lines &rarr;
-                  </button>
-                </div>
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-200/80">
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0 mt-0.5">
+                <Lock className="w-4 h-4" />
               </div>
-            );
-          })}
+              <div>
+                <h3 className="text-xs font-bold text-slate-900">
+                  System-Fixed Operational Sections (No Manual Add / Edit)
+                </h3>
+                <p className="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+                  Cutting, Sewing, Finishing, Packing, Washing, and Quality &amp; Audit sections are locked because their daily output, DHU, and defect telemetry directly drive the <strong className="text-slate-800">Main Dashboard KPIs</strong>, <strong className="text-slate-800">Production Summary</strong>, and <strong className="text-slate-800">Reports &amp; Analysis</strong>. Assign custom Manufacturing Units, Floors, and Production Lines under their respective tabs.
+                </p>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-indigo-200 text-[10px] font-bold text-indigo-700 shrink-0 self-start sm:self-center">
+              <Lock className="w-3 h-3" />
+              <span>Read-Only Master List</span>
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {sections.map((sec) => {
+              const secLines = lines.filter(
+                (l) => l.sectionName === sec.name || l.sectionId === sec.id
+              );
+              return (
+                <div
+                  key={sec.id}
+                  className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3.5 hover:border-indigo-300 transition-colors"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="text-[10px] font-mono font-bold bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-md border border-indigo-100">
+                        {sec.sectionCode}
+                      </span>
+                      <h3 className="text-sm font-bold text-slate-900 mt-1.5">{sec.name}</h3>
+                      <p className="text-xs text-slate-500">{sec.unitName}</p>
+                    </div>
+                    <span
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold shrink-0"
+                      title="System-fixed section linked to Dashboard, Summary & Reports"
+                    >
+                      <Lock className="w-3 h-3 text-slate-500" />
+                      <span>System Fixed</span>
+                    </span>
+                  </div>
+
+                  {sec.description && (
+                    <p className="text-xs text-slate-600 leading-relaxed">{sec.description}</p>
+                  )}
+
+                  {sec.linkedModules && sec.linkedModules.length > 0 && (
+                    <div className="space-y-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                        <Link2 className="w-3 h-3 text-indigo-500" />
+                        <span>Linked Analytics &amp; Modules</span>
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {sec.linkedModules.map((mod) => (
+                          <span
+                            key={mod}
+                            className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80"
+                          >
+                            {mod}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                      <span className="text-[10px] text-slate-400 font-semibold block">Scope</span>
+                      <span className="font-bold text-slate-800">{sec.unitName}</span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                      <span className="text-[10px] text-slate-400 font-semibold block">Floor Coverage</span>
+                      <span className="font-semibold text-indigo-700">{sec.floor || 'All Plant Floors'}</span>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                    <span>Assigned Lines:</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUnitFilter('ALL');
+                        setFloorFilter('ALL');
+                        setSectionFilter(sec.name);
+                        setActiveSubTab('lines');
+                      }}
+                      className="font-mono font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-md transition-colors cursor-pointer"
+                    >
+                      {secLines.length} Lines &rarr;
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -1428,10 +1401,6 @@ export function ProductionManagementView({ showToast }: ProductionManagementView
             setEditingFloor(null);
             setIsFloorModalOpen(true);
           }}
-          onQuickAddSection={() => {
-            setEditingSection(null);
-            setIsSectionModalOpen(true);
-          }}
         />
       )}
 
@@ -1445,30 +1414,6 @@ export function ProductionManagementView({ showToast }: ProductionManagementView
           onClose={() => {
             setIsUnitModalOpen(false);
             setEditingUnit(null);
-          }}
-        />
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* MODAL 3: ADD / EDIT SECTION                                   */}
-      {/* ------------------------------------------------------------- */}
-      {isSectionModalOpen && (
-        <SectionModal
-          section={editingSection}
-          units={units}
-          floors={floors}
-          onSave={handleSaveSection}
-          onClose={() => {
-            setIsSectionModalOpen(false);
-            setEditingSection(null);
-          }}
-          onQuickAddUnit={() => {
-            setEditingUnit(null);
-            setIsUnitModalOpen(true);
-          }}
-          onQuickAddFloor={() => {
-            setEditingFloor(null);
-            setIsFloorModalOpen(true);
           }}
         />
       )}
@@ -1564,7 +1509,6 @@ interface LineModalProps {
   onClose: () => void;
   onQuickAddUnit?: () => void;
   onQuickAddFloor?: () => void;
-  onQuickAddSection?: () => void;
 }
 
 function LineModal({
@@ -1576,7 +1520,6 @@ function LineModal({
   onClose,
   onQuickAddUnit,
   onQuickAddFloor,
-  onQuickAddSection,
 }: LineModalProps) {
   const [name, setName] = useState(line?.name || '');
   const [lineCode, setLineCode] = useState(line?.lineCode || '');
@@ -1598,10 +1541,12 @@ function LineModal({
 
   const selectedUnit = useMemo(() => units.find((u) => u.id === unitId) || units[0], [units, unitId]);
 
-  // Dynamically filter sections for the selected unit
+  // Dynamically filter sections for the selected unit (system-fixed sections with unitId === 'ALL' apply to all units)
   const unitSections = useMemo(() => {
     if (!selectedUnit) return sections;
-    const matching = sections.filter((s) => s.unitId === selectedUnit.id || s.unitName === selectedUnit.name);
+    const matching = sections.filter(
+      (s) => s.unitId === 'ALL' || s.unitId === selectedUnit.id || s.unitName === selectedUnit.name
+    );
     return matching.length > 0 ? matching : sections;
   }, [sections, selectedUnit]);
 
@@ -1632,16 +1577,6 @@ function LineModal({
     prevFloorsCount.current = floors.length;
   }, [floors]);
 
-  // Auto-select newly quick-added Section
-  const prevSectionsCount = useRef(sections.length);
-  useEffect(() => {
-    if (sections.length > prevSectionsCount.current) {
-      const newest = sections[sections.length - 1];
-      if (newest) setSectionId(newest.id);
-    }
-    prevSectionsCount.current = sections.length;
-  }, [sections]);
-
   // Keep selection valid if unit changes
   useEffect(() => {
     if (unitSections.length > 0 && !unitSections.some((s) => s.id === sectionId)) {
@@ -1659,7 +1594,9 @@ function LineModal({
     setUnitId(newUnitId);
     const targetUnit = units.find((u) => u.id === newUnitId);
     if (targetUnit) {
-      const matchingSecs = sections.filter((s) => s.unitId === targetUnit.id || s.unitName === targetUnit.name);
+      const matchingSecs = sections.filter(
+        (s) => s.unitId === 'ALL' || s.unitId === targetUnit.id || s.unitName === targetUnit.name
+      );
       if (matchingSecs.length > 0 && !matchingSecs.some((s) => s.id === sectionId)) {
         setSectionId(matchingSecs[0].id);
       }
@@ -1818,11 +1755,10 @@ function LineModal({
             <div className="space-y-1 sm:col-span-2">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-bold text-slate-800">Section / Department</label>
-                {onQuickAddSection && (
-                  <button type="button" onClick={onQuickAddSection} className="text-[10px] text-blue-600 font-bold hover:underline cursor-pointer">
-                    + New Section
-                  </button>
-                )}
+                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-600">
+                  <Lock className="w-2.5 h-2.5" />
+                  <span>System-Fixed Link</span>
+                </span>
               </div>
               <select
                 value={sectionId}
@@ -2081,224 +2017,6 @@ function UnitModal({ unit, onSave, onClose }: UnitModalProps) {
               className="px-5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl"
             >
               Save Unit
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-// -------------------------------------------------------------------
-// SUB-MODAL: SECTION CONFIGURATION
-// -------------------------------------------------------------------
-interface SectionModalProps {
-  section: ProductionSection | null;
-  units: ProductionUnit[];
-  floors: ProductionFloor[];
-  onSave: (data: Partial<ProductionSection>) => void;
-  onClose: () => void;
-  onQuickAddUnit?: () => void;
-  onQuickAddFloor?: () => void;
-}
-
-function SectionModal({
-  section,
-  units,
-  floors,
-  onSave,
-  onClose,
-  onQuickAddUnit,
-  onQuickAddFloor,
-}: SectionModalProps) {
-  const [name, setName] = useState(section?.name || '');
-  const [sectionCode, setSectionCode] = useState(section?.sectionCode || '');
-  const [unitId, setUnitId] = useState(section?.unitId || units[0]?.id || '');
-  const [floor, setFloor] = useState(section?.floor || floors[0]?.name || 'Floor 2 (Sewing Lines)');
-  const [inchargeName, setInchargeName] = useState(section?.inchargeName || '');
-  const [status, setStatus] = useState<'ACTIVE' | 'INACTIVE'>(section?.status || 'ACTIVE');
-  const [description, setDescription] = useState(section?.description || '');
-
-  const selectedUnit = useMemo(() => units.find((u) => u.id === unitId) || units[0], [units, unitId]);
-
-  const unitFloors = useMemo(() => {
-    if (!selectedUnit) return floors;
-    const matching = floors.filter((f) => f.unitId === selectedUnit.id || f.unitName === selectedUnit.name);
-    return matching.length > 0 ? matching : floors;
-  }, [floors, selectedUnit]);
-
-  // Auto-select newly quick-added Unit
-  const prevUnitsCount = useRef(units.length);
-  useEffect(() => {
-    if (units.length > prevUnitsCount.current) {
-      const newest = units[units.length - 1];
-      if (newest) setUnitId(newest.id);
-    }
-    prevUnitsCount.current = units.length;
-  }, [units]);
-
-  // Auto-select newly quick-added Floor
-  const prevFloorsCount = useRef(floors.length);
-  useEffect(() => {
-    if (floors.length > prevFloorsCount.current) {
-      const newest = floors[floors.length - 1];
-      if (newest) setFloor(newest.name);
-    }
-    prevFloorsCount.current = floors.length;
-  }, [floors]);
-
-  // Keep floor valid if unit changes
-  useEffect(() => {
-    if (unitFloors.length > 0 && !unitFloors.some((f) => f.name === floor)) {
-      setFloor(unitFloors[0].name);
-    }
-  }, [unitFloors, floor]);
-
-  const handleUnitChange = (newUnitId: string) => {
-    setUnitId(newUnitId);
-    const targetUnit = units.find((u) => u.id === newUnitId);
-    if (targetUnit) {
-      const matchingFls = floors.filter((f) => f.unitId === targetUnit.id || f.unitName === targetUnit.name);
-      if (matchingFls.length > 0 && !matchingFls.some((f) => f.name === floor)) {
-        setFloor(matchingFls[0].name);
-      }
-    }
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim()) return;
-    const selUnit = units.find((u) => u.id === unitId) || units[0];
-    onSave({
-      name,
-      sectionCode: sectionCode || `SEC-${Math.floor(Math.random() * 90 + 10)}`,
-      unitId: selUnit.id,
-      unitName: selUnit.name,
-      floor,
-      inchargeName,
-      status,
-      description,
-    });
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
-      <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 border border-slate-100">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-          <div className="flex items-center gap-2">
-            <Layers className="w-4 h-4 text-blue-600" />
-            <h3 className="text-sm font-bold text-slate-900">
-              {section ? 'Edit Section' : 'Add Section'}
-            </h3>
-          </div>
-          <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600 cursor-pointer">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-3.5">
-          <div className="space-y-1">
-            <label className="text-xs font-bold text-slate-800">Section Name</label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Embroidery & Screen Printing Floor"
-              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:ring-2 focus:ring-blue-500"
-              required
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-800">Section Code</label>
-              <input
-                type="text"
-                value={sectionCode}
-                onChange={(e) => setSectionCode(e.target.value)}
-                placeholder="e.g. SEC-EMB"
-                className="w-full px-3 py-2 text-xs font-mono font-bold bg-slate-50 border border-slate-200 rounded-lg text-slate-900"
-              />
-            </div>
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-slate-800">Manufacturing Unit</label>
-                {onQuickAddUnit && (
-                  <button type="button" onClick={onQuickAddUnit} className="text-[10px] text-blue-600 font-bold hover:underline cursor-pointer">
-                    + New Unit
-                  </button>
-                )}
-              </div>
-              <select
-                value={unitId}
-                onChange={(e) => handleUnitChange(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-medium focus:ring-2 focus:ring-blue-500 cursor-pointer"
-              >
-                {units.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-slate-800">Assigned Floor</label>
-                {onQuickAddFloor && (
-                  <button type="button" onClick={onQuickAddFloor} className="text-[10px] text-blue-600 font-bold hover:underline cursor-pointer">
-                    + New Floor
-                  </button>
-                )}
-              </div>
-              <select
-                value={floor}
-                onChange={(e) => setFloor(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-medium focus:ring-2 focus:ring-blue-500 cursor-pointer"
-              >
-                {unitFloors.map((f) => (
-                  <option key={f.id} value={f.name}>
-                    {f.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-xs font-bold text-slate-800">Section Incharge</label>
-            <input
-              type="text"
-              value={inchargeName}
-              onChange={(e) => setInchargeName(e.target.value)}
-              placeholder="e.g. Md. Kabir Hossain"
-              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-xs font-bold text-slate-800">Description</label>
-            <textarea
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Department machinery, process flow, and floor layout..."
-              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900"
-            />
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl"
-            >
-              Save Section
             </button>
           </div>
         </form>

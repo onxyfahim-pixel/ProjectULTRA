@@ -17,6 +17,7 @@ export interface AuthContextType {
     password: string,
     totpCode?: string
   ) => Promise<{ success: boolean; requires2Fa?: boolean; error?: string }>;
+  completeSessionLogin: (user: UserSession, token: string) => void;
   logout: () => void;
   switchRole: (role: Role) => Promise<{ success: boolean; error?: string }>;
   switchUser: (userId: string) => Promise<{ success: boolean; error?: string }>;
@@ -60,6 +61,7 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
         }
 
         const res = await fetch('/api/auth/me', {
+          cache: 'no-store',
           headers: {
             Authorization: `Bearer ${storedToken}`,
           },
@@ -68,21 +70,15 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
         if (res.ok) {
           const data = await res.json();
           if (isMounted && data.success && data.user) {
-            let finalUser = data.user;
-            const savedProfile = localStorage.getItem('erp_user_profile');
-            if (savedProfile) {
-              try {
-                const parsed = JSON.parse(savedProfile);
-                if (parsed.id === finalUser.id) {
-                  // Never trust client-cached privilege fields over verified JWT claims
-                  const { role: _ignoredRole, isSuperAdmin: _ignoredSuper, ...safeProfile } = parsed;
-                  finalUser = { ...finalUser, ...safeProfile };
-                }
-              } catch (e) {}
-            }
+            // Server profile from /api/auth/me is authoritative so profile photo & edits
+            // made on another device are never overwritten by stale localStorage cache.
+            const finalUser: UserSession = data.user;
             setUser(finalUser);
             setToken(storedToken);
             setIsAuthenticated(true);
+            try {
+              localStorage.setItem('erp_user_profile', JSON.stringify(finalUser));
+            } catch {}
             if (typeof document !== 'undefined' && !document.cookie.includes('erp_token=')) {
               document.cookie = `erp_token=${storedToken}; path=/; max-age=${7 * 24 * 60 * 60}; SameSite=Lax`;
             }
@@ -138,6 +134,19 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (err: any) {
       return { success: false, error: err.message || 'Network error connecting to Host PC.' };
+    }
+  }, []);
+
+  const completeSessionLogin = useCallback((sessionUser: UserSession, sessionToken: string) => {
+    setUser(sessionUser);
+    setToken(sessionToken);
+    setIsAuthenticated(true);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('erp_token', sessionToken);
+      localStorage.setItem('erp_user_profile', JSON.stringify(sessionUser));
+    }
+    if (typeof document !== 'undefined') {
+      document.cookie = `erp_token=${sessionToken}; path=/; max-age=${7 * 24 * 60 * 60}; SameSite=Lax`;
     }
   }, []);
 
@@ -349,11 +358,110 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
     setUser((prev) => {
       const updated = { ...prev, ...updates };
       if (typeof window !== 'undefined') {
-        localStorage.setItem('erp_user_profile', JSON.stringify(updated));
+        try {
+          localStorage.setItem('erp_user_profile', JSON.stringify(updated));
+        } catch {}
       }
       return updated;
     });
   }, []);
+
+  // Real-time cross-device profile sync (profile photo, name, username, etc.)
+  useEffect(() => {
+    if (!isAuthenticated || typeof window === 'undefined') return;
+
+    let lastFetchAt = 0;
+
+    const refreshCurrentUser = async (force = false) => {
+      const now = Date.now();
+      if (!force && now - lastFetchAt < 5000) return;
+      lastFetchAt = now;
+      try {
+        const storedToken = token || localStorage.getItem('erp_token');
+        if (!storedToken) return;
+        const res = await fetch('/api/auth/me', {
+          cache: 'no-store',
+          headers: { Authorization: `Bearer ${storedToken}` },
+        });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => null);
+        if (data?.success && data.user) {
+          setUser(data.user);
+          try {
+            localStorage.setItem('erp_user_profile', JSON.stringify(data.user));
+          } catch {}
+        }
+      } catch {}
+    };
+
+    const applyIncomingUser = (incoming: any) => {
+      if (!incoming || typeof incoming !== 'object' || !incoming.id) return;
+      const { password: _ignoredPassword, ...safeUser } = incoming;
+      setUser((prev) => {
+        if (!prev || prev.id !== safeUser.id) return prev;
+        const merged = { ...prev, ...safeUser };
+        try {
+          localStorage.setItem('erp_user_profile', JSON.stringify(merged));
+        } catch {}
+        return merged;
+      });
+    };
+
+    const handleLiveUserActivity = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail?.type === 'USER_PROFILE_UPDATED' && detail.user) {
+        applyIncomingUser(detail.user);
+      }
+    };
+
+    const handleUsersListUpdated = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (Array.isArray(detail)) {
+        const matched = detail.find((u: any) => u && u.id === user.id);
+        if (matched) {
+          applyIncomingUser(matched);
+          return;
+        }
+      } else if (detail?.type === 'USER_PROFILE_UPDATED' && detail.user) {
+        applyIncomingUser(detail.user);
+        return;
+      }
+      refreshCurrentUser(true);
+    };
+
+    const handleReconnected = () => {
+      refreshCurrentUser(true);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refreshCurrentUser(false);
+      }
+    };
+
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === 'erp_user_profile' && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          applyIncomingUser(parsed);
+        } catch {}
+      }
+    };
+
+    window.addEventListener('erp_user_live_activity', handleLiveUserActivity);
+    window.addEventListener('erp_module_erp_users_list_updated', handleUsersListUpdated);
+    window.addEventListener('erp_live_reconnected', handleReconnected);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('storage', handleStorageChange);
+
+    return () => {
+      window.removeEventListener('erp_user_live_activity', handleLiveUserActivity);
+      window.removeEventListener('erp_module_erp_users_list_updated', handleUsersListUpdated);
+      window.removeEventListener('erp_live_reconnected', handleReconnected);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('storage', handleStorageChange);
+    };
+  }, [isAuthenticated, token, user.id]);
 
   const permissions = user ? (ROLE_PERMISSIONS[user.role as any] || ROLE_PERMISSIONS.OPERATOR) : ROLE_PERMISSIONS.OPERATOR;
 
@@ -367,6 +475,7 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
         roles,
         can,
         login,
+        completeSessionLogin,
         logout,
         switchRole,
         switchUser,

@@ -527,31 +527,31 @@ export function KpiManagementView() {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <StatCard
                   title={kpiQA01?.metricName ? (kpiQA01.metricName.length > 28 ? `${kpiQA01.metricName.substring(0, 25)}...` : kpiQA01.metricName) : "Floor DHU Rate"}
-                  value={kpiQA01 ? `${kpiQA01.currentValue}${kpiQA01.unit}` : "1.8%"}
-                  subtitle={kpiQA01 ? `Target ${kpiQA01.desiredDirection === 'LOWER_IS_BETTER' ? '≤' : '≥'} ${kpiQA01.targetValue}${kpiQA01.unit} Defect Benchmark` : "Target < 1.5% Defect Rate"}
+                  value={kpiQA01 ? `${kpiQA01.currentValue}${kpiQA01.unit}` : "—"}
+                  subtitle={kpiQA01 ? `Target ${kpiQA01.desiredDirection === 'LOWER_IS_BETTER' ? '≤' : '≥'} ${kpiQA01.targetValue}${kpiQA01.unit} Defect Benchmark` : "No KPI data recorded"}
                   icon={Target}
-                  tone={kpiQA01?.status === 'CRITICAL' ? 'rose' : kpiQA01?.status === 'AT_RISK' ? 'amber' : 'emerald'}
+                  tone={!kpiQA01 ? 'slate' : kpiQA01.status === 'CRITICAL' ? 'rose' : kpiQA01.status === 'AT_RISK' ? 'amber' : 'emerald'}
                 />
                 <StatCard
                   title={kpiQA02?.metricName ? (kpiQA02.metricName.length > 28 ? `${kpiQA02.metricName.substring(0, 25)}...` : kpiQA02.metricName) : "Right First Time (RFT)"}
-                  value={kpiQA02 ? `${kpiQA02.currentValue}${kpiQA02.unit}` : "94.6%"}
-                  subtitle={kpiQA02 ? `Target ≥ ${kpiQA02.targetValue}${kpiQA02.unit} (Benchmark: ${kpiQA02.benchmark?.split(' ')[0] || '>95%'})` : "World-Class Benchmark >95%"}
+                  value={kpiQA02 ? `${kpiQA02.currentValue}${kpiQA02.unit}` : "—"}
+                  subtitle={kpiQA02 ? `Target ≥ ${kpiQA02.targetValue}${kpiQA02.unit} (Benchmark: ${kpiQA02.benchmark?.split(' ')[0] || '>95%'})` : "No KPI data recorded"}
                   icon={CheckCircle2}
-                  tone={kpiQA02?.status === 'CRITICAL' ? 'rose' : kpiQA02?.status === 'AT_RISK' ? 'amber' : 'blue'}
+                  tone={!kpiQA02 ? 'slate' : kpiQA02.status === 'CRITICAL' ? 'rose' : kpiQA02.status === 'AT_RISK' ? 'amber' : 'blue'}
                 />
                 <StatCard
                   title={kpiQA06?.metricName ? (kpiQA06.metricName.length > 28 ? `${kpiQA06.metricName.substring(0, 25)}...` : kpiQA06.metricName) : "Final Audit Pass"}
-                  value={kpiQA06 ? `${kpiQA06.currentValue}${kpiQA06.unit}` : "98.8%"}
-                  subtitle={kpiQA06 ? `Target ≥ ${kpiQA06.targetValue}${kpiQA06.unit} AQL Inspections` : "Pre-Shipment Inspections"}
+                  value={kpiQA06 ? `${kpiQA06.currentValue}${kpiQA06.unit}` : "—"}
+                  subtitle={kpiQA06 ? `Target ≥ ${kpiQA06.targetValue}${kpiQA06.unit} AQL Inspections` : "No KPI data recorded"}
                   icon={BarChart3}
-                  tone={kpiQA06?.status === 'CRITICAL' ? 'rose' : kpiQA06?.status === 'AT_RISK' ? 'amber' : 'indigo'}
+                  tone={!kpiQA06 ? 'slate' : kpiQA06.status === 'CRITICAL' ? 'rose' : kpiQA06.status === 'AT_RISK' ? 'amber' : 'indigo'}
                 />
                 <StatCard
                   title={kpiCS04?.metricName ? (kpiCS04.metricName.length > 28 ? `${kpiCS04.metricName.substring(0, 25)}...` : kpiCS04.metricName) : "Cost of Quality (CoQ)"}
-                  value={kpiCS04 ? `${kpiCS04.currentValue}${kpiCS04.unit}` : "1.15%"}
-                  subtitle={kpiCS04 ? `Target ≤ ${kpiCS04.targetValue}${kpiCS04.unit} FOB Turnover` : "Percent of Total FOB Turnover"}
+                  value={kpiCS04 ? `${kpiCS04.currentValue}${kpiCS04.unit}` : "—"}
+                  subtitle={kpiCS04 ? `Target ≤ ${kpiCS04.targetValue}${kpiCS04.unit} FOB Turnover` : "No KPI data recorded"}
                   icon={AlertCircle}
-                  tone={kpiCS04?.status === 'CRITICAL' ? 'rose' : kpiCS04?.status === 'AT_RISK' ? 'amber' : 'amber'}
+                  tone={!kpiCS04 ? 'slate' : kpiCS04.status === 'CRITICAL' ? 'rose' : kpiCS04.status === 'AT_RISK' ? 'amber' : 'amber'}
                 />
               </div>
 

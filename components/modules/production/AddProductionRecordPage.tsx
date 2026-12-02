@@ -140,8 +140,8 @@ export function AddProductionRecordPage({
   // Form State
   const [recordDate, setRecordDate] = useState<string>(
     initialOrder?.recordDate ||
-      initialOrder?.createdAt?.split('T')[0] ||
-      new Date().toISOString().split('T')[0]
+    initialOrder?.createdAt?.split('T')[0] ||
+    new Date().toISOString().split('T')[0]
   );
   const [shift, setShift] = useState<string>(
     initialOrder?.shift || 'Shift A (Morning 08:00 - 16:30)'
@@ -198,14 +198,14 @@ export function AddProductionRecordPage({
     initialOrder?.totalDefects || 0
   );
   const [dhuRate, setDhuRate] = useState<number>(
-    initialOrder?.dhuRate ?? initialOrder?.defectRate ?? 1.15
+    initialOrder?.dhuRate ?? initialOrder?.defectRate ?? 0
   );
-  const [rftRate, setRftRate] = useState<number>(initialOrder?.rftRate ?? 98.2);
+  const [rftRate, setRftRate] = useState<number>(initialOrder?.rftRate ?? 0);
   const [efficiencyPercent, setEfficiencyPercent] = useState<number>(
-    initialOrder?.efficiencyPercent ?? 84.5
+    initialOrder?.efficiencyPercent ?? 0
   );
   const [rejectQuantity, setRejectQuantity] = useState<number>(
-    initialOrder?.rejectQuantity ?? 18
+    initialOrder?.rejectQuantity ?? 0
   );
   const [dueDate, setDueDate] = useState<string>(
     initialOrder?.dueDate
@@ -301,7 +301,7 @@ export function AddProductionRecordPage({
   const availableSectionsForUnit = useMemo(() => {
     const selectedUnitObj = managedUnits.find((u) => u.name === unit || u.id === unit);
     const matchingSections = managedSections.filter((s) => {
-      if (!selectedUnitObj) return true;
+      if (!selectedUnitObj || s.unitId === 'ALL') return true;
       return s.unitId === selectedUnitObj.id || s.unitName === selectedUnitObj.name;
     });
 
@@ -384,9 +384,9 @@ export function AddProductionRecordPage({
       setFloor(floorsInUnit[0].name);
     }
 
-    // Find sections in this unit
+    // Find sections in this unit (system-fixed sections with unitId === 'ALL' belong to all units)
     const sectionsInUnit = managedSections.filter(
-      (s) => !selectedUnitObj || s.unitId === selectedUnitObj.id || s.unitName === selectedUnitObj.name
+      (s) => !selectedUnitObj || s.unitId === 'ALL' || s.unitId === selectedUnitObj.id || s.unitName === selectedUnitObj.name
     );
     const hasCurrentSec = sectionsInUnit.some((s) => s.name === section);
     let targetSec = section;
@@ -507,7 +507,7 @@ export function AddProductionRecordPage({
           const parsed = JSON.parse(stored);
           if (Array.isArray(parsed)) return parsed;
         }
-      } catch {}
+      } catch { }
     }
     return [];
   });
@@ -996,9 +996,22 @@ export function AddProductionRecordPage({
       totalDefects: Number(totalDefects) || hourlySummary.totalDefects || 0,
       defectRate: Number(dhuRate) || hourlySummary.avgDhu || 0,
       dhuRate: Number(dhuRate) || hourlySummary.avgDhu || 0,
-      rftRate: Number(rftRate) || hourlySummary.avgRft || 98.2,
-      efficiencyPercent: Number(efficiencyPercent) || 84.5,
-      rejectQuantity: Number(rejectQuantity) || 0,
+      rftRate:
+        Number(rftRate) ||
+        hourlySummary.avgRft ||
+        (hourlySummary.totalChecked > 0 || Number(completedQuantity) > 0 ? 100 : 0),
+      efficiencyPercent:
+        Number(efficiencyPercent) ||
+        ((Number(shiftTarget) || Number(targetQuantity)) > 0
+          ? Number(
+              (
+                ((Number(completedQuantity) || hourlySummary.totalPassed || 0) /
+                  (Number(shiftTarget) || Number(targetQuantity))) *
+                100
+              ).toFixed(1)
+            )
+          : 0),
+      rejectQuantity: Number(rejectQuantity) || hourlySummary.totalRejects || 0,
       sewingLine: sewingLine || selectedManagedLine?.name || lineId,
       lineId: lineId || selectedManagedLine?.lineCode || 'L-01',
       status: status,
@@ -1718,11 +1731,10 @@ export function AddProductionRecordPage({
                 key={s.key}
                 type="button"
                 onClick={() => handleSelectSection(s.name)}
-                className={`p-3 rounded-xl border text-left transition-all cursor-pointer relative ${
-                  isCurrentSection
-                    ? 'bg-blue-50/90 border-blue-400 shadow-xs ring-2 ring-blue-500/20'
-                    : 'bg-slate-50/80 hover:bg-slate-100/80 border-slate-200'
-                }`}
+                className={`p-3 rounded-xl border text-left transition-all cursor-pointer relative ${isCurrentSection
+                  ? 'bg-blue-50/90 border-blue-400 shadow-xs ring-2 ring-blue-500/20'
+                  : 'bg-slate-50/80 hover:bg-slate-100/80 border-slate-200'
+                  }`}
               >
                 {isCurrentSection && (
                   <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-blue-600 animate-pulse" />
@@ -1864,9 +1876,8 @@ export function AddProductionRecordPage({
                     </div>
                     <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
                       <div
-                        className={`h-full rounded-full transition-all duration-500 ${
-                          rank === 0 ? 'bg-amber-500' : rank === 1 ? 'bg-blue-500' : 'bg-orange-500'
-                        }`}
+                        className={`h-full rounded-full transition-all duration-500 ${rank === 0 ? 'bg-amber-500' : rank === 1 ? 'bg-blue-500' : 'bg-orange-500'
+                          }`}
                         style={{ width: `${Math.min(td.percentage, 100)}%` }}
                       />
                     </div>
@@ -1922,11 +1933,10 @@ export function AddProductionRecordPage({
                   key={hr.id || idx}
                   type="button"
                   onClick={() => setActiveHourForQuickTap(idx)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer ${
-                    activeHourForQuickTap === idx
-                      ? 'bg-amber-500 text-white shadow-xs scale-105'
-                      : 'bg-white text-slate-700 hover:bg-amber-100/60 border border-slate-200'
-                  }`}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer ${activeHourForQuickTap === idx
+                    ? 'bg-amber-500 text-white shadow-xs scale-105'
+                    : 'bg-white text-slate-700 hover:bg-amber-100/60 border border-slate-200'
+                    }`}
                   title={`Select hour ${hr.hourSlot} for 1-tap defect logging`}
                 >
                   H{idx + 1}
@@ -1943,11 +1953,10 @@ export function AddProductionRecordPage({
                   key={cat}
                   type="button"
                   onClick={() => setQuickTapCategoryFilter(cat)}
-                  className={`px-2.5 py-0.5 rounded-md font-semibold transition-colors cursor-pointer ${
-                    quickTapCategoryFilter === cat
-                      ? 'bg-amber-900 text-white font-bold'
-                      : 'bg-white/80 hover:bg-white text-slate-600 border border-amber-100'
-                  }`}
+                  className={`px-2.5 py-0.5 rounded-md font-semibold transition-colors cursor-pointer ${quickTapCategoryFilter === cat
+                    ? 'bg-amber-900 text-white font-bold'
+                    : 'bg-white/80 hover:bg-white text-slate-600 border border-amber-100'
+                    }`}
                 >
                   {cat === 'ALL' ? '⭐ Common Tap Palette' : cat}
                 </button>
@@ -1965,11 +1974,10 @@ export function AddProductionRecordPage({
                 return (
                   <div
                     key={def.id || def.name}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-semibold shadow-xs transition-all ${
-                      loggedCount > 0
-                        ? 'bg-amber-100/90 border-amber-300 text-amber-950 font-bold'
-                        : 'bg-white hover:bg-amber-50 hover:border-amber-300 text-slate-800 border-slate-200'
-                    }`}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-semibold shadow-xs transition-all ${loggedCount > 0
+                      ? 'bg-amber-100/90 border-amber-300 text-amber-950 font-bold'
+                      : 'bg-white hover:bg-amber-50 hover:border-amber-300 text-slate-800 border-slate-200'
+                      }`}
                   >
                     <button
                       type="button"
@@ -2052,29 +2060,29 @@ export function AddProductionRecordPage({
                   row.rftRate ??
                   (row.checkedQty > 0
                     ? Number(
-                        (
-                          (Math.max(0, row.checkedQty - row.defectQty - (row.rejectQty || 0)) /
-                            row.checkedQty) *
-                          100
-                        ).toFixed(1)
-                      )
+                      (
+                        (Math.max(0, row.checkedQty - row.defectQty - (row.rejectQty || 0)) /
+                          row.checkedQty) *
+                        100
+                      ).toFixed(1)
+                    )
                     : 100);
 
                 const dhuBadgeColor =
                   dhuVal === 0
                     ? 'bg-slate-100 text-slate-700'
                     : dhuVal <= 1.5
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                    : dhuVal <= 2.5
-                    ? 'bg-amber-50 text-amber-700 border-amber-200'
-                    : 'bg-rose-50 text-rose-700 border-rose-200';
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : dhuVal <= 2.5
+                        ? 'bg-amber-50 text-amber-700 border-amber-200'
+                        : 'bg-rose-50 text-rose-700 border-rose-200';
 
                 const rftBadgeColor =
                   rftVal >= 97
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                     : rftVal >= 94
-                    ? 'bg-amber-50 text-amber-700 border-amber-200'
-                    : 'bg-rose-50 text-rose-700 border-rose-200';
+                      ? 'bg-amber-50 text-amber-700 border-amber-200'
+                      : 'bg-rose-50 text-rose-700 border-rose-200';
 
                 const breakdown = row.defectBreakdown || [];
 
@@ -2156,9 +2164,8 @@ export function AddProductionRecordPage({
                         </span>
                         {row.checkedQty > 0 && (
                           <span
-                            className={`text-[10px] font-mono font-bold mt-0.5 ${
-                              row.passedQty >= row.targetQty ? 'text-emerald-700' : 'text-amber-700'
-                            }`}
+                            className={`text-[10px] font-mono font-bold mt-0.5 ${row.passedQty >= row.targetQty ? 'text-emerald-700' : 'text-amber-700'
+                              }`}
                           >
                             {row.passedQty >= row.targetQty
                               ? `+${row.passedQty - row.targetQty} vs tgt`
@@ -2496,11 +2503,10 @@ export function AddProductionRecordPage({
                         key={cat}
                         type="button"
                         onClick={() => setModalCategoryFilter(cat)}
-                        className={`px-2.5 py-0.5 rounded-md font-semibold transition-colors cursor-pointer ${
-                          modalCategoryFilter === cat
-                            ? 'bg-blue-600 text-white font-bold'
-                            : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
-                        }`}
+                        className={`px-2.5 py-0.5 rounded-md font-semibold transition-colors cursor-pointer ${modalCategoryFilter === cat
+                          ? 'bg-blue-600 text-white font-bold'
+                          : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                          }`}
                       >
                         {cat === 'ALL' ? 'All Categories' : cat}
                       </button>
@@ -2579,11 +2585,10 @@ export function AddProductionRecordPage({
                     return (
                       <div
                         key={def.id || def.name}
-                        className={`p-2.5 rounded-xl border flex items-center justify-between text-xs transition-colors ${
-                          existingCount > 0
-                            ? 'bg-rose-50/80 border-rose-200 text-rose-950 font-medium'
-                            : 'bg-slate-50/80 hover:bg-slate-100 border-slate-200 text-slate-800'
-                        }`}
+                        className={`p-2.5 rounded-xl border flex items-center justify-between text-xs transition-colors ${existingCount > 0
+                          ? 'bg-rose-50/80 border-rose-200 text-rose-950 font-medium'
+                          : 'bg-slate-50/80 hover:bg-slate-100 border-slate-200 text-slate-800'
+                          }`}
                       >
                         <div className="min-w-0 pr-2">
                           <div className="font-bold truncate" title={def.name}>
@@ -2613,9 +2618,8 @@ export function AddProductionRecordPage({
                             </button>
                           )}
                           <span
-                            className={`w-7 text-center font-mono font-bold text-xs ${
-                              existingCount > 0 ? 'text-rose-900 font-black' : 'text-slate-400'
-                            }`}
+                            className={`w-7 text-center font-mono font-bold text-xs ${existingCount > 0 ? 'text-rose-900 font-black' : 'text-slate-400'
+                              }`}
                           >
                             {existingCount}
                           </span>

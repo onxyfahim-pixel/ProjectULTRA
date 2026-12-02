@@ -4,6 +4,7 @@ const PROTECTED_BROWSER_KEYS = new Set([
   'erp_token',
   'erp_user_profile',
   'erp_zero_state',
+  'erp_setup_mode',
   'settings_active_tab',
   'garments_qms_ultra_appearance_v4',
   'garments_qms_ultra_appearance_v5',

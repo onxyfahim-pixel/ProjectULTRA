@@ -332,7 +332,7 @@ export function MobileProductionEntryPage({
   const availableSectionsForUnit = useMemo(() => {
     const selectedUnitObj = managedUnits.find((u) => u.name === unit || u.id === unit);
     const matching = managedSections.filter((s) => {
-      if (!selectedUnitObj) return true;
+      if (!selectedUnitObj || s.unitId === 'ALL') return true;
       return s.unitId === selectedUnitObj.id || s.unitName === selectedUnitObj.name;
     });
 
@@ -379,7 +379,7 @@ export function MobileProductionEntryPage({
     }
 
     const sectionsInUnit = managedSections.filter(
-      (s) => !selectedUnitObj || s.unitId === selectedUnitObj.id || s.unitName === selectedUnitObj.name
+      (s) => !selectedUnitObj || s.unitId === 'ALL' || s.unitId === selectedUnitObj.id || s.unitName === selectedUnitObj.name
     );
     const hasCurrentSec = sectionsInUnit.some((s) => s.name === section);
     let targetSec = section;

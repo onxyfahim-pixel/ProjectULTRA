@@ -29,6 +29,8 @@ import {
   FileDown,
   Trash2,
   RotateCcw,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { SettingsTabId } from '@/components/views/SettingsView';
 import { useAppearance } from '@/hooks/use-appearance';
@@ -50,7 +52,11 @@ export function OverviewTab({ onNavigateTab, allowedTabs }: OverviewTabProps) {
   const [dbStats, setDbStats] = useState<any>(null);
   const [isMysqlConnected, setIsMysqlConnected] = useState(true);
   const [loading, setLoading] = useState(false);
-  const [resetBusyMode, setResetBusyMode] = useState<'blank' | 'defaults' | null>(null);
+  const [resetBusyMode, setResetBusyMode] = useState<'blank' | 'defaults' | 'wizard' | null>(null);
+  const [pendingAction, setPendingAction] = useState<'blank' | 'defaults' | 'wizard' | null>(null);
+  const [adminPassword, setAdminPassword] = useState('');
+  const [showAdminPassword, setShowAdminPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
 
   const isSuperAdmin =
     !user ||
@@ -59,31 +65,69 @@ export function OverviewTab({ onNavigateTab, allowedTabs }: OverviewTabProps) {
     user?.role === 'ADMIN' ||
     user?.role?.toLowerCase().includes('admin');
 
-  const handleQuickReset = async (mode: 'blank' | 'defaults') => {
-    const confirmed = await confirmAction({
-      title: mode === 'blank' ? 'Reset ERP to Clean State (0 Records)' : 'Load Full ERP Demo Dataset',
-      message:
-        mode === 'blank'
-          ? 'Remove all mock/demo records across all modules and return the ERP to a spotless 0-record clean state?'
-          : 'Populate interconnected demo records across all ERP & QMS modules for live demonstration?',
-      confirmLabel: mode === 'blank' ? 'Yes, Wipe to Clean State' : 'Yes, Load Full Demo Data',
-      tone: mode === 'blank' ? 'danger' : 'warning',
-    });
-    if (!confirmed) return;
+  const openPasswordModal = (action: 'blank' | 'defaults' | 'wizard') => {
+    setAdminPassword('');
+    setShowAdminPassword(false);
+    setPasswordError(null);
+    setPendingAction(action);
+  };
 
-    setResetBusyMode(mode);
+  const handleQuickReset = (mode: 'blank' | 'defaults') => {
+    openPasswordModal(mode);
+  };
+
+  const handleReopenSetupWizard = () => {
+    openPasswordModal('wizard');
+  };
+
+  const handleConfirmProtectedAction = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingAction) return;
+    if (!adminPassword) {
+      setPasswordError('Super Admin password is required to continue.');
+      return;
+    }
+
+    setResetBusyMode(pendingAction);
+    setPasswordError(null);
     try {
+      if (pendingAction === 'wizard') {
+        const res = await fetch('/api/setup/reopen', {
+          method: 'POST',
+          headers: getClientAuthHeaders(true),
+          body: JSON.stringify({ superAdminPassword: adminPassword }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (res.ok && json.success) {
+          try {
+            localStorage.removeItem('erp_setup_mode');
+            localStorage.removeItem('erp_token');
+            localStorage.removeItem('erp_user_profile');
+            document.cookie = 'erp_token=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT;';
+          } catch {}
+          setPendingAction(null);
+          setAdminPassword('');
+          window.dispatchEvent(new CustomEvent('erp_setup_reopened'));
+        } else {
+          setPasswordError(json.error || 'Invalid Super Admin password.');
+        }
+        return;
+      }
+
+      const mode = pendingAction;
       const res = await fetch('/api/database/reset', {
         method: 'POST',
         headers: getClientAuthHeaders(true),
-        body: JSON.stringify({ mode }),
+        body: JSON.stringify({ mode, superAdminPassword: adminPassword }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (res.ok && json.success) {
         clearBrowserErpDataCaches(mode);
         if (mode === 'blank') {
           window.dispatchEvent(new CustomEvent('erp_system_reset_blank'));
         }
+        window.dispatchEvent(new CustomEvent('erp_production_management_updated'));
+        window.dispatchEvent(new CustomEvent('erp_production_defects_updated'));
         toast(
           json.message ||
             (mode === 'blank'
@@ -92,14 +136,16 @@ export function OverviewTab({ onNavigateTab, allowedTabs }: OverviewTabProps) {
           'success',
           mode === 'blank' ? 'Clean Slate Active' : 'Demo Data Loaded'
         );
+        setPendingAction(null);
+        setAdminPassword('');
         setTimeout(() => {
           window.location.reload();
         }, 600);
       } else {
-        toast(json.error || 'Failed to execute system reset.', 'error', 'Reset Failed');
+        setPasswordError(json.error || 'Invalid Super Admin password or reset failed.');
       }
     } catch (err: any) {
-      toast(err.message || 'Network error during reset.', 'error', 'Reset Failed');
+      setPasswordError(err.message || 'Network error executing action.');
     } finally {
       setResetBusyMode(null);
     }
@@ -442,7 +488,7 @@ export function OverviewTab({ onNavigateTab, allowedTabs }: OverviewTabProps) {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="p-4 rounded-xl bg-white dark:bg-slate-800/80 border border-rose-200 dark:border-rose-800/60 flex flex-col justify-between gap-3">
               <div>
                 <div className="text-xs font-bold text-rose-700 dark:text-rose-400 flex items-center gap-1.5">
@@ -484,7 +530,136 @@ export function OverviewTab({ onNavigateTab, allowedTabs }: OverviewTabProps) {
                 <span>{resetBusyMode === 'defaults' ? 'Loading Demo Dataset...' : 'Load Full ERP Demo Dataset'}</span>
               </button>
             </div>
+
+            <div className="p-4 rounded-xl bg-white dark:bg-slate-800/80 border border-indigo-200 dark:border-indigo-800/60 flex flex-col justify-between gap-3">
+              <div>
+                <div className="text-xs font-bold text-indigo-700 dark:text-indigo-400 flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4" />
+                  <span>Re-run First-Time Setup Wizard</span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                  Launch the initial Setup Wizard to switch between Demo State and Clean Production Start, or reconfigure Super Admin, Appearance, General Info, PDF Export, and Security.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleReopenSetupWizard}
+                disabled={resetBusyMode !== null}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md shadow-indigo-600/20 cursor-pointer disabled:opacity-50"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{resetBusyMode === 'wizard' ? 'Opening Setup Wizard...' : 'Open Setup Wizard'}</span>
+              </button>
+            </div>
           </div>
+        </div>
+      )}
+
+      {/* Super Admin Password Verification Modal for Reset / Setup Wizard */}
+      {pendingAction && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150">
+          <form
+            onSubmit={handleConfirmProtectedAction}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4"
+          >
+            <div className="flex items-center gap-3">
+              <div
+                className={`p-3 rounded-xl ${
+                  pendingAction === 'blank'
+                    ? 'bg-rose-100 text-rose-700'
+                    : pendingAction === 'wizard'
+                    ? 'bg-indigo-100 text-indigo-700'
+                    : 'bg-blue-100 text-blue-700'
+                }`}
+              >
+                {pendingAction === 'blank' ? (
+                  <Trash2 className="w-5 h-5" />
+                ) : pendingAction === 'wizard' ? (
+                  <Sparkles className="w-5 h-5" />
+                ) : (
+                  <RotateCcw className="w-5 h-5" />
+                )}
+              </div>
+              <div>
+                <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                  {pendingAction === 'blank'
+                    ? 'Confirm Full Clean Slate Reset'
+                    : pendingAction === 'wizard'
+                    ? 'Confirm Go Back to Setup Wizard'
+                    : 'Confirm Load Baseline Dataset'}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Super Admin password verification is required before proceeding.
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5 text-rose-600" />
+                <span>Super Admin Password *</span>
+              </label>
+              <div className="relative">
+                <input
+                  type={showAdminPassword ? 'text' : 'password'}
+                  value={adminPassword}
+                  onChange={(e) => {
+                    setAdminPassword(e.target.value);
+                    if (passwordError) setPasswordError(null);
+                  }}
+                  placeholder="Enter Super Admin password"
+                  autoFocus
+                  className="w-full pl-3 pr-9 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowAdminPassword((v) => !v)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  {showAdminPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+              {passwordError && (
+                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-[11px] font-semibold text-rose-700">
+                  {passwordError}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingAction(null);
+                  setAdminPassword('');
+                  setPasswordError(null);
+                }}
+                disabled={resetBusyMode !== null}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={resetBusyMode !== null || !adminPassword}
+                className={`px-4 py-2 rounded-xl text-xs font-bold text-white shadow-sm disabled:opacity-50 cursor-pointer ${
+                  pendingAction === 'blank'
+                    ? 'bg-rose-600 hover:bg-rose-700'
+                    : pendingAction === 'wizard'
+                    ? 'bg-indigo-600 hover:bg-indigo-700'
+                    : 'bg-blue-600 hover:bg-blue-700'
+                }`}
+              >
+                {resetBusyMode !== null
+                  ? 'Verifying...'
+                  : pendingAction === 'blank'
+                  ? 'Verify & Wipe All Records'
+                  : pendingAction === 'wizard'
+                  ? 'Verify & Open Setup Wizard'
+                  : 'Verify & Reset Baseline'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

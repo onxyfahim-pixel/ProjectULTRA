@@ -408,7 +408,7 @@ export function ProductionQualityCharts({
 
   const availableSections = useMemo(() => {
     const fromMgmt = getProductionSections()
-      .filter((s) => selectedUnitFilter === 'ALL' || s.unitName === selectedUnitFilter)
+      .filter((s) => selectedUnitFilter === 'ALL' || s.unitId === 'ALL' || s.unitName === selectedUnitFilter)
       .map((s) => s.name);
     const fromOrders = effectiveOrders
       .filter((o) => selectedUnitFilter === 'ALL' || o.unit === selectedUnitFilter)
@@ -1856,8 +1856,9 @@ export function ProductionQualityCharts({
       </div>
 
       {/* ───────────────────────────────────────────────────────────── */}
-      {/* 3-CARD QUALITY BENCHMARKS & FLOOR HEALTH ROW (ETC) */}
+      {/* 3-CARD QUALITY BENCHMARKS & FLOOR HEALTH ROW (SUMMARY ONLY)   */}
       {/* ───────────────────────────────────────────────────────────── */}
+      {!singleOrder && (
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
         {/* CARD 1: Quality Standards Matrix */}
         <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-xs space-y-3.5">
@@ -1961,30 +1962,31 @@ export function ProductionQualityCharts({
             <div className="flex items-center justify-between p-2 rounded-xl bg-blue-50/60 border border-blue-100">
               <span className="font-semibold text-slate-800">Sewing Assembly Lines</span>
               <span className="font-mono font-bold text-blue-800">
-                {sectionBreakdown?.sewing.eff || '84.5'}% Eff • {sectionBreakdown?.sewing.dhu || '1.15'}% DHU
+                {sectionBreakdown?.sewing.eff ?? '0.0'}% Eff • {sectionBreakdown?.sewing.dhu ?? '0.00'}% DHU
               </span>
             </div>
             <div className="flex items-center justify-between p-2 rounded-xl bg-emerald-50/60 border border-emerald-100">
               <span className="font-semibold text-slate-800">Finishing &amp; Pressing</span>
               <span className="font-mono font-bold text-emerald-800">
-                {sectionBreakdown?.finishing.eff || '86.2'}% Eff • {(sectionBreakdown?.finishing.qty || 40100).toLocaleString()} pcs
+                {sectionBreakdown?.finishing.eff ?? '0.0'}% Eff • {(sectionBreakdown?.finishing.qty ?? 0).toLocaleString()} pcs
               </span>
             </div>
             <div className="flex items-center justify-between p-2 rounded-xl bg-indigo-50/60 border border-indigo-100">
               <span className="font-semibold text-slate-800">Precision Cutting Dept</span>
               <span className="font-mono font-bold text-indigo-800">
-                {sectionBreakdown?.cutting.eff || '90.0'}% Eff • {(sectionBreakdown?.cutting.qty || 34200).toLocaleString()} pcs
+                {sectionBreakdown?.cutting.eff ?? '0.0'}% Eff • {(sectionBreakdown?.cutting.qty ?? 0).toLocaleString()} pcs
               </span>
             </div>
             <div className="flex items-center justify-between p-2 rounded-xl bg-amber-50/60 border border-amber-100">
               <span className="font-semibold text-slate-800">Packing &amp; Cartoning</span>
               <span className="font-mono font-bold text-amber-800">
-                {sectionBreakdown?.packing.cartons?.toLocaleString() || 1650} ctn Ready
+                {(sectionBreakdown?.packing.cartons ?? 0).toLocaleString()} ctn Ready
               </span>
             </div>
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }

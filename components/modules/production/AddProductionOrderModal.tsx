@@ -74,7 +74,7 @@ export function AddProductionOrderModal({
     dhuRate: 1.1,
     rftRate: 98.5,
     efficiencyPercent: 82,
-    rejectQuantity: 15,
+    rejectQuantity: 0,
     operatorCount: 45,
     dueDate: new Date(Date.now() + 1000 * 60 * 60 * 24 * 14).toISOString().split('T')[0],
   });
@@ -119,7 +119,7 @@ export function AddProductionOrderModal({
         dhuRate: orderToEdit.dhuRate ?? orderToEdit.defectRate ?? 1.2,
         rftRate: orderToEdit.rftRate ?? 98.2,
         efficiencyPercent: orderToEdit.efficiencyPercent ?? 82,
-        rejectQuantity: orderToEdit.rejectQuantity ?? 15,
+        rejectQuantity: orderToEdit.rejectQuantity ?? 0,
         status: orderToEdit.status,
         dueDate: orderToEdit.dueDate ? orderToEdit.dueDate.split('T')[0] : '',
         recordDate: orderToEdit.recordDate || (orderToEdit.createdAt ? orderToEdit.createdAt.split('T')[0] : new Date().toISOString().split('T')[0]),
@@ -148,7 +148,7 @@ export function AddProductionOrderModal({
         dhuRate: 1.1,
         rftRate: 98.5,
         efficiencyPercent: 82,
-        rejectQuantity: 15,
+        rejectQuantity: 0,
         recordDate: new Date().toISOString().split('T')[0],
         createdAt: new Date().toISOString(),
         dueDate: new Date(Date.now() + 1000 * 60 * 60 * 24 * 14).toISOString().split('T')[0],
@@ -215,7 +215,7 @@ export function AddProductionOrderModal({
   const availableSections = useMemo(() => {
     const selectedUnitObj = managedUnits.find((u) => u.name === form.unit || u.id === form.unit);
     const matching = managedSections.filter((s) => {
-      if (!selectedUnitObj) return true;
+      if (!selectedUnitObj || s.unitId === 'ALL') return true;
       return s.unitId === selectedUnitObj.id || s.unitName === selectedUnitObj.name;
     });
 
@@ -262,10 +262,10 @@ export function AddProductionOrderModal({
       const next = { ...prev, unit: unitName };
       const selectedUnitObj = managedUnits.find((u) => u.name === unitName || u.id === unitName);
       const unitSecs = managedSections.filter(
-        (s) => !selectedUnitObj || s.unitId === selectedUnitObj.id || s.unitName === selectedUnitObj.name
+        (s) => !selectedUnitObj || s.unitId === 'ALL' || s.unitId === selectedUnitObj.id || s.unitName === selectedUnitObj.name
       );
       const hasCurrentSec = unitSecs.some((s) => s.name === next.section);
-      const chosenSec = hasCurrentSec ? next.section : (unitSecs[0]?.name || next.section || 'Sewing Floor');
+      const chosenSec = hasCurrentSec ? next.section : (unitSecs[0]?.name || next.section || 'Sewing Section');
       next.section = chosenSec;
 
       const unitFls = managedFloors.filter(

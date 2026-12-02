@@ -32,6 +32,8 @@ export interface ProductionSection {
   status: 'ACTIVE' | 'INACTIVE';
   description?: string;
   createdAt?: string;
+  isSystemFixed?: boolean;
+  linkedModules?: string[];
 }
 
 export interface ProductionLine {

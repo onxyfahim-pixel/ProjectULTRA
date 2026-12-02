@@ -6,7 +6,8 @@ import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { ShieldAlert } from 'lucide-react';
 import { ErpAuthProvider, useErpAuth } from '@/hooks/use-erp-auth';
 import { getClientAuthHeaders } from '@/lib/auth/client-auth';
-import { AppearanceProvider } from '@/hooks/use-appearance';
+import { AppearanceProvider, useAppearance } from '@/hooks/use-appearance';
+import { SetupWizard } from '@/components/setup/SetupWizard';
 import { useLiveSync } from '@/hooks/use-live-sync';
 import { ErpHeader } from '@/components/layout/ErpHeader';
 import { ErpSidebar, NavTab } from '@/components/layout/ErpSidebar';
@@ -937,10 +938,29 @@ function ErpAppContent() {
           localStorage.setItem('erp_module_production_sections', JSON.stringify(modData));
           window.dispatchEvent(new CustomEvent('erp_production_management_updated'));
         } catch { }
+      } else if (modKey === 'production_units' && Array.isArray(modData)) {
+        try {
+          localStorage.setItem('erp_production_units_v1', JSON.stringify(modData));
+          localStorage.setItem('erp_module_production_units', JSON.stringify(modData));
+          window.dispatchEvent(new CustomEvent('erp_production_management_updated'));
+        } catch { }
+      } else if (modKey === 'production_floors' && Array.isArray(modData)) {
+        try {
+          localStorage.setItem('erp_production_floors_v1', JSON.stringify(modData));
+          localStorage.setItem('erp_module_production_floors', JSON.stringify(modData));
+          window.dispatchEvent(new CustomEvent('erp_production_floors_updated'));
+          window.dispatchEvent(new CustomEvent('erp_production_management_updated'));
+        } catch { }
       } else if (modKey === 'production_lines' && Array.isArray(modData)) {
         try {
+          localStorage.setItem('erp_production_lines_v1', JSON.stringify(modData));
           localStorage.setItem('erp_module_production_lines', JSON.stringify(modData));
           window.dispatchEvent(new CustomEvent('erp_production_management_updated'));
+        } catch { }
+      } else if (modKey === 'production_defects' && Array.isArray(modData)) {
+        try {
+          localStorage.setItem('erp_production_defects', JSON.stringify(modData));
+          window.dispatchEvent(new CustomEvent('erp_production_defects_updated'));
         } catch { }
       } else if (modKey === 'production_records' && Array.isArray(modData)) {
         const clean = modData.filter((p: ProductionOrder) => Boolean(p && p.id));
@@ -1908,20 +1928,154 @@ function ErpAppContent() {
 }
 
 function ErpAppShell() {
-  const { isAuthenticated, isLoading } = useErpAuth();
+  const { isAuthenticated, isLoading, logout } = useErpAuth();
+  const { updateAppearance } = useAppearance();
+  const [brandName, setBrandName] = useState('Garments QMS ERP');
+  const [setupStatus, setSetupStatus] = useState<{
+    loading: boolean;
+    setupCompleted: boolean;
+    mode: 'demo' | 'production' | null;
+    companyName?: string;
+    erpName?: string;
+    erpTagline?: string;
+    erpLogoUrl?: string;
+  }>({
+    loading: true,
+    setupCompleted: false,
+    mode: null,
+  });
 
-  if (isLoading) {
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('garments_erp_general_settings');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const name = (parsed?.tradeName || parsed?.companyLegalName || '').trim();
+        if (name) setBrandName(name);
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadSetupStatus() {
+      try {
+        const res = await fetch('/api/setup/status', { cache: 'no-store' });
+        if (!res.ok) {
+          if (isMounted) {
+            setSetupStatus({ loading: false, setupCompleted: true, mode: null });
+          }
+          return;
+        }
+        const data = await res.json();
+        if (!isMounted) return;
+
+        if (data.mode) {
+          try {
+            localStorage.setItem('erp_setup_mode', data.mode);
+          } catch {}
+        }
+        if (data.isZeroState && data.mode === 'production') {
+          try {
+            localStorage.setItem('erp_zero_state', 'true');
+          } catch {}
+        }
+        if (data.appearanceDefaults && typeof data.appearanceDefaults === 'object') {
+          try {
+            if (!localStorage.getItem('garments_qms_ultra_appearance_v5')) {
+              updateAppearance(data.appearanceDefaults);
+            }
+          } catch {}
+        }
+        if (data.companyName || data.erpName) {
+          setBrandName(data.companyName || data.erpName);
+        }
+
+        setSetupStatus({
+          loading: false,
+          setupCompleted: Boolean(data.setupCompleted),
+          mode: data.mode || null,
+          companyName: data.companyName || undefined,
+          erpName: data.erpName || undefined,
+          erpTagline: data.erpTagline || undefined,
+          erpLogoUrl: data.erpLogoUrl || undefined,
+        });
+      } catch {
+        if (isMounted) {
+          setSetupStatus({ loading: false, setupCompleted: true, mode: null });
+        }
+      }
+    }
+
+    loadSetupStatus();
+
+    const handleReopened = () => {
+      try {
+        localStorage.removeItem('erp_setup_mode');
+      } catch {}
+      logout();
+      setSetupStatus({ loading: false, setupCompleted: false, mode: null });
+    };
+
+    window.addEventListener('erp_setup_reopened', handleReopened);
+    return () => {
+      isMounted = false;
+      window.removeEventListener('erp_setup_reopened', handleReopened);
+    };
+  }, [logout, updateAppearance]);
+
+  if (isLoading || setupStatus.loading) {
     return (
-      <div className="min-h-screen w-full bg-slate-950 flex flex-col items-center justify-center text-white">
-        <div className="w-12 h-12 border-4 border-blue-500/20 border-t-blue-500 rounded-full animate-spin mb-4"></div>
-        <div className="text-sm font-bold text-slate-300">Connecting to Valiant Garments ERP Host...</div>
-        <div className="text-xs text-slate-500 mt-1 font-mono">Port: 3000 • Initializing Security Context</div>
+      <div className="min-h-screen w-full bg-[#EBF1F8] dark:bg-slate-950 flex items-center justify-center p-4 text-slate-900 dark:text-slate-100">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-lg px-8 py-7 max-w-sm w-full flex flex-col items-center text-center">
+          <div className="w-11 h-11 border-4 border-blue-600/20 border-t-blue-600 rounded-full animate-spin mb-4" />
+          <div className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
+            {brandName}
+          </div>
+          <div className="text-xs font-medium text-slate-600 dark:text-slate-300 mt-1">
+            Connecting to ERP Host...
+          </div>
+          <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-1 font-mono">
+            Initializing Security Context
+          </div>
+        </div>
       </div>
     );
   }
 
+  if (!setupStatus.setupCompleted) {
+    return (
+      <SetupWizard
+        onSetupComplete={(res) => {
+          if (res.companyName || res.erpName) {
+            setBrandName(res.companyName || res.erpName || 'Garments QMS ERP');
+          }
+          setSetupStatus({
+            loading: false,
+            setupCompleted: true,
+            mode: res.mode,
+            companyName: res.companyName,
+            erpName: res.erpName,
+            erpTagline: res.erpTagline,
+            erpLogoUrl: res.erpLogoUrl,
+          });
+        }}
+      />
+    );
+  }
+
   if (!isAuthenticated) {
-    return <LoginPage />;
+    return (
+      <LoginPage
+        setupMode={setupStatus.mode}
+        brandInfo={{
+          companyName: setupStatus.companyName,
+          erpName: setupStatus.erpName,
+          erpTagline: setupStatus.erpTagline,
+          erpLogoUrl: setupStatus.erpLogoUrl,
+        }}
+      />
+    );
   }
 
   return <ErpAppContent />;

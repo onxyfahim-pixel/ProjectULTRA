@@ -31,12 +31,19 @@ export async function GET(req: NextRequest) {
       UserStorageManager.touchLastActive(latestUser.id);
     }
 
-    return NextResponse.json({
-      success: true,
-      user: latestUser
-        ? UserStorageManager.sanitizeUser(latestUser)
-        : decoded,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        user: latestUser
+          ? UserStorageManager.sanitizeUser(latestUser)
+          : decoded,
+      },
+      {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate',
+        },
+      }
+    );
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }

@@ -83,13 +83,18 @@ export function QualityManualDetailsPage({
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono font-bold text-xs px-2.5 py-0.5 rounded bg-blue-100 text-blue-800">
                 {section.chapterNumber}
               </span>
-              <span className="font-mono text-xs font-semibold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded">
+              <span className="font-mono text-xs font-semibold text-indigo-800 bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 rounded">
                 {section.clauseReference}
               </span>
+              {(section.subClauses?.length || 0) > 0 && (
+                <span className="font-mono text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded">
+                  {section.subClauses?.length} Sub-Clause{(section.subClauses?.length || 0) > 1 ? 's' : ''}
+                </span>
+              )}
               <span className="font-mono text-xs text-slate-500 font-bold bg-slate-100 px-2 py-0.5 rounded">
                 {section.version || 'Rev 1.0'}
               </span>
@@ -183,7 +188,7 @@ export function QualityManualDetailsPage({
             <span>Executive Sign-Off</span>
           </div>
           <div className="font-bold text-slate-900 text-sm truncate" title={section.approvedBy}>
-            {section.approvedBy || 'Managing Director'}
+            {section.approvedBy || '—'}
           </div>
           <div className="text-[11px] text-slate-500 font-mono">Management Representative</div>
         </div>
@@ -207,7 +212,7 @@ export function QualityManualDetailsPage({
             <span>Standard Compliance</span>
           </div>
           <div className="font-bold text-slate-900 text-sm truncate">
-            {section.isoStandard || 'ISO 9001:2015'}
+            {section.isoStandard || '—'}
           </div>
           <div className="text-[11px] text-slate-500 font-mono">
             {section.confidentiality || 'GENERAL_FACILITY'}
@@ -239,6 +244,61 @@ export function QualityManualDetailsPage({
         )}
       </div>
 
+      {/* SECTION 1B: ISO SUB-CLAUSES BREAKDOWN */}
+      <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <Layers className="w-4 h-4 text-blue-600" />
+              <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
+                ISO Clause &amp; Sub-Clauses Breakdown
+              </h2>
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Primary Clause: <span className="font-mono font-semibold text-slate-700">{section.clauseReference}</span>
+            </p>
+          </div>
+          <span className="font-mono text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200 self-start sm:self-auto">
+            {section.subClauses?.length || 0} Sub-Clauses Defined
+          </span>
+        </div>
+
+        {section.subClauses && section.subClauses.length > 0 ? (
+          <div className="space-y-3">
+            {section.subClauses.map((sc, idx) => (
+              <div
+                key={sc.id || idx}
+                className="p-4 rounded-xl bg-slate-50/80 border border-slate-200/90 space-y-2 hover:border-blue-300 transition-colors"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="font-mono text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-blue-600 text-white shadow-2xs">
+                      {sc.subClauseNumber}
+                    </span>
+                    <h3 className="text-sm font-bold text-slate-900">{sc.title}</h3>
+                  </div>
+                  {sc.owner && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600">
+                      <User className="w-3 h-3 text-blue-500" />
+                      <span>{sc.owner}</span>
+                    </span>
+                  )}
+                </div>
+                {sc.description && (
+                  <p className="text-xs text-slate-700 leading-relaxed pl-1">
+                    {sc.description}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="p-6 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 text-xs text-slate-500">
+            No sub-clauses added under <span className="font-mono font-semibold">{section.clauseReference}</span> yet. Click &quot;Edit Chapter&quot; to add sub-clauses.
+          </div>
+        )}
+      </div>
+
       {/* SECTION 2: MANDATORY QUALITY POLICY COMMITMENTS */}
       <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-4">
         <div className="border-b border-slate-100 pb-3">
@@ -250,27 +310,25 @@ export function QualityManualDetailsPage({
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {(section.policyCommitments && section.policyCommitments.length > 0
-            ? section.policyCommitments
-            : [
-                'Every department lead must ensure daily adherence to approved technical specifications and tech packs.',
-                'No substandard fabric or trims may be released into cutting without formal laboratory approval.',
-                'Operators are empowered with unilateral Stop-the-Line authority upon discovering recurring sewing defects.',
-                'Complete traceability maintained from raw greige yarn inward to export carton dispatch.',
-              ]
-          ).map((commitment, idx) => (
-            <div
-              key={idx}
-              className="p-3.5 rounded-xl bg-blue-50/50 border border-blue-200/80 flex items-start gap-2.5 text-xs"
-            >
-              <div className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center shrink-0 mt-0.5">
-                <Check className="w-3 h-3 stroke-[2.5]" />
+        {section.policyCommitments && section.policyCommitments.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {section.policyCommitments.map((commitment, idx) => (
+              <div
+                key={idx}
+                className="p-3.5 rounded-xl bg-blue-50/50 border border-blue-200/80 flex items-start gap-2.5 text-xs"
+              >
+                <div className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                  <Check className="w-3 h-3 stroke-[2.5]" />
+                </div>
+                <p className="text-slate-800 font-medium leading-relaxed">{commitment}</p>
               </div>
-              <p className="text-slate-800 font-medium leading-relaxed">{commitment}</p>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        ) : (
+          <div className="p-4 text-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-400">
+            No policy commitments recorded for this chapter.
+          </div>
+        )}
       </div>
 
       {/* SECTION 3: COMPLIANCE REQUIREMENTS & VERIFICATION MATRIX */}
@@ -285,7 +343,7 @@ export function QualityManualDetailsPage({
             </p>
           </div>
           <span className="font-mono text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 self-start sm:self-auto">
-            {section.complianceRequirements?.length || 3} Monitored Checkpoints
+            {section.complianceRequirements?.length || 0} Monitored Checkpoints
           </span>
         </div>
 
@@ -301,53 +359,36 @@ export function QualityManualDetailsPage({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {(section.complianceRequirements && section.complianceRequirements.length > 0
-                ? section.complianceRequirements
-                : [
-                    {
-                      id: 'comp-def-1',
-                      requirement: 'Documented procedure operational in daily manufacturing routines',
-                      verificationMethod: 'Workstation floor audits and operator logs',
-                      frequency: 'Monthly',
-                      status: 'COMPLIANT' as const,
-                    },
-                    {
-                      id: 'comp-def-2',
-                      requirement: 'Staff training records signed and uploaded to HR module',
-                      verificationMethod: 'Training attendance sheets & skill exams',
-                      frequency: 'Quarterly',
-                      status: 'COMPLIANT' as const,
-                    },
-                    {
-                      id: 'comp-def-3',
-                      requirement: 'Equipment calibrated with valid ISO 17025 certificates',
-                      verificationMethod: 'Physical calibration sticker & certificate review',
-                      frequency: 'Semi-Annual',
-                      status: 'COMPLIANT' as const,
-                    },
-                  ]
-              ).map((req, idx) => (
-                <tr key={req.id || idx} className="hover:bg-slate-50/50">
-                  <td className="py-3 px-3 font-mono text-slate-400 font-semibold">{idx + 1}</td>
-                  <td className="py-3 px-3 font-medium text-slate-900 max-w-xs">{req.requirement}</td>
-                  <td className="py-3 px-3 text-slate-600">{req.verificationMethod}</td>
-                  <td className="py-3 px-3 font-mono text-slate-500">{req.frequency}</td>
-                  <td className="py-3 px-3 text-right">
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold font-mono ${
-                        req.status === 'COMPLIANT'
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                          : req.status === 'NEEDS_ACTION'
-                          ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                          : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      <CheckCircle2 className="w-3 h-3" />
-                      <span>{req.status}</span>
-                    </span>
+              {section.complianceRequirements && section.complianceRequirements.length > 0 ? (
+                section.complianceRequirements.map((req, idx) => (
+                  <tr key={req.id || idx} className="hover:bg-slate-50/50">
+                    <td className="py-3 px-3 font-mono text-slate-400 font-semibold">{idx + 1}</td>
+                    <td className="py-3 px-3 font-medium text-slate-900 max-w-xs">{req.requirement}</td>
+                    <td className="py-3 px-3 text-slate-600">{req.verificationMethod}</td>
+                    <td className="py-3 px-3 font-mono text-slate-500">{req.frequency}</td>
+                    <td className="py-3 px-3 text-right">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold font-mono ${
+                          req.status === 'COMPLIANT'
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : req.status === 'NEEDS_ACTION'
+                            ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-3 h-3" />
+                        <span>{req.status}</span>
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={5} className="py-6 text-center text-xs text-slate-400">
+                    No compliance checkpoints added yet.
                   </td>
                 </tr>
-              ))}
+              )}
             </tbody>
           </table>
         </div>
@@ -364,36 +405,35 @@ export function QualityManualDetailsPage({
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {(section.linkedDocuments && section.linkedDocuments.length > 0
-            ? section.linkedDocuments
-            : [
-                { docNumber: 'DOC-QMS-001', title: 'Quality Management System Policy Manual', docType: 'POLICY' as const },
-                { docNumber: 'PRC-CUT-01', title: 'Fabric Spreading & Natural Relaxation Protocol', docType: 'PROCEDURE' as const },
-                { docNumber: 'SOP-QMS-02', title: 'Internal Quality Audit Standard Operating Procedure', docType: 'SOP' as const },
-              ]
-          ).map((doc, idx) => (
-            <div
-              key={idx}
-              className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-2"
-            >
-              <div className="space-y-1 min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="font-mono font-bold text-[10px] px-1.5 py-0.2 rounded bg-blue-100 text-blue-800">
-                    {doc.docNumber}
-                  </span>
-                  <span className="text-[10px] font-mono uppercase text-slate-500 font-semibold">
-                    {doc.docType}
-                  </span>
+        {section.linkedDocuments && section.linkedDocuments.length > 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {section.linkedDocuments.map((doc, idx) => (
+              <div
+                key={idx}
+                className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-2"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono font-bold text-[10px] px-1.5 py-0.2 rounded bg-blue-100 text-blue-800">
+                      {doc.docNumber}
+                    </span>
+                    <span className="text-[10px] font-mono uppercase text-slate-500 font-semibold">
+                      {doc.docType}
+                    </span>
+                  </div>
+                  <div className="text-xs font-bold text-slate-900 truncate" title={doc.title}>
+                    {doc.title}
+                  </div>
                 </div>
-                <div className="text-xs font-bold text-slate-900 truncate" title={doc.title}>
-                  {doc.title}
-                </div>
+                <FileText className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
               </div>
-              <FileText className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        ) : (
+          <div className="p-4 text-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-400">
+            No linked controlled documents attached to this chapter.
+          </div>
+        )}
       </div>
 
       {/* SECTION 5: REVISION HISTORY & SIGN-OFF LOG */}
