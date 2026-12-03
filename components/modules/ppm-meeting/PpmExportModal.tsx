@@ -61,7 +61,7 @@ export function PpmExportModal({
   const handleExportPdf = () => {
     const scopeLabel =
       exportScope === 'selected'
-        ? `Selected PPM Meetings (${targetMeetings.length} of ${allMeetings.length} Records)`
+        ? `Selected PPM Records (${targetMeetings.length} of ${allMeetings.length} Records)`
         : `All Active PPM Sessions (${allMeetings.length} Records)`;
     exportPpmRegisterPdf(targetMeetings, scopeLabel);
     onClose();
@@ -70,7 +70,7 @@ export function PpmExportModal({
   const handleExportExcel = () => {
     const scopeLabel =
       exportScope === 'selected'
-        ? `Selected PPM Meetings (${targetMeetings.length} of ${allMeetings.length} Records)`
+        ? `Selected PPM Records (${targetMeetings.length} of ${allMeetings.length} Records)`
         : `All Active PPM Sessions (${allMeetings.length} Records)`;
     exportPpmSummaryExcel(targetMeetings, scopeLabel);
     onClose();

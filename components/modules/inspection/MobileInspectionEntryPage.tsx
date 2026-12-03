@@ -52,6 +52,7 @@ import {
 import {
   InspectionRecord,
   InspectionType,
+  InspectionConductedBy,
   InspectionStatus,
   InspectionStage,
   DefectItem,
@@ -73,12 +74,17 @@ import {
 import {
   calculateSizeSamplePickups,
   deriveSizeBreakdownFromBuyerOrder,
+  deriveSizeBreakdownFromOrders,
+  isOrderAlreadyPassedOrShipped,
+  doesOrderMatchInspection,
+  findMatchedOrdersForInspection,
   summarizeInspectionSizeBreakdown,
   STANDARD_INSPECTION_SIZES,
 } from './inspection-size-utils';
 
 export interface MobileInspectionEntryPageProps {
   orders: BuyerOrder[];
+  existingInspections?: InspectionRecord[];
   initialRecord?: Partial<InspectionRecord> | null;
   onSave: (record: InspectionRecord) => void;
   onBack?: () => void;
@@ -443,6 +449,7 @@ function SignaturePad({
 // ─── MAIN MOBILE INSPECTION ENTRY PAGE COMPONENT ────────────────────────
 export function MobileInspectionEntryPage({
   orders,
+  existingInspections = [],
   initialRecord,
   onSave,
   onBack,
@@ -543,9 +550,21 @@ export function MobileInspectionEntryPage({
     };
   }, []);
 
+  // Exclude POs that already passed inspection or are marked SHIPPED
+  const selectableOrders = useMemo(() => {
+    return liveOrders.filter((ord) => {
+      if (initialRecord && doesOrderMatchInspection(ord, initialRecord)) {
+        return true;
+      }
+      return !isOrderAlreadyPassedOrShipped(ord, existingInspections, initialRecord?.id);
+    });
+  }, [liveOrders, existingInspections, initialRecord]);
+
   const defaultOrder = initialRecord?.buyerOrderId
     ? liveOrders.find((o) => o.id === initialRecord.buyerOrderId)
-    : liveOrders[0];
+    : initialRecord?.orderNumber
+    ? liveOrders.find((o) => o.orderNumber === initialRecord.orderNumber)
+    : selectableOrders[0];
 
   // Mobile Entry Step State: 1 to 10
   const [currentStep, setCurrentStep] = useState<number>(1);
@@ -572,7 +591,9 @@ export function MobileInspectionEntryPage({
   const [inspectionType, setInspectionType] = useState<InspectionType>(
     initialRecord?.inspectionType || 'FINAL'
   );
-  const [lotNumber, setLotNumber] = useState<string>(initialRecord?.lotNumber || '');
+  const [inspectionBy, setInspectionBy] = useState<InspectionConductedBy>(
+    initialRecord?.inspectionBy || 'SELF'
+  );
   const [factoryUnit, setFactoryUnit] = useState<string>(
     initialRecord?.factoryUnit || 'Unit 01 (Dhaka Complex)'
   );
@@ -599,23 +620,19 @@ export function MobileInspectionEntryPage({
     if (initialRecord?.sizeBreakdown && initialRecord.sizeBreakdown.length > 0) {
       return initialRecord.sizeBreakdown;
     }
-    const matchedOrder = orders.find(
-      (o) => o.id === initialRecord?.buyerOrderId || o.orderNumber === initialRecord?.orderNumber
-    );
-    if (matchedOrder) {
-      return deriveSizeBreakdownFromBuyerOrder(
-        matchedOrder,
-        initialRecord?.lotQuantity || initialRecord?.orderQuantity || 10000,
-        315
-      );
-    }
-    return [
-      { size: 'S', orderQuantity: 2000, inspectedQuantity: 2000, samplePickupQuantity: 42, colorName: 'Black' },
-      { size: 'M', orderQuantity: 3000, inspectedQuantity: 3000, samplePickupQuantity: 63, colorName: 'Black' },
-      { size: 'L', orderQuantity: 2500, inspectedQuantity: 2500, samplePickupQuantity: 52, colorName: 'Navy' },
-      { size: 'XL', orderQuantity: 1500, inspectedQuantity: 1500, samplePickupQuantity: 31, colorName: 'Navy' },
-      { size: '2XL', orderQuantity: 1000, inspectedQuantity: 1000, samplePickupQuantity: 21, colorName: 'Heather Grey' },
-    ];
+    const matchedOrders = initialRecord
+      ? findMatchedOrdersForInspection(initialRecord, liveOrders)
+      : defaultOrder
+      ? [defaultOrder]
+      : [];
+    const targetOrders = matchedOrders.length > 0 ? matchedOrders : defaultOrder ? [defaultOrder] : [];
+    const totalQty =
+      targetOrders.reduce((s, o) => s + (Number(o.orderQuantity) || 0), 0) ||
+      initialRecord?.lotQuantity ||
+      initialRecord?.orderQuantity ||
+      0;
+    const initAql = calculateAqlInspection(totalQty, '2.5', '4.0');
+    return deriveSizeBreakdownFromOrders(targetOrders, totalQty, initialRecord?.sampleSize || initAql.sampleSize);
   });
 
   // State for adding a new Color / Size row
@@ -675,7 +692,7 @@ export function MobileInspectionEntryPage({
 
   // STEP 10 STATE: Inspector & Factory Representative Dual Sign-off
   const [inspectorName, setInspectorName] = useState<string>(
-    initialRecord?.inspectorName || 'Al-Amin Hossain (Senior QA)'
+    initialRecord?.inspectorName || ''
   );
   const [inspectorSignature, setInspectorSignature] = useState<string>(
     initialRecord?.inspectorSignature || ''
@@ -694,18 +711,18 @@ export function MobileInspectionEntryPage({
   const [poSearchQuery, setPoSearchQuery] = useState('');
   const [isPoDropdownOpen, setIsPoDropdownOpen] = useState(false);
 
-  // Available Buyer Orders Filtered
+  // Available Buyer Orders Filtered (Excludes Passed / Shipped POs)
   const filteredOrders = useMemo(() => {
-    if (!poSearchQuery.trim()) return liveOrders.slice(0, 10);
+    if (!poSearchQuery.trim()) return selectableOrders.slice(0, 15);
     const q = poSearchQuery.toLowerCase().trim();
-    return liveOrders.filter(
+    return selectableOrders.filter(
       (o) =>
         o.orderNumber.toLowerCase().includes(q) ||
         o.buyerName.toLowerCase().includes(q) ||
         o.styleNumber.toLowerCase().includes(q) ||
         o.styleDescription.toLowerCase().includes(q)
     );
-  }, [liveOrders, poSearchQuery]);
+  }, [selectableOrders, poSearchQuery]);
 
   // Handle PO selection from dropdown
   const handleSelectOrder = (order: BuyerOrder) => {
@@ -716,16 +733,22 @@ export function MobileInspectionEntryPage({
     setStyleDescription(order.styleDescription);
     setOrderQuantity(order.orderQuantity);
     setLotQuantity(order.orderQuantity);
+    setCartonCount(Math.ceil((order.orderQuantity || 0) / 24));
     if ((order as any).factory || (order as any).factoryUnit) {
       setFactoryUnit((order as any).factory || (order as any).factoryUnit);
     }
 
-    const derivedBreakdown = deriveSizeBreakdownFromBuyerOrder(order);
+    const nextAql = calculateAqlInspection(order.orderQuantity, '2.5', '4.0');
+    const derivedBreakdown = deriveSizeBreakdownFromBuyerOrder(
+      order,
+      order.orderQuantity,
+      nextAql.sampleSize
+    );
     if (derivedBreakdown.length > 0) {
       setSizeBreakdown(derivedBreakdown);
     }
     setIsPoDropdownOpen(false);
-    showToast(`Loaded Order: ${order.orderNumber} (${order.buyerName})`);
+    showToast(`Loaded Order: ${order.orderNumber} (${order.buyerName}) & synced colorway/size matrix.`);
   };
 
   // Live AQL 2.5 Normal Level II Calculations
@@ -949,6 +972,10 @@ export function MobileInspectionEntryPage({
 
   // Final Save Handler
   const handleFinalSubmit = () => {
+    if (!inspectorName.trim()) {
+      showToast('Please enter the Inspector Name before submitting');
+      return;
+    }
     if (!inspectorSignature) {
       showToast('Please provide Inspector Signature on the Signature Pad');
       return;
@@ -962,12 +989,13 @@ export function MobileInspectionEntryPage({
       id: initialRecord?.id || `insp-${Date.now()}`,
       inspectionCode,
       inspectionType,
+      inspectionBy,
       orderNumber: poNumber,
       poNumbers: [poNumber],
       buyerOrderId: selectedBuyerOrderId || undefined,
       styleNumber,
       styleDescription,
-      lotNumber,
+      lotNumber: '',
       stage: inspectionStage,
       sampleSize: aqlData.sampleSize,
       orderQuantity,
@@ -1250,14 +1278,31 @@ export function MobileInspectionEntryPage({
                 <span className="font-bold text-blue-700 font-mono block">{orderQuantity.toLocaleString()} pcs</span>
               </div>
               <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200">
-                <span className="text-[10px] text-slate-400 block font-medium">Lot / Batch #:</span>
-                <input
-                  type="text"
-                  value={lotNumber}
-                  onChange={(e) => setLotNumber(e.target.value)}
-                  className="w-full text-xs font-mono font-bold text-slate-800 bg-transparent border-0 focus:outline-none"
-                />
+                <span className="text-[10px] text-slate-400 block font-medium">Inspection Conducted By:</span>
+                <select
+                  value={inspectionBy}
+                  onChange={(e) => setInspectionBy(e.target.value as InspectionConductedBy)}
+                  className="w-full text-xs font-bold text-slate-800 bg-transparent border-0 focus:outline-none cursor-pointer"
+                >
+                  <option value="SELF">Self Inspection</option>
+                  <option value="THIRD_PARTY">Third Party Inspection</option>
+                </select>
               </div>
+            </div>
+
+            {/* Manual Inspector Name Input */}
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <User className="w-3.5 h-3.5 text-blue-600" />
+                <span>Inspector Name *</span>
+              </label>
+              <input
+                type="text"
+                value={inspectorName}
+                onChange={(e) => setInspectorName(e.target.value)}
+                placeholder="Type inspector full name..."
+                className="w-full px-3 py-2 text-xs font-semibold border border-slate-300 rounded-xl bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+              />
             </div>
 
             {/* Inspection Stage / Type Selector */}

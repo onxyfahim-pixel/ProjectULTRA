@@ -25,6 +25,7 @@ import { InventoryItem, QualityGrade, StockStatus, MaterialCategory } from '@/li
 import { BuyerOrder, SubSupplier } from '@/lib/types/modules';
 import { MOCK_SUB_SUPPLIERS } from '@/lib/db/modules-mock-data';
 import { useErpAuth } from '@/hooks/use-erp-auth';
+import { filterActiveOrdersForEntry } from '@/lib/utils/order-lifecycle-utils';
 
 interface AddInventoryModalProps {
   isOpen: boolean;
@@ -67,8 +68,18 @@ export function AddInventoryModal({
 }: AddInventoryModalProps) {
   const { user } = useErpAuth();
 
-  // Extract unique styles and POs from existing orders
-  const existingOrderOptions = orders.map((o) => ({
+  // Exclude POs that already passed Final Inspection / Shipped (preserve linked PO when editing an existing item)
+  const activeOrders = React.useMemo(
+    () =>
+      filterActiveOrdersForEntry(orders, {
+        keepOrderId: initialData?.buyerOrderId,
+        keepPoNumber: initialData?.poNumber,
+      }),
+    [orders, initialData?.buyerOrderId, initialData?.poNumber, isOpen]
+  );
+
+  // Extract unique styles and POs from active (non-final-audit-passed) orders
+  const existingOrderOptions = activeOrders.map((o) => ({
     id: o.id,
     poNumber: o.orderNumber,
     styleNumber: o.styleNumber,
@@ -77,17 +88,17 @@ export function AddInventoryModal({
     bomItems: o.bomItems || [],
   }));
 
-  const uniqueStyles = Array.from(new Set(orders.map((o) => o.styleNumber).filter(Boolean)));
-  const uniquePOs = Array.from(new Set(orders.map((o) => o.orderNumber).filter(Boolean)));
+  const uniqueStyles = Array.from(new Set(activeOrders.map((o) => o.styleNumber).filter(Boolean)));
+  const uniquePOs = Array.from(new Set(activeOrders.map((o) => o.orderNumber).filter(Boolean)));
 
   // Selected Order and Sub Supplier state
   const initialMatchingOrder =
-    orders.find(
+    activeOrders.find(
       (o) =>
         o.id === initialData?.buyerOrderId ||
         (initialData?.poNumber && o.orderNumber === initialData.poNumber) ||
         (initialData?.styleNumber && o.styleNumber === initialData.styleNumber)
-    ) || (!initialData ? orders[0] : undefined);
+    ) || (!initialData ? activeOrders[0] : undefined);
 
   const [selectedOrderId, setSelectedOrderId] = useState<string>(initialMatchingOrder?.id || 'NONE');
   const [selectedBomId, setSelectedBomId] = useState<string>(initialData?.bomItemId || '');
@@ -98,12 +109,12 @@ export function AddInventoryModal({
 
   const buildInitialForm = (): Partial<InventoryItem> => {
     const matchedOrder =
-      orders.find(
+      activeOrders.find(
         (o) =>
           o.id === initialData?.buyerOrderId ||
           (initialData?.poNumber && o.orderNumber === initialData.poNumber) ||
           (initialData?.styleNumber && o.styleNumber === initialData.styleNumber)
-      ) || (!initialData ? orders[0] : undefined);
+      ) || (!initialData ? activeOrders[0] : undefined);
 
     return {
       sku: initialData?.sku || `FAB-${Math.floor(100 + Math.random() * 900)}-CTN`,
@@ -141,12 +152,12 @@ export function AddInventoryModal({
   useEffect(() => {
     if (!isOpen) return;
     const matchedOrder =
-      orders.find(
+      activeOrders.find(
         (o) =>
           o.id === initialData?.buyerOrderId ||
           (initialData?.poNumber && o.orderNumber === initialData.poNumber) ||
           (initialData?.styleNumber && o.styleNumber === initialData.styleNumber)
-      ) || (!initialData ? orders[0] : undefined);
+      ) || (!initialData ? activeOrders[0] : undefined);
     setSelectedOrderId(matchedOrder?.id || 'NONE');
     setSelectedBomId(initialData?.bomItemId || '');
     setSelectedSubSupplierName(initialData?.supplierName || subSuppliers[0]?.name || '');

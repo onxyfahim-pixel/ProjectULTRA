@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useAppearance } from '@/hooks/use-appearance';
+import { useAppearance, isDarkBackgroundColor } from '@/hooks/use-appearance';
 import { useErpAuth } from '@/hooks/use-erp-auth';
 import {
   LayoutDashboard,
@@ -142,7 +142,7 @@ export function ErpSidebar({
             logoUrl: parsed.erpLogoUrl || '',
           });
         }
-      } catch {}
+      } catch { }
     };
     syncBrand();
     const handleBrandUpdate = (e: Event) => {
@@ -220,7 +220,7 @@ export function ErpSidebar({
       items: [
         {
           id: 'ppm_meeting',
-          label: 'PPM Meeting Management',
+          label: 'Pre-Production (PPM)',
           icon: CalendarCheck,
           hasChevron: true,
         },
@@ -266,7 +266,7 @@ export function ErpSidebar({
       items: [
         {
           id: 'audit',
-          label: 'Audit ISO 9001:2015',
+          label: 'Audit',
           icon: ShieldCheck,
         },
         {
@@ -380,13 +380,19 @@ export function ErpSidebar({
 
   const { appearance } = useAppearance();
 
-  const isDarkSidebar =
-    appearance.sidebarStyle === 'dark_slate' ||
+  const hasCustomSidebarBg = Boolean(appearance.sidebarBgColor && appearance.sidebarBgColor.trim());
+  const isDarkSidebar = hasCustomSidebarBg
+    ? isDarkBackgroundColor(appearance.sidebarBgColor)
+    : appearance.sidebarStyle === 'dark_slate' ||
     appearance.sidebarStyle === 'vibrant_accent' ||
     appearance.sidebarStyle === 'deep_indigo';
 
   let asideBg = 'bg-white text-slate-700 border-r border-slate-200/80';
-  if (appearance.sidebarStyle === 'dark_slate') {
+  if (hasCustomSidebarBg) {
+    asideBg = isDarkSidebar
+      ? 'text-slate-100 border-r border-white/10 shadow-xl'
+      : 'text-slate-800 border-r border-slate-200/80 shadow-xs';
+  } else if (appearance.sidebarStyle === 'dark_slate') {
     asideBg = 'bg-slate-900 text-slate-200 border-r border-slate-800 shadow-xl';
   } else if (appearance.sidebarStyle === 'frosted_glass') {
     asideBg = 'bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl text-slate-800 dark:text-slate-200 border-r border-white/40 dark:border-slate-800/60 shadow-lg';
@@ -409,8 +415,9 @@ export function ErpSidebar({
       {/* Sidebar Container */}
       <aside
         id="erp-main-sidebar"
+        style={hasCustomSidebarBg ? { background: appearance.sidebarBgColor } : undefined}
         className={`fixed top-0 bottom-0 left-0 ${asideBg} z-50 transition-all duration-300 ease-in-out lg:translate-x-0 lg:static lg:z-auto flex flex-col shadow-xl lg:shadow-xs h-full shrink-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] lg:pt-0 lg:pb-0 ${isOpenMobile ? 'translate-x-0 w-[82vw] max-w-[300px]' : '-translate-x-full w-[82vw] max-w-[300px] lg:translate-x-0'
-          } ${isCollapsed ? 'lg:w-20' : 'lg:w-64'}`}
+          } ${isCollapsed ? 'lg:w-0 lg:min-w-0 lg:border-r-0 lg:overflow-hidden lg:opacity-0 lg:pointer-events-none lg:shadow-none' : 'lg:w-64 lg:opacity-100'}`}
       >
         {/* Brand Header matching QMS ERP reference design */}
         <div className={`border-b ${isDarkSidebar ? 'border-slate-800' : 'border-slate-100 dark:border-slate-800'} ${isCollapsed ? 'p-2.5' : 'px-4 py-3.5'}`}>
@@ -509,8 +516,8 @@ export function ErpSidebar({
               onChange={(e) => setMobileMenuFilter(e.target.value)}
               placeholder="Filter modules..."
               className={`w-full pl-8 pr-7 py-2 text-xs rounded-xl border focus:outline-hidden focus:ring-2 focus:ring-blue-500 ${isDarkSidebar
-                  ? 'bg-slate-800/80 border-slate-700 text-white placeholder:text-slate-400'
-                  : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100'
+                ? 'bg-slate-800/80 border-slate-700 text-white placeholder:text-slate-400'
+                : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100'
                 }`}
             />
             {mobileMenuFilter && (

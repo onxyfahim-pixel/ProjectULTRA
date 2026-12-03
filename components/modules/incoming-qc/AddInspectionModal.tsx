@@ -106,44 +106,73 @@ export function AddInspectionModal({
     }
   }, [isOpen]);
 
-  // Sync prop updates if parent passes new items
+  // Sync prop updates (including updated qcInspectionVerdict on existing items!)
   useEffect(() => {
     if (inventoryItems && inventoryItems.length > 0) {
       setLiveInventory((prev) => {
-        // Merge prop items if not yet in live inventory
-        const idSet = new Set(prev.map((p) => p.id));
-        const missing = inventoryItems.filter((i) => !idSet.has(i.id));
-        return missing.length > 0 ? [...prev, ...missing] : prev;
+        const byId = new Map<string, InventoryItem>();
+        prev.forEach((p) => byId.set(p.id, p));
+        inventoryItems.forEach((incoming) => {
+          const existing = byId.get(incoming.id);
+          byId.set(incoming.id, existing ? { ...existing, ...incoming } : incoming);
+        });
+        return Array.from(byId.values());
       });
     }
   }, [inventoryItems]);
+
+  const isPassedVerdict = (val?: string | null) => {
+    const norm = (val || '').trim().toUpperCase();
+    return norm === 'ACCEPTED' || norm === 'CONDITIONAL_ACCEPT' || norm === 'PASSED' || norm === 'PASS';
+  };
+
+  const isInventoryItemPassedInQc = (item: InventoryItem): boolean => {
+    // Check item's own synced QC verdict
+    if (isPassedVerdict(item.qcInspectionVerdict)) {
+      return true;
+    }
+
+    const itemId = (item.id || '').trim();
+    const itemSku = (item.sku || '').trim().toLowerCase();
+    const itemBatch = (item.batchLot || '').trim().toLowerCase();
+    const itemName = (item.fabricType || '').trim().toLowerCase();
+    const itemPo = (item.poNumber || '').trim().toLowerCase();
+
+    return (existingLots || []).some((l) => {
+      if (!l) return false;
+      if (initialData && l.id === initialData.id) return false;
+      if (!isPassedVerdict(l.result)) return false;
+
+      if (itemId && l.inventoryItemId && l.inventoryItemId.trim() === itemId) return true;
+      const lotSku = (l.inventorySku || '').trim().toLowerCase();
+      if (itemSku && lotSku && lotSku === itemSku) return true;
+      const lotNum = (l.lotNumber || '').trim().toLowerCase();
+      if (itemBatch && lotNum && lotNum === itemBatch) return true;
+      const lotName = (l.materialName || l.materialType || '').trim().toLowerCase();
+      const lotPo = (l.poNumber || '').trim().toLowerCase();
+      if (itemName && itemPo && lotName === itemName && lotPo === itemPo) return true;
+      return false;
+    });
+  };
 
   // Filter out inventory items that have already passed incoming QC inspection
   const availableInventoryItems = useMemo(() => {
     return liveInventory.filter((item) => {
       // If editing an existing inspection, always allow its own linked inventory item
-      if (initialData && (item.id === initialData.inventoryItemId || item.sku === initialData.inventorySku)) {
+      if (
+        initialData &&
+        ((initialData.inventoryItemId && item.id === initialData.inventoryItemId) ||
+          (initialData.inventorySku && item.sku === initialData.inventorySku))
+      ) {
         return true;
       }
-
-      // Check if stock lot already passed inspection in existingLots
-      if (existingLots && existingLots.length > 0) {
-        const hasPassedInQc = existingLots.some(
-          (l) =>
-            (l.inventoryItemId === item.id || l.inventorySku === item.sku || (item.batchLot && l.lotNumber === item.batchLot)) &&
-            (l.result === 'ACCEPTED' || l.result === 'CONDITIONAL_ACCEPT')
-        );
-        if (hasPassedInQc) return false;
-      }
-
-      // Check if this stock item has an official QC verdict of ACCEPTED or CONDITIONAL_ACCEPT
-      if (item.qcInspectionVerdict === 'ACCEPTED' || item.qcInspectionVerdict === 'CONDITIONAL_ACCEPT') {
-        return false;
-      }
-
-      return true;
+      return !isInventoryItemPassedInQc(item);
     });
   }, [liveInventory, existingLots, initialData]);
+
+  const passedHiddenCount = useMemo(() => {
+    return Math.max(0, liveInventory.length - availableInventoryItems.length);
+  }, [liveInventory.length, availableInventoryItems.length]);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -290,9 +319,16 @@ export function AddInspectionModal({
       setSelectedItemId(initialData.inventoryItemId || '');
       setDefectsList(initialData.defectsList || []);
     } else {
+      setSelectedItemId('');
       setFormData((prev) => ({
         ...prev,
         lotNumber: `LOT-QC-${Math.floor(1000 + Math.random() * 9000)}`,
+        inventoryItemId: '',
+        inventorySku: '',
+        materialName: '',
+        supplierName: '',
+        poNumber: '',
+        styleNumber: '',
         washTestRequired: false,
         shrinkageLengthPercent: -2.0,
         shrinkageWidthPercent: -1.5,
@@ -306,6 +342,8 @@ export function AddInspectionModal({
         moistureContentPercent: 7.8,
         moistureStatus: 'NORMAL',
         moistureTestMethod: 'Aqua-Boy TEM-I Digital Moisture Meter',
+        result: 'ACCEPTED',
+        notes: '',
       }));
       setDefectsList([]);
     }
@@ -490,11 +528,22 @@ export function AddInspectionModal({
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-6">
           {/* SECTION 1: LINK TO INVENTORY ITEM */}
           <div className="p-4 rounded-xl bg-blue-50/50 border border-blue-100 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-blue-950 flex items-center gap-1.5">
-                <Boxes className="w-4 h-4 text-blue-600" />
-                <span>Link to In-Stock Raw Material (Inventory)</span>
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-bold text-blue-950 flex items-center gap-1.5">
+                  <Boxes className="w-4 h-4 text-blue-600" />
+                  <span>Link to In-Stock Raw Material (Inventory)</span>
+                </span>
+                {passedHiddenCount > 0 && (
+                  <span
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200"
+                    title="Raw materials that already passed Incoming QC are automatically hidden from new inspection entries"
+                  >
+                    <CheckCircle2 className="w-3 h-3" />
+                    <span>{passedHiddenCount} Passed (Hidden)</span>
+                  </span>
+                )}
+              </div>
               <label className="flex items-center gap-2 text-xs font-semibold text-blue-900 cursor-pointer">
                 <input
                   type="checkbox"

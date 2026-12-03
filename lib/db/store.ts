@@ -20,6 +20,11 @@ import {
   getRecordCode,
   normalizeEntityName,
 } from '../services/audit-diff-utils';
+import {
+  isFinalInspectionRecord,
+  orderMatchesInspectionRecord,
+  applyFinalAuditPassToOrder,
+} from '../utils/order-lifecycle-utils';
 
 import crypto from 'crypto';
 import fs from 'fs';
@@ -851,8 +856,11 @@ class ErpDataStore {
           : diff,
       id: requestedId && !idExists ? requestedId : generateEntityId('insp'),
       inspectionCode: code,
-      inspectorId: user.id,
-      inspectorName: user.name,
+      inspectorId: data.inspectorId || user.id,
+      inspectorName:
+        typeof data.inspectorName === 'string' && data.inspectorName.trim()
+          ? data.inspectorName.trim()
+          : user.name,
       createdAt: new Date().toISOString(),
     };
 
@@ -873,7 +881,7 @@ class ErpDataStore {
       performedBy: user.name,
       userRole: user.role,
       userId: user.id,
-      details: `Conducted ${newRecord.stage} inspection (${newRecord.status}) on Lot ${newRecord.lotNumber}`,
+      details: `Conducted ${newRecord.stage} inspection (${newRecord.status}) for PO ${newRecord.orderNumber || newRecord.styleNumber}`,
       changes: diffRecordFields(null, newRecord).slice(0, 20),
     });
 
@@ -884,7 +892,27 @@ class ErpDataStore {
       timestamp: new Date().toISOString(),
     });
 
+    if (newRecord.status === 'PASSED' && isFinalInspectionRecord(newRecord)) {
+      this.syncPassedInspectionOrdersStatus(newRecord, user);
+    }
+
     return newRecord;
+  }
+
+  private syncPassedInspectionOrdersStatus(record: InspectionRecord, user: UserSession): void {
+    const matchedOrders = this.buyerOrders.filter((ord) =>
+      orderMatchesInspectionRecord(ord, record)
+    );
+
+    for (const ord of matchedOrders) {
+      const nextOrd = applyFinalAuditPassToOrder(ord, record, user?.name || record.inspectorName);
+      if (
+        ord.status !== nextOrd.status ||
+        ord.productionTracking?.currentStage !== nextOrd.productionTracking?.currentStage
+      ) {
+        this.upsertBuyerOrder(nextOrd, user);
+      }
+    }
   }
 
   public updateInspection(
@@ -935,6 +963,10 @@ class ErpDataStore {
       user: user.name,
       timestamp: new Date().toISOString(),
     });
+
+    if (updated.status === 'PASSED' && isFinalInspectionRecord(updated)) {
+      this.syncPassedInspectionOrdersStatus(updated, user);
+    }
 
     return updated;
   }

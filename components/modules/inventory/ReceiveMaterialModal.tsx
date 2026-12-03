@@ -23,6 +23,7 @@ import { InventoryItem, MaterialCategory, QualityGrade, ReceiveRecord } from '@/
 import { BuyerOrder, BOMItem, SubSupplier } from '@/lib/types/modules';
 import { MOCK_SUB_SUPPLIERS } from '@/lib/db/modules-mock-data';
 import { useErpAuth } from '@/hooks/use-erp-auth';
+import { filterActiveOrdersForEntry } from '@/lib/utils/order-lifecycle-utils';
 
 interface ReceiveMaterialModalProps {
   isOpen: boolean;
@@ -76,16 +77,26 @@ export function ReceiveMaterialModal({
   const [mode, setMode] = useState<'existing' | 'new'>(() => (existingItems.length > 0 ? 'existing' : 'new'));
   const [selectedItemId, setSelectedItemId] = useState<string>('');
 
-  // Extract unique styles and POs from existing orders
-  const uniqueStyles = Array.from(new Set(orders.map((o) => o.styleNumber).filter(Boolean)));
-  const uniquePOs = Array.from(new Set(orders.map((o) => o.orderNumber).filter(Boolean)));
+  // Exclude POs that already passed Final Inspection / Shipped from Inventory Receive select menu
+  const activeOrders = React.useMemo(
+    () =>
+      filterActiveOrdersForEntry(orders, {
+        keepOrderId: preSelectedOrderId,
+        keepPoNumber: preSelectedPoNumber,
+      }),
+    [orders, preSelectedOrderId, preSelectedPoNumber, isOpen]
+  );
+
+  // Extract unique styles and POs from active (non-final-audit-passed) orders
+  const uniqueStyles = Array.from(new Set(activeOrders.map((o) => o.styleNumber).filter(Boolean)));
+  const uniquePOs = Array.from(new Set(activeOrders.map((o) => o.orderNumber).filter(Boolean)));
 
   // Buyer Order Linkage state
   const initialOrderId =
     preSelectedOrderId ||
-    (preSelectedPoNumber ? orders.find((o) => o.orderNumber === preSelectedPoNumber)?.id : undefined) ||
-    (preSelectedStyleNumber ? orders.find((o) => o.styleNumber === preSelectedStyleNumber)?.id : undefined) ||
-    orders[0]?.id ||
+    (preSelectedPoNumber ? activeOrders.find((o) => o.orderNumber === preSelectedPoNumber)?.id : undefined) ||
+    (preSelectedStyleNumber ? activeOrders.find((o) => o.styleNumber === preSelectedStyleNumber)?.id : undefined) ||
+    activeOrders[0]?.id ||
     'NONE';
 
   const [selectedOrderId, setSelectedOrderId] = useState<string>(initialOrderId);
@@ -163,10 +174,10 @@ export function ReceiveMaterialModal({
     wasOpenRef.current = true;
 
     const defaultOrd =
-      (preSelectedOrderId ? orders.find((o) => o.id === preSelectedOrderId) : undefined) ||
-      (preSelectedPoNumber ? orders.find((o) => o.orderNumber === preSelectedPoNumber) : undefined) ||
-      (preSelectedStyleNumber ? orders.find((o) => o.styleNumber === preSelectedStyleNumber) : undefined) ||
-      orders[0];
+      (preSelectedOrderId ? activeOrders.find((o) => o.id === preSelectedOrderId) : undefined) ||
+      (preSelectedPoNumber ? activeOrders.find((o) => o.orderNumber === preSelectedPoNumber) : undefined) ||
+      (preSelectedStyleNumber ? activeOrders.find((o) => o.styleNumber === preSelectedStyleNumber) : undefined) ||
+      activeOrders[0];
 
     const initialMode: 'existing' | 'new' = existingItems.length > 0 ? 'existing' : 'new';
     const firstExisting = initialMode === 'existing' ? existingItems[0] : undefined;
@@ -563,7 +574,7 @@ export function ReceiveMaterialModal({
                 className="w-full px-3 py-2 text-xs rounded-xl bg-white border border-blue-300 focus:ring-2 focus:ring-blue-500 font-semibold text-slate-900 shadow-2xs"
               >
                 <option value="NONE">-- No Order Link (General Stock / Inward Stock) --</option>
-                {orders.map((ord) => (
+                {activeOrders.map((ord) => (
                   <option key={ord.id} value={ord.id}>
                     [{ord.orderNumber}] {ord.buyerName} • Style: {ord.styleNumber} ({ord.styleDescription || 'Apparel'})
                   </option>

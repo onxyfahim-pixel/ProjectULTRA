@@ -395,9 +395,9 @@ export function SetupWizard({ onSetupComplete }: SetupWizardProps) {
         return;
       }
 
-      clearBrowserErpDataCaches('blank');
+      clearBrowserErpDataCaches('defaults');
+      localStorage.removeItem('erp_zero_state');
       localStorage.setItem('erp_setup_mode', 'demo');
-      window.dispatchEvent(new CustomEvent('erp_system_reset_blank'));
       completeSessionLogin(data.user, data.token);
       onSetupComplete({
         mode: 'demo',

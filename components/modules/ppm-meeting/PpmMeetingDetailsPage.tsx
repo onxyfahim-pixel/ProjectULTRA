@@ -45,6 +45,7 @@ import {
 import { PPM_CHECKLIST_CATEGORIES } from '@/lib/db/ppm-meetings-data';
 import { RecordAuditHistory } from '@/components/ui/RecordAuditHistory';
 import { useModulePermission } from '@/hooks/use-module-permission';
+import { collectPoNumbersFromPpm } from '@/lib/utils/order-lifecycle-utils';
 
 interface PpmMeetingDetailsPageProps {
   meeting: PpmMeetingItem;
@@ -130,6 +131,11 @@ export function PpmMeetingDetailsPage({
   const totalAttendees = (meeting.attendance || []).length;
   const presentAttendees = (meeting.attendance || []).filter((a) => a.status === 'PRESENT').length;
 
+  // Linked POs (Single or Combined Multi-PO)
+  const linkedPoNumbers = collectPoNumbersFromPpm(meeting);
+  const combinedOrders = meeting.combinedOrders || [];
+  const isCombinedPpm = Boolean(meeting.isCombinedPpm || linkedPoNumbers.length > 1 || combinedOrders.length > 1);
+
   // Toggle Action Status directly from detail page
   const handleToggleActionStatus = (actionId: string) => {
     if (!canEdit) return;
@@ -178,6 +184,12 @@ export function PpmMeetingDetailsPage({
               <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${getStatusBadge(meeting.status)}`}>
                 {meeting.status.replace(/_/g, ' ')}
               </span>
+              {isCombinedPpm && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                  <Layers className="w-3 h-3" />
+                  <span>Combined ({Math.max(linkedPoNumbers.length, combinedOrders.length)} POs)</span>
+                </span>
+              )}
               <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${getRiskBadge(meeting.riskLevel)}`}>
                 RISK: {meeting.riskLevel || 'LOW'}
               </span>
@@ -187,7 +199,7 @@ export function PpmMeetingDetailsPage({
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              {meeting.buyerName} • Style: {meeting.styleNumber} • PO: {meeting.poNumber}
+              {meeting.buyerName} • Style: {meeting.styleNumber} • PO: {linkedPoNumbers.length > 0 ? linkedPoNumbers.join(', ') : meeting.poNumber}
             </p>
           </div>
         </div>
@@ -268,9 +280,26 @@ export function PpmMeetingDetailsPage({
               <span className="font-mono font-bold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/80 px-2.5 py-0.5 rounded-lg border border-blue-200 dark:border-blue-800">
                 Style #{meeting.styleNumber}
               </span>
-              <span className="font-mono font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
-                PO #{meeting.poNumber}
-              </span>
+              {linkedPoNumbers.length > 1 ? (
+                linkedPoNumbers.map((po) => (
+                  <span
+                    key={po}
+                    className="font-mono font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded-lg border border-indigo-200 dark:border-indigo-800"
+                  >
+                    PO #{po}
+                  </span>
+                ))
+              ) : (
+                <span className="font-mono font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
+                  PO #{meeting.poNumber}
+                </span>
+              )}
+              {meeting.status === 'PASSED' && (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                  <CheckCircle2 className="w-3 h-3" />
+                  <span>PPM Gate Passed — Cleared for Bulk</span>
+                </span>
+              )}
             </div>
 
             <p className="text-xs text-slate-700 dark:text-slate-300 font-medium">
@@ -330,6 +359,65 @@ export function PpmMeetingDetailsPage({
             </div>
           </div>
         </div>
+
+        {/* Combined Multi-PO Schedule Breakdown Table */}
+        {combinedOrders.length > 1 && (
+          <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-indigo-800 dark:text-indigo-300 flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                <span>Combined Purchase Orders Covered in This PPM ({combinedOrders.length} POs)</span>
+              </h4>
+              <span className="text-[11px] font-mono font-bold text-slate-600 dark:text-slate-300">
+                Total Combined Qty: {(meeting.orderQuantity || 0).toLocaleString()} pcs
+              </span>
+            </div>
+            <div className="overflow-x-auto rounded-xl border border-indigo-200/70 dark:border-indigo-900/60">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr className="bg-indigo-50/70 dark:bg-indigo-950/50 text-indigo-900 dark:text-indigo-200 border-b border-indigo-200/70 dark:border-indigo-900/60 font-bold">
+                    <th className="py-2 px-3 w-10 text-center">#</th>
+                    <th className="py-2 px-3">PO Number</th>
+                    <th className="py-2 px-3">Buyer</th>
+                    <th className="py-2 px-3">Style #</th>
+                    <th className="py-2 px-3">Product / Description</th>
+                    <th className="py-2 px-3 text-right">Order Qty</th>
+                    <th className="py-2 px-3 text-center">Planned Bulk Start</th>
+                    <th className="py-2 px-3 text-center">Ship Date</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {combinedOrders.map((co, idx) => (
+                    <tr key={`${co.poNumber}-${idx}`} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
+                      <td className="py-2 px-3 text-center font-bold text-slate-400">{idx + 1}</td>
+                      <td className="py-2 px-3 font-mono font-bold text-indigo-700 dark:text-indigo-300">
+                        {co.poNumber}
+                      </td>
+                      <td className="py-2 px-3 font-semibold text-slate-800 dark:text-slate-200">
+                        {co.buyerName || meeting.buyerName}
+                      </td>
+                      <td className="py-2 px-3 font-mono text-slate-700 dark:text-slate-300">
+                        {co.styleNumber || meeting.styleNumber}
+                      </td>
+                      <td className="py-2 px-3 text-slate-600 dark:text-slate-400 max-w-xs truncate">
+                        {co.productName || '-'}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono font-bold text-slate-900 dark:text-white">
+                        {(co.orderQuantity || 0).toLocaleString()} pcs
+                      </td>
+                      <td className="py-2 px-3 text-center font-mono text-emerald-600 dark:text-emerald-400">
+                        {co.plannedProductionStartDate || meeting.plannedProductionStartDate || '-'}
+                      </td>
+                      <td className="py-2 px-3 text-center font-mono text-slate-600 dark:text-slate-400">
+                        {co.shipDate || '-'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ─── 2. SESSION GOVERNANCE, EXECUTIVE DECISION & TRIAL RUN ─── */}
@@ -760,7 +848,7 @@ export function PpmMeetingDetailsPage({
           entity="PpmMeeting"
           entityId={meeting.id}
           entityCode={meeting.meetingCode}
-          moduleName="PPM Meeting Management"
+          moduleName="Pre-Production Meeting (PPM)"
           data={meeting}
           createdAt={meeting.createdAt}
           createdBy={meeting.createdBy}

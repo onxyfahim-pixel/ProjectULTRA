@@ -46,7 +46,7 @@ export const ERP_MODULE_CATALOG: ModuleCategoryGroup[] = [
   {
     category: 'Quality & Inspection',
     modules: [
-      { id: 'ppm_meeting', name: 'PPM Meeting Management' },
+      { id: 'ppm_meeting', name: 'Pre-Production Meeting (PPM)' },
       { id: 'incoming_qc', name: 'Incoming QC' },
       { id: 'production', name: 'Production Quality' },
       { id: 'inspections', name: 'Inspections' },

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -49,6 +49,19 @@ import {
   createIssueFromPreset,
   CapaIssuePreset,
 } from '@/lib/data/capaIssuePresets';
+import {
+  getProductionUnits,
+  getProductionSections,
+  getProductionLines,
+  getProductionFloors,
+} from '@/lib/db/production-management-store';
+import {
+  ProductionUnit,
+  ProductionSection,
+  ProductionLine,
+  ProductionFloor,
+} from '@/lib/types/production-management';
+import { getClientAuthHeaders } from '@/lib/auth/client-auth';
 
 interface CapaEntryPageProps {
   initialCapa?: CapaItem | null;
@@ -57,15 +70,7 @@ interface CapaEntryPageProps {
   showToast: (msg: string) => void;
 }
 
-const DEPARTMENTS_LIST = [
-  'Cutting',
-  'Sewing Line 01',
-  'Sewing Line 04',
-  'Sewing Line 08',
-  'Sewing Line 12',
-  'Finishing & Packaging',
-  'QA/QC Physical Lab',
-  'Washing & Dyeing Plant',
+const SUPPORT_DEPARTMENTS = [
   'Warehouse & Storage',
   'Maintenance & Tooling',
   'Sample Development Room',
@@ -104,9 +109,98 @@ export function CapaEntryPage({
     initialCapa?.sourceReference || ''
   );
   const [severity, setSeverity] = useState<CapaSeverity>(initialCapa?.severity || 'MAJOR');
-  const [department, setDepartment] = useState<string>(
-    initialCapa?.department || 'Sewing Line 04'
-  );
+  // Live Production & Quality Management Units, Sections, Floors & Lines
+  const [managedUnits, setManagedUnits] = useState<ProductionUnit[]>(() => getProductionUnits());
+  const [managedSections, setManagedSections] = useState<ProductionSection[]>(() => getProductionSections());
+  const [managedFloors, setManagedFloors] = useState<ProductionFloor[]>(() => getProductionFloors());
+  const [managedLines, setManagedLines] = useState<ProductionLine[]>(() => getProductionLines());
+
+  useEffect(() => {
+    const syncLocal = () => {
+      setManagedUnits(getProductionUnits());
+      setManagedSections(getProductionSections());
+      setManagedFloors(getProductionFloors());
+      setManagedLines(getProductionLines());
+    };
+
+    syncLocal();
+
+    // Also pull latest live units/floors/lines from server API
+    const headers = getClientAuthHeaders();
+    Promise.all([
+      fetch('/api/modules/production_units', { cache: 'no-store', headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch('/api/modules/production_floors', { cache: 'no-store', headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch('/api/modules/production_lines', { cache: 'no-store', headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([uRes, fRes, lRes]) => {
+      if (Array.isArray(uRes?.data)) setManagedUnits(uRes.data);
+      if (Array.isArray(fRes?.data)) setManagedFloors(fRes.data);
+      if (Array.isArray(lRes?.data)) setManagedLines(lRes.data);
+    });
+
+    const events = [
+      'erp_production_management_updated',
+      'erp_production_units_updated',
+      'erp_production_sections_updated',
+      'erp_production_lines_updated',
+      'erp_production_floors_updated',
+    ];
+    events.forEach((evt) => window.addEventListener(evt, syncLocal));
+    return () => {
+      events.forEach((evt) => window.removeEventListener(evt, syncLocal));
+    };
+  }, []);
+
+  const departmentGroups = useMemo(() => {
+    const unitOptions = managedUnits
+      .filter((u) => u && u.name)
+      .map((u) => ({
+        value: u.name,
+        label: u.unitCode ? `${u.name} (${u.unitCode})` : u.name,
+      }));
+
+    const sectionOptions = managedSections
+      .filter((s) => s && s.name)
+      .map((s) => ({
+        value: s.name,
+        label: s.name,
+      }));
+
+    const floorOptions = managedFloors
+      .filter((f) => f && f.name)
+      .map((f) => ({
+        value: f.unitName ? `${f.unitName} — ${f.name}` : f.name,
+        label: f.unitName ? `${f.unitName} — ${f.name}` : f.name,
+      }));
+
+    const lineOptions = managedLines
+      .filter((l) => l && l.name)
+      .map((l) => {
+        const meta = [l.unitName, l.sectionName].filter(Boolean).join(' • ');
+        return {
+          value: l.name,
+          label: meta ? `${l.name} (${meta})` : l.name,
+        };
+      });
+
+    const allKnownValues = new Set<string>([
+      ...unitOptions.map((o) => o.value),
+      ...sectionOptions.map((o) => o.value),
+      ...floorOptions.map((o) => o.value),
+      ...lineOptions.map((o) => o.value),
+      ...SUPPORT_DEPARTMENTS,
+    ]);
+
+    return { unitOptions, sectionOptions, floorOptions, lineOptions, allKnownValues };
+  }, [managedUnits, managedSections, managedFloors, managedLines]);
+
+  const [department, setDepartment] = useState<string>(() => {
+    if (initialCapa?.department) return initialCapa.department;
+    const units = getProductionUnits();
+    if (units.length > 0 && units[0]?.name) return units[0].name;
+    const secs = getProductionSections();
+    if (secs.length > 0 && secs[0]?.name) return secs[0].name;
+    return 'Sewing Section';
+  });
   const [processStage, setProcessStage] = useState<string>(
     initialCapa?.processStage || 'Assembly Stitching'
   );
@@ -793,19 +887,66 @@ export function CapaEntryPage({
             </div>
 
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Department / Unit <span className="text-rose-500">*</span>
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block font-semibold text-slate-700">
+                  Department / Unit <span className="text-rose-500">*</span>
+                </label>
+                <span className="inline-flex items-center gap-1 text-[9.5px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded-full">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  Synced from Production &amp; QA
+                </span>
+              </div>
               <select
                 value={department}
                 onChange={(e) => setDepartment(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 text-xs focus:outline-hidden focus:ring-2 focus:ring-blue-500 cursor-pointer"
               >
-                {DEPARTMENTS_LIST.map((dept) => (
-                  <option key={dept} value={dept}>
-                    {dept}
-                  </option>
-                ))}
+                {department && !departmentGroups.allKnownValues.has(department) && (
+                  <option value={department}>{department}</option>
+                )}
+                {departmentGroups.unitOptions.length > 0 && (
+                  <optgroup label="Production Units">
+                    {departmentGroups.unitOptions.map((opt) => (
+                      <option key={`unit-${opt.value}`} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {departmentGroups.sectionOptions.length > 0 && (
+                  <optgroup label="Production & Quality Sections">
+                    {departmentGroups.sectionOptions.map((opt) => (
+                      <option key={`sec-${opt.value}`} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {departmentGroups.floorOptions.length > 0 && (
+                  <optgroup label="Production Floors">
+                    {departmentGroups.floorOptions.map((opt) => (
+                      <option key={`flr-${opt.value}`} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {departmentGroups.lineOptions.length > 0 && (
+                  <optgroup label="Production Lines">
+                    {departmentGroups.lineOptions.map((opt) => (
+                      <option key={`line-${opt.value}`} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label="Support Departments">
+                  {SUPPORT_DEPARTMENTS.map((dept) => (
+                    <option key={`sup-${dept}`} value={dept}>
+                      {dept}
+                    </option>
+                  ))}
+                </optgroup>
               </select>
             </div>
 

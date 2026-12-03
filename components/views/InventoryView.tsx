@@ -51,8 +51,6 @@ import {
 } from '@/lib/types/erp';
 import {
   INITIAL_INVENTORY,
-  INITIAL_RECEIVE_REGISTRY,
-  INITIAL_ISSUE_REGISTRY,
 } from '@/lib/db/mock-data';
 import { BuyerOrder, SubSupplier } from '@/lib/types/modules';
 import { MOCK_BUYER_ORDERS, MOCK_SUB_SUPPLIERS } from '@/lib/db/modules-mock-data';

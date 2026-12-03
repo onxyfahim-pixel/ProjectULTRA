@@ -183,6 +183,7 @@ export interface IssueRecord {
 }
 
 export type InspectionType = 'INLINE' | 'PRE_FINAL' | 'FINAL';
+export type InspectionConductedBy = 'SELF' | 'THIRD_PARTY';
 
 export interface DefectItem {
   id: string;
@@ -301,6 +302,7 @@ export interface InspectionRecord {
   id: string;
   inspectionCode: string;
   inspectionType?: InspectionType;
+  inspectionBy?: InspectionConductedBy;
   orderNumber?: string;
   poNumbers?: string[];
   combinedOrders?: CombinedPoItem[];
@@ -308,7 +310,7 @@ export interface InspectionRecord {
   buyerOrderId?: string;
   styleNumber: string;
   styleDescription?: string;
-  lotNumber: string;
+  lotNumber?: string;
   stage: InspectionStage;
   sampleSize: number;
   orderQuantity?: number;

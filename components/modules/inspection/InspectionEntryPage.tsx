@@ -32,6 +32,7 @@ import {
 import {
   InspectionRecord,
   InspectionType,
+  InspectionConductedBy,
   InspectionStatus,
   InspectionStage,
   DefectItem,
@@ -42,7 +43,11 @@ import {
 import { BuyerOrder } from '@/lib/types/modules';
 import {
   deriveSizeBreakdownFromBuyerOrder,
+  deriveSizeBreakdownFromOrders,
   calculateSizeSamplePickups,
+  isOrderAlreadyPassedOrShipped,
+  doesOrderMatchInspection,
+  findMatchedOrdersForInspection,
   STANDARD_INSPECTION_SIZES,
 } from './inspection-size-utils';
 import { InspectionSizeBreakdownSection } from './InspectionSizeBreakdownSection';
@@ -63,6 +68,7 @@ interface InspectionEntryPageProps {
   mode?: 'add' | 'edit';
   record?: InspectionRecord | null;
   orders?: BuyerOrder[];
+  existingInspections?: InspectionRecord[];
   onSave: (recordData: InspectionRecord) => void;
   onCancel: () => void;
   showToast: (msg: string) => void;
@@ -165,6 +171,7 @@ export function InspectionEntryPage({
   mode = 'add',
   record,
   orders = [],
+  existingInspections = [],
   onSave,
   onCancel,
   showToast,
@@ -232,9 +239,29 @@ export function InspectionEntryPage({
     };
   }, []);
 
+  // Filter out POs that already passed inspection or are marked SHIPPED (for new inspections)
+  // When editing an existing record, keep its own linked PO(s) selectable.
+  const selectableOrders = React.useMemo(() => {
+    return liveOrders.filter((ord) => {
+      if (mode === 'edit' && record && doesOrderMatchInspection(ord, record)) {
+        return true;
+      }
+      if (record && record.buyerOrderId && ord.id === record.buyerOrderId) {
+        return true;
+      }
+      return !isOrderAlreadyPassedOrShipped(
+        ord,
+        existingInspections,
+        mode === 'edit' ? record?.id : undefined
+      );
+    });
+  }, [liveOrders, existingInspections, mode, record]);
+
   const defaultOrder = record?.buyerOrderId
     ? liveOrders.find((o) => o.id === record.buyerOrderId)
-    : liveOrders[0];
+    : record?.orderNumber
+    ? liveOrders.find((o) => o.orderNumber === record.orderNumber)
+    : selectableOrders[0];
 
   // Form State - Unified All in One Page
   const [inspectionType, setInspectionType] = useState<InspectionType>(initialType);
@@ -258,7 +285,9 @@ export function InspectionEntryPage({
       (record?.createdAt ? record.createdAt.split('T')[0] : new Date().toISOString().split('T')[0])
   );
   const [buyer, setBuyer] = useState(record?.buyer || (defaultOrder?.buyerName || ''));
-  const [lotNumber, setLotNumber] = useState(record?.lotNumber || '');
+  const [inspectionBy, setInspectionBy] = useState<InspectionConductedBy>(
+    record?.inspectionBy || 'SELF'
+  );
   const [stage, setStage] = useState<InspectionStage>(
     record?.stage ||
       (initialType === 'INLINE'
@@ -303,50 +332,23 @@ export function InspectionEntryPage({
     }
   }, [aqlCalc.sampleSize, isSampleSizeManual]);
 
-  // Size-Wise Breakdown State
-  const [sizeBreakdown, setSizeBreakdown] = useState<InspectionSizeBreakdownItem[]>(() => {
-    if (record?.sizeBreakdown && record.sizeBreakdown.length > 0) {
-      return record.sizeBreakdown;
-    }
-    const matchedOrder = orders.find(
-      (o) => o.id === record?.buyerOrderId || o.orderNumber === record?.orderNumber
-    );
-    return deriveSizeBreakdownFromBuyerOrder(
-      matchedOrder,
-      record?.lotQuantity || record?.orderQuantity || 10000,
-      record?.sampleSize || aqlCalc.sampleSize
-    );
-  });
-
-  // Automatically recalculate size-wise sample pickup quantities when total sampleSize changes
-  React.useEffect(() => {
-    setSizeBreakdown((prev) => calculateSizeSamplePickups(prev, sampleSize));
-  }, [sampleSize]);
-  const [factoryUnit, setFactoryUnit] = useState(record?.factoryUnit || 'Unit 01 (Dhaka Complex)');
-  const [sewingLine, setSewingLine] = useState(record?.sewingLine || 'Sewing Line 04 (Bottoms)');
-  const [shift, setShift] = useState(record?.shift || 'Morning Shift A (08:00 - 16:30)');
-  const [inspectorName, setInspectorName] = useState(record?.inspectorName || 'Md. Rafiqul Islam (Senior QA)');
-  const [inspectorId] = useState(record?.inspectorId || 'usr_qa_lead');
-  const [remarks, setRemarks] = useState(
-    record?.remarks ||
-      'Quality inspection audit conducted according to ISO 2859-1 standards. All sampling pieces checked.'
-  );
-  const [correctiveAction, setCorrectiveAction] = useState(
-    record?.correctiveAction || ''
-  );
-
   // Multiple POs for Combined Inspection
   const initialCombinedOrders: CombinedPoItem[] =
     record?.combinedOrders && record.combinedOrders.length > 0
       ? record.combinedOrders
       : record?.poNumbers && record.poNumbers.length > 0
-      ? record.poNumbers.map((po, idx) => ({
-          poNumber: po,
-          orderQuantity: Math.round((record?.orderQuantity || 0) / record.poNumbers!.length),
-          cartonCount: Math.round((record?.cartonCount || 0) / record.poNumbers!.length),
-          styleNumber: record?.styleNumber || '',
-          colorOrDestination: `Destination 0${idx + 1}`,
-        }))
+      ? record.poNumbers.map((po, idx) => {
+          const matchedOrd = liveOrders.find((o) => o.orderNumber.trim().toLowerCase() === po.trim().toLowerCase());
+          return {
+            poNumber: po,
+            orderQuantity: matchedOrd?.orderQuantity || Math.round((record?.orderQuantity || 0) / record.poNumbers!.length),
+            cartonCount: matchedOrd?.orderQuantity
+              ? Math.ceil(matchedOrd.orderQuantity / 24)
+              : Math.round((record?.cartonCount || 0) / record.poNumbers!.length),
+            styleNumber: matchedOrd?.styleNumber || record?.styleNumber || '',
+            colorOrDestination: matchedOrd?.buyerName ? `${matchedOrd.buyerName} Shipment` : `Destination 0${idx + 1}`,
+          };
+        })
       : defaultOrder
       ? [
           {
@@ -354,7 +356,7 @@ export function InspectionEntryPage({
             orderQuantity: record?.orderQuantity || defaultOrder.orderQuantity,
             cartonCount: record?.cartonCount || Math.ceil(defaultOrder.orderQuantity / 24),
             styleNumber: record?.styleNumber || defaultOrder.styleNumber,
-            colorOrDestination: 'Main Shipment',
+            colorOrDestination: `${defaultOrder.buyerName} Shipment`,
           },
         ]
       : record?.orderNumber
@@ -374,9 +376,127 @@ export function InspectionEntryPage({
     record?.isCombinedInspection || initialCombinedOrders.length > 1
   );
 
+  // Helper: Resolve BuyerOrders matching a list of CombinedPoItems
+  const resolveOrdersForPos = (poList: CombinedPoItem[]): BuyerOrder[] => {
+    const matched: BuyerOrder[] = [];
+    const seen = new Set<string>();
+    for (const po of poList) {
+      const poStr = (po.poNumber || '').trim().toLowerCase();
+      if (!poStr) continue;
+      const found = liveOrders.find((o) => (o.orderNumber || '').trim().toLowerCase() === poStr);
+      if (found && !seen.has(found.id)) {
+        seen.add(found.id);
+        matched.push(found);
+      }
+    }
+    return matched;
+  };
+
+  // Size-Wise & Colorway Breakdown State (synced immediately from defaultOrder or combined POs)
+  const [sizeBreakdown, setSizeBreakdown] = useState<InspectionSizeBreakdownItem[]>(() => {
+    if (record?.sizeBreakdown && record.sizeBreakdown.length > 0) {
+      // If record already has colorways or has no linked order with colorSizeBreakdown, keep it
+      const matched = findMatchedOrdersForInspection(record, liveOrders);
+      const recordHasColors = record.sizeBreakdown.some((s) => Boolean(s.colorName && s.colorName.trim()));
+      const ordersHaveColors = matched.some((o) => o.colorSizeBreakdown && o.colorSizeBreakdown.length > 0);
+      if (recordHasColors || !ordersHaveColors) {
+        return record.sizeBreakdown;
+      }
+      return deriveSizeBreakdownFromOrders(
+        matched,
+        record.lotQuantity || record.orderQuantity || 0,
+        record.sampleSize || aqlCalc.sampleSize
+      );
+    }
+    const initOrders =
+      record && findMatchedOrdersForInspection(record, liveOrders).length > 0
+        ? findMatchedOrdersForInspection(record, liveOrders)
+        : defaultOrder
+        ? [defaultOrder]
+        : [];
+    const initQty =
+      initOrders.reduce((s, o) => s + (Number(o.orderQuantity) || 0), 0) ||
+      record?.lotQuantity ||
+      record?.orderQuantity ||
+      0;
+    const initSample = record?.sampleSize || calculateAqlInspection(initQty, majorAqlStandard, minorAqlStandard).sampleSize;
+    return deriveSizeBreakdownFromOrders(initOrders, initQty, initSample);
+  });
+
+  // Automatically recalculate size-wise sample pickup quantities when total sampleSize changes
+  React.useEffect(() => {
+    setSizeBreakdown((prev) => calculateSizeSamplePickups(prev, sampleSize));
+  }, [sampleSize]);
+  const [factoryUnit, setFactoryUnit] = useState(record?.factoryUnit || 'Unit 01 (Dhaka Complex)');
+  const [sewingLine, setSewingLine] = useState(record?.sewingLine || 'Sewing Line 04 (Bottoms)');
+  const [shift, setShift] = useState(record?.shift || 'Morning Shift A (08:00 - 16:30)');
+  const [inspectorName, setInspectorName] = useState(record?.inspectorName || '');
+  const [inspectorId] = useState(record?.inspectorId || 'usr_qa_lead');
+  const [remarks, setRemarks] = useState(
+    record?.remarks ||
+      'Quality inspection audit conducted according to ISO 2859-1 standards. All sampling pieces checked.'
+  );
+  const [correctiveAction, setCorrectiveAction] = useState(
+    record?.correctiveAction || ''
+  );
+
+  // Unified sync helper for Single & Combined PO changes: updates Order Qty, Offered Lot Qty, Cartons, AQL Sample & Colorway/Size Matrix
+  const syncTotalsAndBreakdownFromPos = (
+    nextPos: CombinedPoItem[],
+    overridePrimaryOrder?: BuyerOrder | null
+  ) => {
+    const totalQty = nextPos.reduce((s, p) => s + (Number(p.orderQuantity) || 0), 0);
+    const totalCartons = nextPos.reduce((s, p) => s + (Number(p.cartonCount) || 0), 0);
+    setOrderQuantity(totalQty);
+    setLotQuantity(totalQty);
+    setCartonCount(totalCartons);
+    setOrderNumber(nextPos.map((p) => p.poNumber).filter(Boolean).join(', '));
+
+    const matchedOrders = resolveOrdersForPos(nextPos);
+    if (overridePrimaryOrder && !matchedOrders.some((o) => o.id === overridePrimaryOrder.id)) {
+      matchedOrders.unshift(overridePrimaryOrder);
+    }
+
+    const primary = overridePrimaryOrder || matchedOrders[0];
+    if (primary) {
+      setSelectedOrderId(primary.id);
+      if (nextPos.length === 1 || !buyer) setBuyer(primary.buyerName);
+      if (nextPos.length === 1 || !styleNumber) setStyleNumber(primary.styleNumber);
+      if (nextPos.length === 1 || !styleDescription) setStyleDescription(primary.styleDescription || '');
+    }
+
+    const nextAql = calculateAqlInspection(totalQty, majorAqlStandard, minorAqlStandard);
+    const targetSample = isSampleSizeManual ? sampleSize : nextAql.sampleSize;
+    const derived = deriveSizeBreakdownFromOrders(matchedOrders, totalQty, targetSample);
+    setSizeBreakdown(derived);
+  };
+
+  const handleResyncSizeBreakdown = () => {
+    const matched = resolveOrdersForPos(combinedOrders);
+    if (matched.length === 0 && selectedOrderId) {
+      const ord = liveOrders.find((o) => o.id === selectedOrderId);
+      if (ord) matched.push(ord);
+    }
+    const totalQty =
+      matched.reduce((s, o) => s + (Number(o.orderQuantity) || 0), 0) || orderQuantity;
+    const derived = deriveSizeBreakdownFromOrders(matched, totalQty, sampleSize);
+    setSizeBreakdown(derived);
+    if (matched.length > 0) {
+      setOrderQuantity(totalQty);
+      setLotQuantity(totalQty);
+      showToast(
+        `Synced Colorway & Size Breakdown from ${matched.length} linked order${matched.length > 1 ? 's' : ''} (${totalQty.toLocaleString()} pcs).`
+      );
+    } else {
+      showToast('Re-synced Size Breakdown to current order quantity.');
+    }
+  };
+
   const handleAddPo = () => {
     const nextIdx = combinedOrders.length + 1;
-    const availableOrder = liveOrders.find((lo) => !combinedOrders.some((co) => co.poNumber === lo.orderNumber));
+    const availableOrder = selectableOrders.find(
+      (lo) => !combinedOrders.some((co) => co.poNumber.trim().toLowerCase() === lo.orderNumber.trim().toLowerCase())
+    );
     const newPo: CombinedPoItem = {
       poNumber: availableOrder
         ? availableOrder.orderNumber
@@ -384,18 +504,12 @@ export function InspectionEntryPage({
       orderQuantity: availableOrder?.orderQuantity || 3000,
       cartonCount: availableOrder?.orderQuantity ? Math.ceil(availableOrder.orderQuantity / 24) : 120,
       styleNumber: availableOrder?.styleNumber || styleNumber,
-      colorOrDestination: `Destination Split 0${nextIdx}`,
+      colorOrDestination: availableOrder?.buyerName ? `${availableOrder.buyerName} Shipment` : `Destination Split 0${nextIdx}`,
     };
     const updated = [...combinedOrders, newPo];
     setCombinedOrders(updated);
     setIsCombinedInspection(true);
-
-    // Auto-sum Total Order Quantity from all combined POs
-    const totalQty = updated.reduce((s, p) => s + (Number(p.orderQuantity) || 0), 0);
-    const totalCartons = updated.reduce((s, p) => s + (Number(p.cartonCount) || 0), 0);
-    setOrderQuantity(totalQty);
-    setCartonCount(totalCartons);
-    setOrderNumber(updated.map((p) => p.poNumber).join(', '));
+    syncTotalsAndBreakdownFromPos(updated);
   };
 
   const handleRemovePo = (index: number) => {
@@ -405,35 +519,52 @@ export function InspectionEntryPage({
     if (updated.length <= 1) {
       setIsCombinedInspection(false);
     }
-    // Auto-sum Total Order Quantity from remaining POs
-    const totalQty = updated.reduce((s, p) => s + (Number(p.orderQuantity) || 0), 0);
-    const totalCartons = updated.reduce((s, p) => s + (Number(p.cartonCount) || 0), 0);
-    setOrderQuantity(totalQty);
-    setCartonCount(totalCartons);
-    setOrderNumber(updated.map((p) => p.poNumber).join(', '));
+    syncTotalsAndBreakdownFromPos(updated);
   };
 
   const handleUpdatePo = (index: number, field: keyof CombinedPoItem, value: any) => {
-    const updated = combinedOrders.map((p, i) => (i === index ? { ...p, [field]: value } : p));
+    let updated = combinedOrders.map((p, i) => (i === index ? { ...p, [field]: value } : p));
+    if (field === 'poNumber') {
+      const matched = liveOrders.find(
+        (o) => o.orderNumber.trim().toLowerCase() === String(value || '').trim().toLowerCase()
+      );
+      if (matched) {
+        updated = updated.map((p, i) =>
+          i === index
+            ? {
+                ...p,
+                poNumber: matched.orderNumber,
+                orderQuantity: matched.orderQuantity || p.orderQuantity,
+                cartonCount: Math.ceil((matched.orderQuantity || p.orderQuantity || 0) / 24),
+                styleNumber: matched.styleNumber || p.styleNumber,
+                colorOrDestination: `${matched.buyerName} Shipment`,
+              }
+            : p
+        );
+      }
+      setCombinedOrders(updated);
+      syncTotalsAndBreakdownFromPos(updated);
+      return;
+    }
+
     setCombinedOrders(updated);
     if (field === 'orderQuantity' || field === 'cartonCount') {
-      // Auto-sum Total Order Quantity from all POs
       const totalQty = updated.reduce((s, p) => s + (Number(p.orderQuantity) || 0), 0);
       const totalCartons = updated.reduce((s, p) => s + (Number(p.cartonCount) || 0), 0);
       setOrderQuantity(totalQty);
+      if (field === 'orderQuantity') {
+        setLotQuantity(totalQty);
+      }
       setCartonCount(totalCartons);
-    }
-    if (field === 'poNumber') {
-      setOrderNumber(updated.map((p) => p.poNumber).join(', '));
     }
   };
 
   const handleQuickAddBuyerOrder = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const ordId = e.target.value;
     if (!ordId) return;
-    const ord = liveOrders.find((o) => o.id === ordId);
+    const ord = selectableOrders.find((o) => o.id === ordId);
     if (ord) {
-      if (combinedOrders.some((p) => p.poNumber === ord.orderNumber)) {
+      if (combinedOrders.some((p) => p.poNumber.trim().toLowerCase() === ord.orderNumber.trim().toLowerCase())) {
         showToast(`PO ${ord.orderNumber} is already in the combined inspection.`);
         return;
       }
@@ -444,15 +575,16 @@ export function InspectionEntryPage({
         styleNumber: ord.styleNumber || styleNumber,
         colorOrDestination: `${ord.buyerName} Shipment`,
       };
-      const updated = isCombinedInspection ? [...combinedOrders, newPo] : [combinedOrders[0], newPo];
+      const basePos = combinedOrders.filter((p) => p.poNumber && p.poNumber.trim());
+      const updated = isCombinedInspection
+        ? [...basePos, newPo]
+        : basePos.length > 0
+        ? [basePos[0], newPo]
+        : [newPo];
       setCombinedOrders(updated);
-      setIsCombinedInspection(true);
-      const totalQty = updated.reduce((s, p) => s + (Number(p.orderQuantity) || 0), 0);
-      const totalCartons = updated.reduce((s, p) => s + (Number(p.cartonCount) || 0), 0);
-      setOrderQuantity(totalQty);
-      setCartonCount(totalCartons);
-      setOrderNumber(updated.map((p) => p.poNumber).join(', '));
-      showToast(`Added ${ord.orderNumber} to combined inspection lot.`);
+      setIsCombinedInspection(updated.length > 1);
+      syncTotalsAndBreakdownFromPos(updated);
+      showToast(`Added ${ord.orderNumber} & synced Colorway/Size Breakdown to combined lot.`);
     }
   };
 
@@ -488,22 +620,23 @@ export function InspectionEntryPage({
     syncRecordCheckpoints(record?.checkpoints)
   );
 
-  // When user selects a BuyerOrder from dropdown
+  // When user selects a single BuyerOrder from dropdown
   const handleSelectBuyerOrder = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const ordId = e.target.value;
     setSelectedOrderId(ordId);
-    const ord = orders.find((o) => o.id === ordId);
+    const ord = liveOrders.find((o) => o.id === ordId);
     if (ord) {
-      setOrderNumber(ord.orderNumber);
-      setStyleNumber(ord.styleNumber);
-      setStyleDescription(ord.styleDescription || '');
-      setBuyer(ord.buyerName);
-      setOrderQuantity(ord.orderQuantity);
-      setLotQuantity(ord.orderQuantity);
-      setCartonCount(Math.ceil(ord.orderQuantity / 24));
-      // Populate size breakdown from selected order
-      const derived = deriveSizeBreakdownFromBuyerOrder(ord, ord.orderQuantity, sampleSize);
-      setSizeBreakdown(derived);
+      const singlePo: CombinedPoItem = {
+        poNumber: ord.orderNumber,
+        orderQuantity: ord.orderQuantity || 0,
+        cartonCount: Math.ceil((ord.orderQuantity || 0) / 24),
+        styleNumber: ord.styleNumber || '',
+        colorOrDestination: `${ord.buyerName} Shipment`,
+      };
+      setCombinedOrders([singlePo]);
+      setIsCombinedInspection(false);
+      syncTotalsAndBreakdownFromPos([singlePo], ord);
+      showToast(`Synced PO ${ord.orderNumber} colorway & size breakdown (${ord.orderQuantity.toLocaleString()} pcs).`);
     }
   };
 
@@ -594,6 +727,7 @@ export function InspectionEntryPage({
       id: record?.id || `insp-${Date.now().toString().slice(-6)}`,
       inspectionCode,
       inspectionType,
+      inspectionBy,
       orderNumber: poNumbers.length > 0 ? poNumbers.join(', ') : orderNumber,
       poNumbers: poNumbers.length > 0 ? poNumbers : [orderNumber],
       combinedOrders: isCombinedInspection ? combinedOrders : undefined,
@@ -601,7 +735,7 @@ export function InspectionEntryPage({
       buyerOrderId: selectedOrderId,
       styleNumber,
       styleDescription,
-      lotNumber,
+      lotNumber: '',
       stage,
       sampleSize: Number(sampleSize),
       orderQuantity: Number(orderQuantity),
@@ -789,11 +923,9 @@ export function InspectionEntryPage({
                 onClick={() => {
                   setIsCombinedInspection(false);
                   if (combinedOrders.length > 1) {
-                    setCombinedOrders([combinedOrders[0]]);
-                    setOrderNumber(combinedOrders[0].poNumber);
-                    setOrderQuantity(combinedOrders[0].orderQuantity);
-                    setLotQuantity(combinedOrders[0].orderQuantity);
-                    setCartonCount(combinedOrders[0].cartonCount || 400);
+                    const first = [combinedOrders[0]];
+                    setCombinedOrders(first);
+                    syncTotalsAndBreakdownFromPos(first);
                   }
                 }}
                 className={`px-3 py-1 rounded-md font-semibold transition-all cursor-pointer ${
@@ -808,7 +940,7 @@ export function InspectionEntryPage({
                 type="button"
                 onClick={() => {
                   setIsCombinedInspection(true);
-                  if (combinedOrders.length === 1) {
+                  if (combinedOrders.length <= 1) {
                     handleAddPo();
                   }
                 }}
@@ -825,19 +957,26 @@ export function InspectionEntryPage({
               </button>
             </div>
 
-            {/* Quick Link Buyer Order Dropdown */}
-            {liveOrders.length > 0 && (
+            {/* Quick Link Buyer Order Dropdown (Excludes Passed / Shipped POs) */}
+            {selectableOrders.length > 0 && (
               <select
                 value=""
                 onChange={handleQuickAddBuyerOrder}
                 className="px-2.5 py-1 text-xs rounded-lg bg-slate-50 border border-slate-200 font-medium text-slate-700 hover:border-blue-400 focus:ring-2 focus:ring-blue-500 cursor-pointer"
               >
-                <option value="">+ Quick Add Active PO...</option>
-                {liveOrders.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    + {o.orderNumber} ({o.buyerName} - {o.orderQuantity.toLocaleString()} pcs)
-                  </option>
-                ))}
+                <option value="">+ Quick Add Active PO to Combine...</option>
+                {selectableOrders
+                  .filter(
+                    (o) =>
+                      !combinedOrders.some(
+                        (co) => co.poNumber.trim().toLowerCase() === o.orderNumber.trim().toLowerCase()
+                      )
+                  )
+                  .map((o) => (
+                    <option key={o.id} value={o.id}>
+                      + {o.orderNumber} ({o.buyerName} - {o.orderQuantity.toLocaleString()} pcs)
+                    </option>
+                  ))}
               </select>
             )}
           </div>
@@ -853,7 +992,7 @@ export function InspectionEntryPage({
                   <span>Combined Purchase Orders in this Inspection Lot</span>
                 </h4>
                 <p className="text-[11px] text-indigo-700 mt-0.5">
-                  Combine multiple POs into one unified audit. AQL 2.5 sample sizes and defect rates automatically apply to the combined sum.
+                  Combine multiple active POs into one unified audit. Colorway &amp; Size Breakdown, Order Qty, and AQL 2.5 sample size automatically merge across all selected POs.
                 </p>
               </div>
 
@@ -869,6 +1008,13 @@ export function InspectionEntryPage({
 
             {/* Combined POs Table */}
             <div className="overflow-x-auto bg-white rounded-lg border border-indigo-200 shadow-2xs">
+              <datalist id="selectable-po-datalist">
+                {selectableOrders.map((o) => (
+                  <option key={o.id} value={o.orderNumber}>
+                    {o.buyerName} — {o.styleNumber} ({o.orderQuantity.toLocaleString()} pcs)
+                  </option>
+                ))}
+              </datalist>
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-indigo-50/70 text-indigo-900 border-b border-indigo-200 font-semibold">
@@ -888,6 +1034,7 @@ export function InspectionEntryPage({
                       <td className="py-2 px-3">
                         <input
                           type="text"
+                          list="selectable-po-datalist"
                           value={po.poNumber}
                           onChange={(e) => handleUpdatePo(idx, 'poNumber', e.target.value)}
                           placeholder="e.g. PO-ZR-1049"
@@ -976,17 +1123,35 @@ export function InspectionEntryPage({
             </div>
           </div>
         ) : (
-          <div className="p-3 bg-blue-50/40 rounded-xl border border-blue-200/80 flex items-center justify-between text-xs">
-            <span className="text-blue-800">
-              Auditing a single purchase order. Need to inspect multiple POs together?
-            </span>
+          <div className="p-3 bg-blue-50/40 rounded-xl border border-blue-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-2.5 flex-1">
+              <span className="font-bold text-blue-900 shrink-0">Active Buyer Order:</span>
+              {selectableOrders.length > 0 ? (
+                <select
+                  value={selectedOrderId}
+                  onChange={handleSelectBuyerOrder}
+                  className="flex-1 min-w-[220px] max-w-[440px] px-3 py-1.5 rounded-lg bg-white border border-blue-300 font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                >
+                  <option value="">-- Select Pending PO from Order Module --</option>
+                  {selectableOrders.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.orderNumber} • {o.buyerName} • {o.styleNumber} ({o.orderQuantity.toLocaleString()} pcs)
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="text-amber-700 font-semibold">
+                  All existing buyer orders have already passed inspection / shipped.
+                </span>
+              )}
+            </div>
             <button
               type="button"
               onClick={() => {
                 setIsCombinedInspection(true);
                 handleAddPo();
               }}
-              className="inline-flex items-center gap-1 font-bold text-blue-700 hover:text-blue-900 hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1 font-bold text-blue-700 hover:text-blue-900 hover:underline cursor-pointer shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Enable Combined Multi-PO Audit</span>
@@ -1016,13 +1181,34 @@ export function InspectionEntryPage({
                 type="text"
                 value={orderNumber}
                 onChange={(e) => {
-                  setOrderNumber(e.target.value);
-                  setCombinedOrders([
-                    {
-                      ...combinedOrders[0],
-                      poNumber: e.target.value,
-                    },
-                  ]);
+                  const val = e.target.value;
+                  setOrderNumber(val);
+                  const matched = liveOrders.find(
+                    (o) => o.orderNumber.trim().toLowerCase() === val.trim().toLowerCase()
+                  );
+                  if (matched) {
+                    const singlePo: CombinedPoItem = {
+                      poNumber: matched.orderNumber,
+                      orderQuantity: matched.orderQuantity || 0,
+                      cartonCount: Math.ceil((matched.orderQuantity || 0) / 24),
+                      styleNumber: matched.styleNumber || '',
+                      colorOrDestination: `${matched.buyerName} Shipment`,
+                    };
+                    setCombinedOrders([singlePo]);
+                    syncTotalsAndBreakdownFromPos([singlePo], matched);
+                  } else {
+                    setCombinedOrders([
+                      {
+                        ...(combinedOrders[0] || {
+                          orderQuantity,
+                          cartonCount,
+                          styleNumber,
+                          colorOrDestination: 'Main Shipment',
+                        }),
+                        poNumber: val,
+                      },
+                    ]);
+                  }
                 }}
                 className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500 font-mono font-bold"
                 required
@@ -1048,28 +1234,55 @@ export function InspectionEntryPage({
               onChange={(e) => setBuyer(e.target.value)}
               className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500"
             >
-              <option value="Inditex (Zara)">Inditex (Zara)</option>
-              <option value="H&M Global">H&M Global</option>
-              <option value="Nike Apparel">Nike Apparel</option>
-              <option value="PVH (Tommy Hilfiger)">PVH (Tommy Hilfiger)</option>
-              <option value="Fast Retailing (Uniqlo)">Fast Retailing (Uniqlo)</option>
-              <option value="Gap Inc.">Gap Inc.</option>
-              <option value="Target Global Sourcing">Target Global Sourcing</option>
+              {Array.from(
+                new Set([
+                  ...(buyer ? [buyer] : []),
+                  ...liveOrders.map((o) => o.buyerName).filter(Boolean),
+                  'Inditex (Zara)',
+                  'H&M Global',
+                  'Nike Apparel',
+                  'PVH (Tommy Hilfiger)',
+                  'Fast Retailing (Uniqlo)',
+                  'Gap Inc.',
+                  'Target Global Sourcing',
+                ])
+              ).map((bName) => (
+                <option key={bName} value={bName}>
+                  {bName}
+                </option>
+              ))}
             </select>
           </div>
 
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Lot / Batch Reference</label>
+            <label className="block font-semibold text-slate-700 mb-1">Inspection Conducted By *</label>
+            <select
+              value={inspectionBy}
+              onChange={(e) => setInspectionBy(e.target.value as InspectionConductedBy)}
+              className="w-full px-3 py-2 border border-indigo-200 rounded-xl bg-indigo-50/40 focus:bg-white focus:ring-2 focus:ring-indigo-500 font-semibold text-slate-900 cursor-pointer"
+            >
+              <option value="SELF">Self Inspection (Internal QA)</option>
+              <option value="THIRD_PARTY">Third Party Inspection</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Inspector Name *</label>
             <input
               type="text"
-              value={lotNumber}
-              onChange={(e) => setLotNumber(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500 font-mono"
+              value={inspectorName}
+              onChange={(e) => setInspectorName(e.target.value)}
+              placeholder={
+                inspectionBy === 'THIRD_PARTY'
+                  ? 'e.g. SGS / Intertek / QIMA Inspector Name'
+                  : 'Enter inspector full name'
+              }
+              className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500 font-semibold text-slate-900"
               required
             />
           </div>
 
-          <div className={isCombinedInspection ? 'sm:col-span-3' : 'sm:col-span-2'}>
+          <div className={isCombinedInspection ? 'sm:col-span-2' : 'sm:col-span-1'}>
             <label className="block font-semibold text-slate-700 mb-1">Garment Style Description</label>
             <input
               type="text"
@@ -1385,11 +1598,12 @@ export function InspectionEntryPage({
           </div>
 
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Lead QC Auditor</label>
+            <label className="block font-semibold text-slate-700 mb-1">Inspector Name</label>
             <input
               type="text"
               value={inspectorName}
               onChange={(e) => setInspectorName(e.target.value)}
+              placeholder="Enter inspector full name"
               className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500"
             />
           </div>
@@ -1702,6 +1916,7 @@ export function InspectionEntryPage({
         totalSampleSize={sampleSize}
         currentLotQuantity={lotQuantity}
         currentOrderQuantity={orderQuantity}
+        onResyncFromOrders={handleResyncSizeBreakdown}
         onSyncLotQuantityToSizes={(newTotalLot) => {
           setLotQuantity(newTotalLot);
           showToast(`Synchronized Offered Lot Quantity to ${newTotalLot.toLocaleString()} pcs from size matrix.`);

@@ -8,3 +8,4 @@ coverage/
 *.tsbuildinfo
 .vercel/
 data/.jwt-secret
+data/erp-central-store.json

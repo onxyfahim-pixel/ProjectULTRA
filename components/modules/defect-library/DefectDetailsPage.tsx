@@ -269,30 +269,32 @@ export function DefectDetailsPage({
                 </span>
               </div>
 
-              <div
-                onClick={() => setSelectedImageModal(defect.defectImageUrl || '')}
-                className="relative h-40 sm:h-44 bg-slate-950 overflow-hidden cursor-pointer group flex items-center justify-center"
-              >
-                {defect.defectImageUrl ? (
-                  <>
-                    <img
-                      src={defect.defectImageUrl}
-                      alt={`Defect: ${defect.name}`}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                    <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white gap-1.5 text-xs font-semibold">
-                      <Maximize2 className="w-3.5 h-3.5" />
-                      <span>View Full Image</span>
+              <div className="p-3 bg-slate-950 flex items-center justify-center">
+                <div
+                  onClick={() => setSelectedImageModal(defect.defectImageUrl || '')}
+                  className="relative w-full max-w-[280px] aspect-square rounded-xl bg-slate-900 overflow-hidden cursor-pointer group flex items-center justify-center border border-slate-800"
+                >
+                  {defect.defectImageUrl ? (
+                    <>
+                      <img
+                        src={defect.defectImageUrl}
+                        alt={`Defect: ${defect.name}`}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                      <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white gap-1.5 text-xs font-semibold">
+                        <Maximize2 className="w-3.5 h-3.5" />
+                        <span>View Full Image</span>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="p-4 text-center text-slate-400 text-xs">
+                      <AlertTriangle className="w-6 h-6 text-rose-500 mx-auto mb-1 opacity-50" />
+                      <span>No defect image uploaded yet</span>
                     </div>
-                  </>
-                ) : (
-                  <div className="p-4 text-center text-slate-400 text-xs">
-                    <AlertTriangle className="w-6 h-6 text-rose-500 mx-auto mb-1 opacity-50" />
-                    <span>No defect image uploaded yet</span>
+                  )}
+                  <div className="absolute bottom-2 left-2 bg-rose-600/90 backdrop-blur-md text-white px-2 py-0.5 rounded text-[10px] font-bold border border-rose-400">
+                    Flaw: {defect.name}
                   </div>
-                )}
-                <div className="absolute bottom-2 left-2 bg-rose-600/90 backdrop-blur-md text-white px-2 py-0.5 rounded text-[10px] font-bold border border-rose-400">
-                  Flaw: {defect.name}
                 </div>
               </div>
 
@@ -320,30 +322,32 @@ export function DefectDetailsPage({
                 </span>
               </div>
 
-              <div
-                onClick={() => setSelectedImageModal(defect.okImageUrl || '')}
-                className="relative h-40 sm:h-44 bg-slate-950 overflow-hidden cursor-pointer group flex items-center justify-center"
-              >
-                {defect.okImageUrl ? (
-                  <>
-                    <img
-                      src={defect.okImageUrl}
-                      alt={`Approved OK Standard for ${defect.name}`}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                    <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white gap-1.5 text-xs font-semibold">
-                      <Maximize2 className="w-3.5 h-3.5" />
-                      <span>View Full Image</span>
+              <div className="p-3 bg-slate-950 flex items-center justify-center">
+                <div
+                  onClick={() => setSelectedImageModal(defect.okImageUrl || '')}
+                  className="relative w-full max-w-[280px] aspect-square rounded-xl bg-slate-900 overflow-hidden cursor-pointer group flex items-center justify-center border border-slate-800"
+                >
+                  {defect.okImageUrl ? (
+                    <>
+                      <img
+                        src={defect.okImageUrl}
+                        alt={`Approved OK Standard for ${defect.name}`}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                      <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white gap-1.5 text-xs font-semibold">
+                        <Maximize2 className="w-3.5 h-3.5" />
+                        <span>View Full Image</span>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="p-4 text-center text-slate-400 text-xs">
+                      <Check className="w-6 h-6 text-emerald-500 mx-auto mb-1 opacity-50" />
+                      <span>No approved golden sample image uploaded yet</span>
                     </div>
-                  </>
-                ) : (
-                  <div className="p-4 text-center text-slate-400 text-xs">
-                    <Check className="w-6 h-6 text-emerald-500 mx-auto mb-1 opacity-50" />
-                    <span>No approved golden sample image uploaded yet</span>
+                  )}
+                  <div className="absolute bottom-2 left-2 bg-emerald-600/90 backdrop-blur-md text-white px-2 py-0.5 rounded text-[10px] font-bold border border-emerald-400">
+                    Golden Standard: Pass
                   </div>
-                )}
-                <div className="absolute bottom-2 left-2 bg-emerald-600/90 backdrop-blur-md text-white px-2 py-0.5 rounded text-[10px] font-bold border border-emerald-400">
-                  Golden Standard: Pass
                 </div>
               </div>
 

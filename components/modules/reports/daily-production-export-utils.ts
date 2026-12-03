@@ -375,8 +375,7 @@ export function printDailyProductionReportPdf(
           <td style="text-align: center; border: 1px solid #cbd5e1; padding: 4px;">${r.workingHour}h</td>
           <td style="text-align: right; font-weight: bold; border: 1px solid #cbd5e1; padding: 4px;">${r.target.toLocaleString()}</td>
           <td style="text-align: right; font-weight: bold; border: 1px solid #cbd5e1; padding: 4px; color: #0284c7;">${r.production.toLocaleString()}</td>
-          <td style="text-align: right; font-weight: bold; border: 1px solid #cbd5e1; padding: 4px; color: ${
-            r.shortExcess >= 0 ? '#16a34a' : '#dc2626'
+          <td style="text-align: right; font-weight: bold; border: 1px solid #cbd5e1; padding: 4px; color: ${r.shortExcess >= 0 ? '#16a34a' : '#dc2626'
           };">
             ${r.shortExcess >= 0 ? `+${r.shortExcess}` : r.shortExcess}
           </td>

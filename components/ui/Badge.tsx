@@ -132,6 +132,8 @@ export function StatusBadge({
   switch (status) {
     case 'IN_STOCK':
     case 'PASSED':
+    case 'FINAL_AUDIT_PASS':
+    case 'SHIPPED':
     case 'ACTIVE':
     case 'VALID':
     case 'CLOSED':

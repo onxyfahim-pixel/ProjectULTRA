@@ -170,7 +170,7 @@ export async function completeInitialSetup(
     const seededUsers = UserStorageManager.restoreDemoUsers();
     const demoAdmin = seededUsers.find((u) => u.id === 'usr_admin' || u.username === 'admin') || seededUsers[0];
 
-    await erpStore.resetDatabase('blank', demoAdmin);
+    await erpStore.resetDatabase('defaults', demoAdmin);
 
     const setupState: ErpSetupState = {
       setupCompleted: true,

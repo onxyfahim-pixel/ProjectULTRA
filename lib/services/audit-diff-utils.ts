@@ -149,7 +149,7 @@ export const MODULE_KEY_META: Record<string, { entity: string; moduleName: strin
   breakdown_repairs: { entity: 'BreakdownRepair', moduleName: 'Machine Maintenance Management' },
   meeting_minutes: { entity: 'MeetingMinutes', moduleName: 'Meeting Minutes' },
   organogram_nodes: { entity: 'FactoryOrganogram', moduleName: 'Factory Organogram' },
-  ppm_meetings: { entity: 'PpmMeeting', moduleName: 'PPM Meeting Management' },
+  ppm_meetings: { entity: 'PpmMeeting', moduleName: 'Pre-Production Meeting (PPM)' },
   procedure_library: { entity: 'StandardProcedures', moduleName: 'Standard Procedures' },
   process_flow_library: { entity: 'ProcessEngineeringFlows', moduleName: 'Process Engineering Flows' },
   quality_goals: { entity: 'QualityObjectivesGoals', moduleName: 'Quality Objectives & Goals' },

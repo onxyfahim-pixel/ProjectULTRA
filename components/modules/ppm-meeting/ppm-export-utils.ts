@@ -7,6 +7,7 @@ import {
   renderPdfFooterSignaturesHtml,
 } from '@/lib/pdf/pdf-header-store';
 import { computePpmStats } from '@/lib/db/ppm-meetings-data';
+import { collectPoNumbersFromPpm } from '@/lib/utils/order-lifecycle-utils';
 
 /**
  * Download CSV helper
@@ -52,14 +53,16 @@ export function exportPpmSummaryExcel(
 ): void {
   const stats = computePpmStats(meetings);
   const rows = meetings
-    .map(
-      (m, idx) => `
+    .map((m, idx) => {
+      const pos = collectPoNumbersFromPpm(m);
+      const poDisplay = pos.length > 0 ? pos.join(', ') : m.poNumber;
+      return `
     <tr>
       <td>${idx + 1}</td>
       <td>${m.meetingCode}</td>
       <td>${m.buyerName}</td>
       <td>${m.styleNumber}</td>
-      <td>${m.poNumber}</td>
+      <td>${poDisplay}${pos.length > 1 ? ` (${pos.length} POs)` : ''}</td>
       <td>${m.productName}</td>
       <td>${m.orderQuantity}</td>
       <td>${m.plannedProductionStartDate}</td>
@@ -70,15 +73,15 @@ export function exportPpmSummaryExcel(
       <td>${(m.checklist || []).filter((c) => c.status === 'APPROVED' || c.status === 'VERIFIED').length} / ${(m.checklist || []).length}</td>
       <td>${m.chairperson}</td>
     </tr>
-  `
-    )
+  `;
+    })
     .join('');
 
   const tableHtml = `
     <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
       <head>
         <meta charset="utf-8"/>
-        <!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>PPM Meetings Register</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
+        <!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>PPM Register</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
         <style>
           th { background-color: #1e3a8a; color: #ffffff; font-weight: bold; }
           td { border: 0.5pt solid #cbd5e1; }
@@ -192,6 +195,8 @@ export function exportPpmRegisterPdf(
       const checklistTotal = (m.checklist || []).length;
       const actionsTotal = (m.actionItems || []).length;
       const actionsClosed = (m.actionItems || []).filter((a) => a.status === 'COMPLETED').length;
+      const pos = collectPoNumbersFromPpm(m);
+      const poDisplay = pos.length > 0 ? pos.join(', ') : m.poNumber;
 
       return `
         <tr>
@@ -199,7 +204,10 @@ export function exportPpmRegisterPdf(
           <td style="font-family: monospace; font-weight: bold; color: #1e3a8a;">${m.meetingCode}</td>
           <td style="font-weight: 600;">${m.buyerName}</td>
           <td style="font-family: monospace; font-weight: 700;">${m.styleNumber}</td>
-          <td style="font-family: monospace;">${m.poNumber}</td>
+          <td style="font-family: monospace;">
+            ${poDisplay}
+            ${pos.length > 1 ? `<div style="font-size: 6.5pt; font-weight: 700; color: #4338ca;">Combined (${pos.length} POs)</div>` : ''}
+          </td>
           <td>${m.productName}</td>
           <td style="text-align: right; font-weight: bold;">${(m.orderQuantity || 0).toLocaleString()}</td>
           <td style="text-align: center; font-family: monospace;">${m.plannedProductionStartDate}</td>
@@ -408,6 +416,48 @@ export function exportPpmSinglePdf(
     pdfSettings,
     { moduleKey: 'ppm_meeting', dateStr: meeting.meetingDate }
   );
+
+  const linkedPos = collectPoNumbersFromPpm(meeting);
+  const poDisplay = linkedPos.length > 0 ? linkedPos.join(', ') : meeting.poNumber;
+  const combinedOrdersList = meeting.combinedOrders || [];
+  const combinedOrdersTableHtml =
+    combinedOrdersList.length > 1
+      ? `
+      <h3>Combined Purchase Orders Covered in This PPM (${combinedOrdersList.length} POs)</h3>
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 24px; text-align: center;">#</th>
+            <th>PO Number</th>
+            <th>Buyer</th>
+            <th>Style #</th>
+            <th>Product Description</th>
+            <th style="text-align: right;">Order Qty</th>
+            <th style="text-align: center;">Planned Start</th>
+            <th style="text-align: center;">Ship Date</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${combinedOrdersList
+            .map(
+              (co, idx) => `
+            <tr>
+              <td style="text-align: center; font-weight: bold;">${idx + 1}</td>
+              <td style="font-family: monospace; font-weight: 700; color: #3730a3;">${co.poNumber}</td>
+              <td>${co.buyerName || meeting.buyerName}</td>
+              <td style="font-family: monospace;">${co.styleNumber || meeting.styleNumber}</td>
+              <td>${co.productName || '-'}</td>
+              <td style="text-align: right; font-family: monospace; font-weight: 700;">${(co.orderQuantity || 0).toLocaleString()} pcs</td>
+              <td style="text-align: center; font-family: monospace;">${co.plannedProductionStartDate || meeting.plannedProductionStartDate || '-'}</td>
+              <td style="text-align: center; font-family: monospace;">${co.shipDate || '-'}</td>
+            </tr>
+          `
+            )
+            .join('')}
+        </tbody>
+      </table>
+    `
+      : '';
 
   // Attendees HTML
   const attendeesHtml = (meeting.attendance || [])
@@ -620,8 +670,8 @@ export function exportPpmSinglePdf(
               <span class="spec-value" style="color: #1e3a8a;">${meeting.styleNumber} — ${meeting.productName}</span>
             </div>
             <div class="spec-item">
-              <span class="spec-label">PO / Order Number</span>
-              <span class="spec-value" style="font-family: monospace;">${meeting.poNumber}</span>
+              <span class="spec-label">${linkedPos.length > 1 ? `Combined PO Numbers (${linkedPos.length} POs)` : 'PO / Order Number'}</span>
+              <span class="spec-value" style="font-family: monospace;">${poDisplay}</span>
             </div>
             <div class="spec-item">
               <span class="spec-label">Order Quantity & FOB</span>
@@ -656,6 +706,8 @@ export function exportPpmSinglePdf(
             <div style="font-size: 7pt; color: #64748b; margin-top: 4px;">Risk Level: <strong>${meeting.riskLevel || 'MEDIUM'}</strong></div>
           </div>
         </div>
+
+        ${combinedOrdersTableHtml}
 
         ${
           meeting.summaryDecision

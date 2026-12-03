@@ -16,6 +16,7 @@ import {
 import { PpmMeetingItem } from '@/lib/types/modules';
 import { exportPpmSinglePdf, downloadPpmCsv } from './ppm-export-utils';
 import { loadPdfHeaderSettings } from '@/lib/pdf/pdf-header-store';
+import { collectPoNumbersFromPpm } from '@/lib/utils/order-lifecycle-utils';
 
 interface PpmSingleExportModalProps {
   isOpen: boolean;
@@ -35,6 +36,9 @@ export function PpmSingleExportModal({
   if (!isOpen || !meeting) return null;
 
   const pdfSettings = loadPdfHeaderSettings();
+  const linkedPos = collectPoNumbersFromPpm(meeting);
+  const poDisplay = linkedPos.length > 0 ? linkedPos.join(', ') : meeting.poNumber;
+  const isCombined = Boolean(meeting.isCombinedPpm || linkedPos.length > 1);
 
   const handleExportPdf = () => {
     exportPpmSinglePdf(meeting, {
@@ -51,11 +55,12 @@ export function PpmSingleExportModal({
       'Value',
     ];
     const rows = [
-      ['PPM Meeting Code', meeting.meetingCode],
+      ['PPM Code', meeting.meetingCode],
       ['Meeting Title', meeting.title],
       ['Buyer Name', meeting.buyerName],
       ['Style Number', meeting.styleNumber],
-      ['PO Number', meeting.poNumber],
+      ['PO Number(s)', poDisplay],
+      ['Combined PO Count', String(Math.max(linkedPos.length, 1))],
       ['Product Description', meeting.productName],
       ['Order Quantity (pcs)', String(meeting.orderQuantity)],
       ['Planned Production Start', meeting.plannedProductionStartDate],
@@ -117,10 +122,12 @@ export function PpmSingleExportModal({
                 {meeting.buyerName} — {meeting.styleNumber}
               </span>
             </div>
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-500 dark:text-slate-400">PO Number:</span>
-              <span className="font-mono font-bold text-blue-600 dark:text-blue-400">
-                {meeting.poNumber}
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="text-slate-500 dark:text-slate-400 shrink-0">
+                {isCombined ? `Combined POs (${linkedPos.length}):` : 'PO Number:'}
+              </span>
+              <span className="font-mono font-bold text-blue-600 dark:text-blue-400 text-right truncate" title={poDisplay}>
+                {poDisplay}
               </span>
             </div>
             <div className="flex items-center justify-between text-xs">

@@ -35,6 +35,42 @@ export type FontFamily =
   | 'hind_siliguri'
   | 'mono';
 
+export type FontSizeOption = 'small' | 'medium' | 'large' | 'very_large';
+
+export const FONT_SIZE_PRESETS: Record<
+  FontSizeOption,
+  { label: string; scale: number; percent: number; previewPx: number; description: string }
+> = {
+  small: {
+    label: 'Small',
+    scale: 0.9,
+    percent: 90,
+    previewPx: 12,
+    description: 'Compact text for higher data density',
+  },
+  medium: {
+    label: 'Medium',
+    scale: 1.0,
+    percent: 100,
+    previewPx: 14,
+    description: 'Balanced default reading size',
+  },
+  large: {
+    label: 'Large',
+    scale: 1.12,
+    percent: 112,
+    previewPx: 17,
+    description: 'Comfortable larger text across all pages',
+  },
+  very_large: {
+    label: 'Very Large',
+    scale: 1.24,
+    percent: 124,
+    previewPx: 20,
+    description: 'Maximum readability for wide screens & touch',
+  },
+};
+
 export const UI_SIZE_PRESETS: Record<OverallUiSize, { percent: number; ratio: number; densityGap: number; fontSizePx: number }> = {
   ultra_compact: { percent: 85, ratio: 0.85, densityGap: 0.78, fontSizePx: 13.6 },
   compact: { percent: 92, ratio: 0.92, densityGap: 0.88, fontSizePx: 14.72 },
@@ -57,6 +93,104 @@ export const FONT_FAMILY_STACKS: Record<FontFamily, string> = {
   mono: "var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, 'Courier New', monospace",
 };
 
+export interface BackgroundSwatchPreset {
+  id: string;
+  name: string;
+  value: string; // '' = Style Default, hex '#RRGGBB', or CSS linear-gradient(...)
+  previewBg: string;
+  isDark?: boolean;
+}
+
+export const SIDEBAR_BG_PRESETS: BackgroundSwatchPreset[] = [
+  { id: 'default', name: 'Style Default', value: '', previewBg: 'linear-gradient(135deg, #ffffff 50%, #e2e8f0 50%)', isDark: false },
+  { id: 'pure_white', name: 'Pure White', value: '#ffffff', previewBg: '#ffffff', isDark: false },
+  { id: 'ice_mist', name: 'Ice Mist', value: '#eef4fb', previewBg: '#eef4fb', isDark: false },
+  { id: 'soft_slate', name: 'Soft Slate', value: '#f1f5f9', previewBg: '#f1f5f9', isDark: false },
+  { id: 'sky_tint', name: 'Sky Tint', value: '#e0f2fe', previewBg: '#e0f2fe', isDark: false },
+  { id: 'mint_light', name: 'Mint Light', value: '#ecfdf5', previewBg: '#ecfdf5', isDark: false },
+  { id: 'midnight_navy', name: 'Midnight Navy', value: '#0f172a', previewBg: '#0f172a', isDark: true },
+  { id: 'deep_indigo', name: 'Deep Indigo', value: '#1e1b4b', previewBg: '#1e1b4b', isDark: true },
+  { id: 'ocean_blue', name: 'Ocean Blue', value: '#0c4a6e', previewBg: '#0c4a6e', isDark: true },
+  { id: 'forest_emerald', name: 'Forest Emerald', value: '#064e3b', previewBg: '#064e3b', isDark: true },
+  { id: 'carbon_dark', name: 'Carbon Dark', value: '#111827', previewBg: '#111827', isDark: true },
+  { id: 'royal_gradient', name: 'Royal Navy Gradient', value: 'linear-gradient(180deg, #0f172a 0%, #1e3a8a 100%)', previewBg: 'linear-gradient(180deg, #0f172a 0%, #1e3a8a 100%)', isDark: true },
+  { id: 'indigo_glow', name: 'Indigo Executive', value: 'linear-gradient(180deg, #1e1b4b 0%, #312e81 100%)', previewBg: 'linear-gradient(180deg, #1e1b4b 0%, #312e81 100%)', isDark: true },
+  { id: 'emerald_slate', name: 'Emerald Slate', value: 'linear-gradient(180deg, #0f172a 0%, #065f46 100%)', previewBg: 'linear-gradient(180deg, #0f172a 0%, #065f46 100%)', isDark: true },
+];
+
+export const TOPBAR_BG_PRESETS: BackgroundSwatchPreset[] = [
+  { id: 'default', name: 'Style Default', value: '', previewBg: 'linear-gradient(135deg, #ffffff 50%, #e2e8f0 50%)', isDark: false },
+  { id: 'pure_white', name: 'Pure White', value: '#ffffff', previewBg: '#ffffff', isDark: false },
+  { id: 'ice_blue', name: 'Ice Blue', value: '#eef5ff', previewBg: '#eef5ff', isDark: false },
+  { id: 'soft_slate', name: 'Soft Slate', value: '#f1f5f9', previewBg: '#f1f5f9', isDark: false },
+  { id: 'sky_header', name: 'Sky Gradient', value: 'linear-gradient(90deg, #e0f2fe 0%, #eff6ff 55%, #f0f9ff 100%)', previewBg: 'linear-gradient(90deg, #e0f2fe 0%, #eff6ff 55%, #f0f9ff 100%)', isDark: false },
+  { id: 'warm_cream', name: 'Warm Cream', value: '#faf8f5', previewBg: '#faf8f5', isDark: false },
+  { id: 'midnight_navy', name: 'Midnight Navy', value: '#0f172a', previewBg: '#0f172a', isDark: true },
+  { id: 'deep_indigo', name: 'Deep Indigo', value: '#1e1b4b', previewBg: '#1e1b4b', isDark: true },
+  { id: 'ocean_blue', name: 'Ocean Blue', value: '#0c4a6e', previewBg: '#0c4a6e', isDark: true },
+  { id: 'forest_emerald', name: 'Forest Emerald', value: '#064e3b', previewBg: '#064e3b', isDark: true },
+  { id: 'carbon_dark', name: 'Carbon Dark', value: '#111827', previewBg: '#111827', isDark: true },
+  { id: 'royal_gradient', name: 'Royal Blue Bar', value: 'linear-gradient(90deg, #0f172a 0%, #1d4ed8 100%)', previewBg: 'linear-gradient(90deg, #0f172a 0%, #1d4ed8 100%)', isDark: true },
+  { id: 'indigo_bar', name: 'Indigo Horizon', value: 'linear-gradient(90deg, #1e1b4b 0%, #4338ca 100%)', previewBg: 'linear-gradient(90deg, #1e1b4b 0%, #4338ca 100%)', isDark: true },
+  { id: 'teal_bar', name: 'Teal Executive', value: 'linear-gradient(90deg, #0f172a 0%, #0f766e 100%)', previewBg: 'linear-gradient(90deg, #0f172a 0%, #0f766e 100%)', isDark: true },
+];
+
+export const PAGE_BG_PRESETS: BackgroundSwatchPreset[] = [
+  { id: 'default', name: 'Theme Default', value: '', previewBg: 'linear-gradient(135deg, #f8fafc 50%, #e2e8f0 50%)', isDark: false },
+  { id: 'ice_blue', name: 'Ice Blue', value: '#eff4fb', previewBg: '#eff4fb', isDark: false },
+  { id: 'pure_white', name: 'Pure White', value: '#ffffff', previewBg: '#ffffff', isDark: false },
+  { id: 'soft_slate', name: 'Soft Slate', value: '#f1f5f9', previewBg: '#f1f5f9', isDark: false },
+  { id: 'warm_ivory', name: 'Warm Ivory', value: '#faf8f5', previewBg: '#faf8f5', isDark: false },
+  { id: 'mint_breeze', name: 'Mint Breeze', value: '#f0fdf4', previewBg: '#f0fdf4', isDark: false },
+  { id: 'lavender_mist', name: 'Lavender Mist', value: '#f5f3ff', previewBg: '#f5f3ff', isDark: false },
+  { id: 'sky_horizon', name: 'Sky Horizon', value: 'linear-gradient(135deg, #eff6ff 0%, #f0f9ff 50%, #eef2ff 100%)', previewBg: 'linear-gradient(135deg, #eff6ff 0%, #f0f9ff 50%, #eef2ff 100%)', isDark: false },
+  { id: 'pearl_satin', name: 'Pearl Satin', value: 'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)', previewBg: 'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)', isDark: false },
+  { id: 'aqua_glass', name: 'Aqua Glass', value: 'linear-gradient(135deg, #ecfeff 0%, #eff6ff 50%, #f0fdf4 100%)', previewBg: 'linear-gradient(135deg, #ecfeff 0%, #eff6ff 50%, #f0fdf4 100%)', isDark: false },
+  { id: 'midnight_slate', name: 'Midnight Slate', value: '#0b1120', previewBg: '#0b1120', isDark: true },
+  { id: 'deep_charcoal', name: 'Deep Charcoal', value: '#111827', previewBg: '#111827', isDark: true },
+  { id: 'cosmos_navy', name: 'Cosmos Navy', value: 'linear-gradient(135deg, #090d1a 0%, #172554 100%)', previewBg: 'linear-gradient(135deg, #090d1a 0%, #172554 100%)', isDark: true },
+  { id: 'obsidian_emerald', name: 'Obsidian Emerald', value: 'linear-gradient(135deg, #090d16 0%, #064e3b 100%)', previewBg: 'linear-gradient(135deg, #090d16 0%, #064e3b 100%)', isDark: true },
+];
+
+/**
+ * Determines whether a hex color or CSS gradient is visually dark so text & icons
+ * automatically maintain high legibility on custom Topbar / Sidebar backgrounds.
+ */
+export function isDarkBackgroundColor(color?: string): boolean {
+  if (!color || !color.trim()) return false;
+  const trimmed = color.trim().toLowerCase();
+
+  // Check preset list first
+  const presetMatch = [...SIDEBAR_BG_PRESETS, ...TOPBAR_BG_PRESETS, ...PAGE_BG_PRESETS].find(
+    (p) => p.value && p.value.toLowerCase() === trimmed
+  );
+  if (presetMatch && typeof presetMatch.isDark === 'boolean') {
+    return presetMatch.isDark;
+  }
+
+  // Extract hex colors from solid hex or gradient strings
+  const hexMatches = trimmed.match(/#([0-9a-f]{3}|[0-9a-f]{6})\b/gi);
+  if (!hexMatches || hexMatches.length === 0) return false;
+
+  let totalLuminance = 0;
+  for (const rawHex of hexMatches) {
+    let hex = rawHex.slice(1);
+    if (hex.length === 3) {
+      hex = hex
+        .split('')
+        .map((c) => c + c)
+        .join('');
+    }
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    // Relative perceived brightness (YIQ / sRGB weighted)
+    totalLuminance += (r * 299 + g * 587 + b * 114) / 1000;
+  }
+  const avgLuminance = totalLuminance / hexMatches.length;
+  return avgLuminance < 145;
+}
+
 export interface AppearanceSettings {
   theme: ThemeMode;
   overallStyle: OverallUiStyle;
@@ -64,10 +198,14 @@ export interface AppearanceSettings {
   customScalePercent: number | null;
   sidebarStyle: SidebarStyle;
   topbarStyle: TopbarStyle;
+  sidebarBgColor: string;
+  topbarBgColor: string;
+  pageBgColor: string;
   cardStyle: CardStyle;
   buttonStyle: ButtonStyle;
   accentColor: AccentColor;
   fontFamily: FontFamily;
+  fontSize: FontSizeOption;
   enableAnimations: boolean;
   highContrast: boolean;
 }
@@ -79,10 +217,14 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   customScalePercent: null,
   sidebarStyle: 'clean_light',
   topbarStyle: 'clean_white',
+  sidebarBgColor: '',
+  topbarBgColor: '',
+  pageBgColor: '',
   cardStyle: 'bordered',
   buttonStyle: 'rounded',
   accentColor: 'blue',
   fontFamily: 'inter',
+  fontSize: 'medium',
   enableAnimations: true,
   highContrast: false,
 };
@@ -120,6 +262,7 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
           ...parsed,
           overallSize: UI_SIZE_PRESETS[parsed?.overallSize as OverallUiSize] ? parsed.overallSize : DEFAULT_APPEARANCE.overallSize,
           fontFamily: FONT_FAMILY_STACKS[parsed?.fontFamily as FontFamily] ? parsed.fontFamily : DEFAULT_APPEARANCE.fontFamily,
+          fontSize: FONT_SIZE_PRESETS[parsed?.fontSize as FontSizeOption] ? parsed.fontSize : DEFAULT_APPEARANCE.fontSize,
         };
         setAppearance(merged);
         applyGlobalStyles(merged);
@@ -136,6 +279,7 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
             ...parsed,
             overallSize: upgradedSize,
             fontFamily: FONT_FAMILY_STACKS[parsed?.fontFamily as FontFamily] ? parsed.fontFamily : DEFAULT_APPEARANCE.fontFamily,
+            fontSize: FONT_SIZE_PRESETS[parsed?.fontSize as FontSizeOption] ? parsed.fontSize : DEFAULT_APPEARANCE.fontSize,
           };
           localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
           setAppearance(migrated);
@@ -175,22 +319,46 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
     root.dataset.uiSize = cfg.overallSize;
     root.dataset.sidebarStyle = cfg.sidebarStyle;
     root.dataset.topbarStyle = cfg.topbarStyle;
+    root.dataset.sidebarCustomBg = cfg.sidebarBgColor ? 'true' : 'false';
+    root.dataset.topbarCustomBg = cfg.topbarBgColor ? 'true' : 'false';
+    root.dataset.pageCustomBg = cfg.pageBgColor ? 'true' : 'false';
     root.dataset.cardStyle = cfg.cardStyle;
     root.dataset.buttonStyle = cfg.buttonStyle;
     root.dataset.accent = cfg.accentColor;
     root.dataset.font = cfg.fontFamily;
 
-    // 3. UI Size & Density Scaling (Preset tiers + optional custom percentage slider 80%-130%)
+    if (cfg.sidebarBgColor) {
+      root.style.setProperty('--erp-sidebar-bg', cfg.sidebarBgColor);
+    } else {
+      root.style.removeProperty('--erp-sidebar-bg');
+    }
+    if (cfg.topbarBgColor) {
+      root.style.setProperty('--erp-topbar-bg', cfg.topbarBgColor);
+    } else {
+      root.style.removeProperty('--erp-topbar-bg');
+    }
+    if (cfg.pageBgColor) {
+      root.style.setProperty('--erp-page-bg', cfg.pageBgColor);
+    } else {
+      root.style.removeProperty('--erp-page-bg');
+    }
+
+    // 3. UI Size, Density & Font Size Scaling (Preset tiers + optional custom percentage slider 80%-130% + Font Size)
     const preset = UI_SIZE_PRESETS[cfg.overallSize] || UI_SIZE_PRESETS.roomy;
+    const fontSizePreset = FONT_SIZE_PRESETS[cfg.fontSize] || FONT_SIZE_PRESETS.medium;
     const clampedCustom =
       typeof cfg.customScalePercent === 'number' && !Number.isNaN(cfg.customScalePercent)
         ? Math.min(130, Math.max(80, Math.round(cfg.customScalePercent)))
         : null;
     const effectiveRatio = clampedCustom !== null ? clampedCustom / 100 : preset.ratio;
-    const effectiveFontPx = Number((16 * effectiveRatio).toFixed(2));
+    const effectiveFontPx = Number(
+      Math.min(24, Math.max(12, 16 * effectiveRatio * fontSizePreset.scale)).toFixed(2)
+    );
     const effectiveDensityGap = clampedCustom !== null ? Number(effectiveRatio.toFixed(2)) : preset.densityGap;
 
     root.style.fontSize = `${effectiveFontPx}px`;
+    root.dataset.fontSize = cfg.fontSize;
+    root.style.setProperty('--erp-font-size-scale', String(fontSizePreset.scale));
     root.style.setProperty('--erp-scale-ratio', effectiveRatio.toFixed(2));
     root.style.setProperty('--erp-density-gap', String(effectiveDensityGap));
     root.dataset.uiDensity =

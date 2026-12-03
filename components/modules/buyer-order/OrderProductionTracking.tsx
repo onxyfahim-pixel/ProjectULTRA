@@ -50,7 +50,7 @@ import {
 interface OrderProductionTrackingProps {
   orderId: string;
   orderNumber: string;
-  currentStatus: 'PLANNED' | 'CUTTING' | 'SEWING' | 'PACKING' | 'READY_AUDIT' | 'SHIPPED';
+  currentStatus: 'PLANNED' | 'CUTTING' | 'SEWING' | 'PACKING' | 'READY_AUDIT' | 'FINAL_AUDIT_PASS' | 'SHIPPED';
   orderQuantity: number;
   stagesData?: ProductionStageDetail[];
   wipRecord?: BuyerOrderWIPRecord;
@@ -245,7 +245,8 @@ export function OrderProductionTracking({
     SEWING: 3,
     PACKING: 4,
     READY_AUDIT: 5,
-    SHIPPED: 6,
+    FINAL_AUDIT_PASS: 6,
+    SHIPPED: 7,
   };
 
   const handleOpenEditStage = (stageObj: ProductionStageDetail) => {
@@ -270,7 +271,8 @@ export function OrderProductionTracking({
         CUTTING: 'SEWING',
         SEWING: 'PACKING',
         PACKING: 'READY_AUDIT',
-        READY_AUDIT: 'SHIPPED',
+        READY_AUDIT: 'FINAL_AUDIT_PASS',
+        FINAL_AUDIT_PASS: 'SHIPPED',
       };
       if (nextMap[selectedStageForEdit.stage]) {
         onUpdateStages?.(updated, nextMap[selectedStageForEdit.stage]);

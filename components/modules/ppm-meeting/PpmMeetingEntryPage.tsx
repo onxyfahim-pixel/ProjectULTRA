@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   ArrowLeft,
   Save,
@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import {
   PpmMeetingItem,
+  PpmCombinedOrderItem,
   PpmStatus,
   PpmChecklistItem,
   PpmAttendee,
@@ -50,10 +51,19 @@ import {
 import { trackEntityCreate, trackEntityUpdate } from '@/lib/services/audit-trail-service';
 import { useErpAuth } from '@/hooks/use-erp-auth';
 import { NotificationService } from '@/lib/notifications/notification-service';
+import {
+  collectPoNumbersFromPpm,
+  collectOrderIdsFromPpm,
+  filterEligibleOrdersForPpm,
+  findPpmPassedMeetingForPo,
+  getCachedPpmMeetingsSafe,
+  isOrderPpmGatePassed,
+} from '@/lib/utils/order-lifecycle-utils';
 
 interface PpmMeetingEntryPageProps {
   initialMeeting?: PpmMeetingItem | null;
   orders?: BuyerOrder[];
+  existingMeetings?: PpmMeetingItem[];
   onSave: (meeting: PpmMeetingItem) => void;
   onCancel: () => void;
   showToast: (msg: string) => void;
@@ -62,6 +72,7 @@ interface PpmMeetingEntryPageProps {
 export function PpmMeetingEntryPage({
   initialMeeting,
   orders = [],
+  existingMeetings,
   onSave,
   onCancel,
   showToast,
@@ -138,17 +149,62 @@ export function PpmMeetingEntryPage({
     initialMeeting?.riskLevel || 'LOW'
   );
 
-  // Form State: Linked Order Context
-  const [selectedOrderId, setSelectedOrderId] = useState<string>(initialMeeting?.orderId || '');
-  const [poNumber, setPoNumber] = useState(initialMeeting?.poNumber || 'PO-9842');
-  const [buyerName, setBuyerName] = useState(initialMeeting?.buyerName || 'H&M Hennes & Mauritz');
-  const [brand, setBrand] = useState(initialMeeting?.brand || 'H&M Basic Essentials');
-  const [styleNumber, setStyleNumber] = useState(initialMeeting?.styleNumber || 'HM-TS-2026');
-  const [productName, setProductName] = useState(
-    initialMeeting?.productName || 'Organic Combed Cotton Crewneck T-Shirt (180 GSM)'
+  // Form State: Linked Order Context (Single or Combined Multi-PO)
+  const initialCombinedOrders: PpmCombinedOrderItem[] = useMemo(() => {
+    if (initialMeeting?.combinedOrders && initialMeeting.combinedOrders.length > 0) {
+      return initialMeeting.combinedOrders;
+    }
+    if (initialMeeting) {
+      const pos = collectPoNumbersFromPpm(initialMeeting);
+      if (pos.length > 1) {
+        const avgQty = Math.round((initialMeeting.orderQuantity || 0) / pos.length);
+        return pos.map((po, idx) => ({
+          orderId: idx === 0 ? initialMeeting.orderId : undefined,
+          poNumber: po,
+          buyerName: initialMeeting.buyerName,
+          brand: initialMeeting.brand,
+          styleNumber: initialMeeting.styleNumber,
+          productName: initialMeeting.productName,
+          orderQuantity: avgQty,
+          fobPrice: initialMeeting.fobPrice,
+          shipDate: initialMeeting.shipDate,
+          plannedProductionStartDate: initialMeeting.plannedProductionStartDate,
+        }));
+      }
+      if (pos.length === 1) {
+        return [
+          {
+            orderId: initialMeeting.orderId,
+            poNumber: pos[0],
+            buyerName: initialMeeting.buyerName,
+            brand: initialMeeting.brand,
+            styleNumber: initialMeeting.styleNumber,
+            productName: initialMeeting.productName,
+            orderQuantity: initialMeeting.orderQuantity || 0,
+            fobPrice: initialMeeting.fobPrice,
+            shipDate: initialMeeting.shipDate,
+            plannedProductionStartDate: initialMeeting.plannedProductionStartDate,
+          },
+        ];
+      }
+    }
+    return [];
+  }, [initialMeeting]);
+
+  const [isCombinedPpm, setIsCombinedPpm] = useState<boolean>(
+    Boolean(initialMeeting?.isCombinedPpm || initialCombinedOrders.length > 1)
   );
-  const [orderQuantity, setOrderQuantity] = useState<number>(initialMeeting?.orderQuantity || 25000);
-  const [fobPrice, setFobPrice] = useState<number>(initialMeeting?.fobPrice || 4.85);
+  const [combinedOrders, setCombinedOrders] = useState<PpmCombinedOrderItem[]>(
+    initialCombinedOrders
+  );
+  const [selectedOrderId, setSelectedOrderId] = useState<string>(initialMeeting?.orderId || '');
+  const [poNumber, setPoNumber] = useState(initialMeeting?.poNumber || '');
+  const [buyerName, setBuyerName] = useState(initialMeeting?.buyerName || '');
+  const [brand, setBrand] = useState(initialMeeting?.brand || '');
+  const [styleNumber, setStyleNumber] = useState(initialMeeting?.styleNumber || '');
+  const [productName, setProductName] = useState(initialMeeting?.productName || '');
+  const [orderQuantity, setOrderQuantity] = useState<number>(initialMeeting?.orderQuantity || 0);
+  const [fobPrice, setFobPrice] = useState<number>(initialMeeting?.fobPrice || 0);
   const [currency, setCurrency] = useState(initialMeeting?.currency || 'USD');
   const [plannedProductionStartDate, setPlannedProductionStartDate] = useState(
     initialMeeting?.plannedProductionStartDate || new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0]
@@ -158,8 +214,39 @@ export function PpmMeetingEntryPage({
     initialMeeting?.qualityStandard || 'AQL 2.5 Major / 4.0 Minor (Zero Critical)'
   );
   const [productImage, setProductImage] = useState(
-    initialMeeting?.productImage || 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=500&auto=format&fit=crop&q=60'
+    initialMeeting?.productImage || ''
   );
+
+  // All PPM meetings for PPM Gate Pass exclusion
+  const allPpmMeetings = useMemo<PpmMeetingItem[]>(() => {
+    if (Array.isArray(existingMeetings)) return existingMeetings;
+    return getCachedPpmMeetingsSafe();
+  }, [existingMeetings]);
+
+  // Orders eligible for PPM Entry (automatically hides POs whose PPM Gate Status = PASSED in another meeting)
+  const initialKeepOrderIds = useMemo(
+    () => (isEditing ? collectOrderIdsFromPpm(initialMeeting) : []),
+    [isEditing, initialMeeting]
+  );
+  const initialKeepPoNumbers = useMemo(
+    () => (isEditing ? collectPoNumbersFromPpm(initialMeeting) : []),
+    [isEditing, initialMeeting]
+  );
+
+  const eligibleOrders = useMemo<BuyerOrder[]>(() => {
+    return filterEligibleOrdersForPpm(availableOrders, {
+      meetings: allPpmMeetings,
+      excludeMeetingId: isEditing ? meetingId : undefined,
+      keepOrderIds: initialKeepOrderIds,
+      keepPoNumbers: initialKeepPoNumbers,
+    });
+  }, [availableOrders, allPpmMeetings, isEditing, meetingId, initialKeepOrderIds, initialKeepPoNumbers]);
+
+  const hiddenPpmPassedCount = useMemo(() => {
+    return availableOrders.filter((o) =>
+      isOrderPpmGatePassed(o, allPpmMeetings, isEditing ? meetingId : undefined)
+    ).length;
+  }, [availableOrders, allPpmMeetings, isEditing, meetingId]);
 
   // Form State: Attendance Roster
   const [attendance, setAttendance] = useState<PpmAttendee[]>(
@@ -230,36 +317,208 @@ export function PpmMeetingEntryPage({
   const [newActionPriority, setNewActionPriority] = useState<PpmActionPriority>('HIGH');
   const [newActionEvidence, setNewActionEvidence] = useState('');
 
-  // Handle Order Selection from Buyer Orders Module
+  // Sync aggregate meeting fields whenever combined PO rows change
+  const syncAggregatesFromCombinedOrders = (rows: PpmCombinedOrderItem[]) => {
+    const valid = rows.filter((r) => r.poNumber.trim() !== '');
+    if (valid.length === 0) {
+      setSelectedOrderId('');
+      setPoNumber('');
+      setOrderQuantity(0);
+      return;
+    }
+
+    const primary = valid[0];
+    const poList = valid.map((r) => r.poNumber.trim());
+    const uniqueBuyers = Array.from(new Set(valid.map((r) => (r.buyerName || '').trim()).filter(Boolean)));
+    const uniqueBrands = Array.from(new Set(valid.map((r) => (r.brand || '').trim()).filter(Boolean)));
+    const uniqueStyles = Array.from(new Set(valid.map((r) => (r.styleNumber || '').trim()).filter(Boolean)));
+    const totalQty = valid.reduce((sum, r) => sum + (Number(r.orderQuantity) || 0), 0);
+
+    const startDates = valid
+      .map((r) => r.plannedProductionStartDate)
+      .filter((d): d is string => Boolean(d && d.trim()))
+      .sort();
+    const shipDates = valid
+      .map((r) => r.shipDate)
+      .filter((d): d is string => Boolean(d && d.trim()))
+      .sort();
+
+    // Weighted average FOB when available
+    const qtyWithFob = valid.filter((r) => (Number(r.fobPrice) || 0) > 0 && (Number(r.orderQuantity) || 0) > 0);
+    const totalFobValue = qtyWithFob.reduce((s, r) => s + (Number(r.fobPrice) || 0) * (Number(r.orderQuantity) || 0), 0);
+    const totalFobQty = qtyWithFob.reduce((s, r) => s + (Number(r.orderQuantity) || 0), 0);
+    const avgFob = totalFobQty > 0 ? Number((totalFobValue / totalFobQty).toFixed(2)) : Number(primary.fobPrice) || 0;
+
+    setSelectedOrderId(primary.orderId || '');
+    setPoNumber(poList.join(', '));
+    if (uniqueBuyers.length > 0) setBuyerName(uniqueBuyers.join(' / '));
+    if (uniqueBrands.length > 0) setBrand(uniqueBrands.join(', '));
+    if (uniqueStyles.length > 0) setStyleNumber(uniqueStyles.join(', '));
+    setOrderQuantity(totalQty);
+    if (avgFob > 0) setFobPrice(avgFob);
+    if (startDates.length > 0) setPlannedProductionStartDate(startDates[0]);
+    if (shipDates.length > 0) setShipDate(shipDates[0]);
+
+    const firstMatchedOrder = availableOrders.find(
+      (o) => o.id === primary.orderId || o.orderNumber.trim().toLowerCase() === primary.poNumber.trim().toLowerCase()
+    );
+    if (firstMatchedOrder?.qualityStandard) {
+      setQualityStandard(firstMatchedOrder.qualityStandard);
+    }
+    if (firstMatchedOrder?.productImage && !productImage) {
+      setProductImage(firstMatchedOrder.productImage);
+    }
+    if (firstMatchedOrder?.currency) {
+      setCurrency(firstMatchedOrder.currency);
+    }
+
+    if (valid.length > 1) {
+      setProductName(`Combined PPM (${valid.length} POs): ${poList.join(', ')}`);
+      if (!title || title.includes('Pre-Production') || title.includes('Combined PPM')) {
+        setTitle(`Combined Pre-Production Meeting (${valid.length} POs) — ${uniqueBuyers[0] || 'Multi-PO'} (${uniqueStyles.join(', ')})`);
+      }
+    } else {
+      if (primary.productName) setProductName(primary.productName);
+      if (!title || title.includes('Pre-Production') || title.includes('Combined PPM')) {
+        setTitle(`Pre-Production Quality Meeting — ${primary.buyerName || buyerName} (${primary.styleNumber || styleNumber})`);
+      }
+    }
+  };
+
+  // Helper to convert BuyerOrder into PpmCombinedOrderItem
+  const buyerOrderToPpmRow = (ord: BuyerOrder): PpmCombinedOrderItem => ({
+    orderId: ord.id,
+    poNumber: ord.orderNumber,
+    buyerName: ord.buyerName,
+    brand: ord.brand || '',
+    styleNumber: ord.styleNumber,
+    productName: ord.styleDescription || `${ord.styleNumber} Garment`,
+    orderQuantity: Number(ord.orderQuantity) || 0,
+    fobPrice: Number(ord.fobPrice) || 0,
+    shipDate: ord.shipDate || '',
+    plannedProductionStartDate: ord.cuttingStartDate || plannedProductionStartDate,
+  });
+
+  // Handle Single Order Selection from Buyer Orders Module
   const handleSelectOrder = (orderId: string) => {
     setSelectedOrderId(orderId);
-    const ord = availableOrders.find((o) => o.id === orderId || o.orderNumber === orderId);
+    if (!orderId) {
+      setCombinedOrders([]);
+      setPoNumber('');
+      setOrderQuantity(0);
+      return;
+    }
+    const ord = eligibleOrders.find((o) => o.id === orderId || o.orderNumber === orderId);
     if (ord) {
-      setPoNumber(ord.orderNumber);
-      setBuyerName(ord.buyerName);
-      setBrand(ord.brand || '');
-      setStyleNumber(ord.styleNumber);
-      setProductName(ord.styleDescription || `${ord.styleNumber} Garment`);
-      setOrderQuantity(ord.orderQuantity || 0);
-      setFobPrice(ord.fobPrice || 0);
-      setCurrency(ord.currency || 'USD');
-      if (ord.cuttingStartDate) {
-        setPlannedProductionStartDate(ord.cuttingStartDate);
-      }
-      if (ord.shipDate) {
-        setShipDate(ord.shipDate);
-      }
-      if (ord.qualityStandard) {
-        setQualityStandard(ord.qualityStandard);
-      }
-      if (ord.productImage) {
-        setProductImage(ord.productImage);
-      }
-      if (!title || title.includes('Pre-Production')) {
-        setTitle(`Pre-Production Quality Meeting — ${ord.buyerName} (${ord.styleNumber})`);
-      }
+      const row = buyerOrderToPpmRow(ord);
+      setCombinedOrders([row]);
+      setIsCombinedPpm(false);
+      syncAggregatesFromCombinedOrders([row]);
+      if (ord.productImage) setProductImage(ord.productImage);
       showToast(`Linked order ${ord.orderNumber} (${ord.styleNumber}) loaded!`);
     }
+  };
+
+  // Quick Add Active PO into Combined PPM
+  const handleQuickAddOrderToCombined = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const orderId = e.target.value;
+    if (!orderId) return;
+    const ord = eligibleOrders.find((o) => o.id === orderId);
+    if (!ord) return;
+
+    const alreadyExists = combinedOrders.some(
+      (r) =>
+        (r.orderId && r.orderId === ord.id) ||
+        r.poNumber.trim().toLowerCase() === ord.orderNumber.trim().toLowerCase()
+    );
+    if (alreadyExists) {
+      showToast(`PO ${ord.orderNumber} is already added to this PPM.`);
+      return;
+    }
+
+    const row = buyerOrderToPpmRow(ord);
+    // Replace empty placeholder rows or append
+    const cleaned = combinedOrders.filter((r) => r.poNumber.trim() !== '');
+    const nextRows = [...cleaned, row];
+    setCombinedOrders(nextRows);
+    setIsCombinedPpm(nextRows.length > 1);
+    syncAggregatesFromCombinedOrders(nextRows);
+    if (ord.productImage && !productImage) setProductImage(ord.productImage);
+    showToast(`Added PO ${ord.orderNumber} to PPM (${nextRows.length} PO${nextRows.length > 1 ? 's' : ''} combined)!`);
+  };
+
+  // Add blank PO row in Combined mode
+  const handleAddCombinedPoRow = () => {
+    const baseRows: PpmCombinedOrderItem[] =
+      combinedOrders.length > 0
+        ? combinedOrders
+        : poNumber.trim()
+        ? [
+            {
+              orderId: selectedOrderId || undefined,
+              poNumber: poNumber.trim(),
+              buyerName,
+              brand,
+              styleNumber,
+              productName,
+              orderQuantity: Number(orderQuantity) || 0,
+              fobPrice: Number(fobPrice) || 0,
+              shipDate,
+              plannedProductionStartDate,
+            },
+          ]
+        : [];
+
+    const nextRows: PpmCombinedOrderItem[] = [
+      ...baseRows,
+      {
+        poNumber: '',
+        buyerName: baseRows[0]?.buyerName || buyerName || '',
+        brand: baseRows[0]?.brand || brand || '',
+        styleNumber: baseRows[0]?.styleNumber || styleNumber || '',
+        productName: baseRows[0]?.productName || productName || '',
+        orderQuantity: 0,
+        fobPrice: baseRows[0]?.fobPrice || fobPrice || 0,
+        shipDate: baseRows[0]?.shipDate || shipDate || '',
+        plannedProductionStartDate: baseRows[0]?.plannedProductionStartDate || plannedProductionStartDate,
+      },
+    ];
+    setIsCombinedPpm(true);
+    setCombinedOrders(nextRows);
+  };
+
+  // Update a field inside a combined PO row (auto-hydrates if matching eligible BuyerOrder)
+  const handleUpdateCombinedPoRow = (
+    idx: number,
+    field: keyof PpmCombinedOrderItem,
+    value: string | number
+  ) => {
+    const nextRows = combinedOrders.map((row, i) => {
+      if (i !== idx) return row;
+      const updated: PpmCombinedOrderItem = { ...row, [field]: value };
+      if (field === 'poNumber' && typeof value === 'string') {
+        const trimmed = value.trim().toLowerCase();
+        const matched = eligibleOrders.find(
+          (o) => o.orderNumber.trim().toLowerCase() === trimmed || o.id === value
+        );
+        if (matched) {
+          return buyerOrderToPpmRow(matched);
+        }
+      }
+      return updated;
+    });
+    setCombinedOrders(nextRows);
+    syncAggregatesFromCombinedOrders(nextRows);
+  };
+
+  // Remove a PO row from Combined mode
+  const handleRemoveCombinedPoRow = (idx: number) => {
+    const nextRows = combinedOrders.filter((_, i) => i !== idx);
+    setCombinedOrders(nextRows);
+    if (nextRows.length <= 1) {
+      setIsCombinedPpm(false);
+    }
+    syncAggregatesFromCombinedOrders(nextRows);
   };
 
   // Checklist Item Status Change
@@ -401,12 +660,72 @@ export function PpmMeetingEntryPage({
     }
   };
 
-  // Save PPM Meeting with duplicate prevention guard
+  // Save PPM Meeting with duplicate prevention guard & PPM Gate Pass enforcement
   const handleSave = () => {
     if (saveLockRef.current || isSaving) return;
 
-    if (!poNumber.trim() || !styleNumber.trim()) {
-      showToast('Please specify Style Number and PO Number.');
+    // Normalize linked POs (Single or Combined)
+    const normalizedCombinedRows: PpmCombinedOrderItem[] = isCombinedPpm
+      ? combinedOrders.filter((r) => r.poNumber.trim() !== '')
+      : combinedOrders.length === 1 && combinedOrders[0].poNumber.trim() !== ''
+      ? [
+          {
+            ...combinedOrders[0],
+            poNumber: poNumber.trim() || combinedOrders[0].poNumber.trim(),
+            buyerName: buyerName.trim() || combinedOrders[0].buyerName,
+            brand: brand.trim() || combinedOrders[0].brand,
+            styleNumber: styleNumber.trim() || combinedOrders[0].styleNumber,
+            productName: productName.trim() || combinedOrders[0].productName,
+            orderQuantity: Number(orderQuantity) || combinedOrders[0].orderQuantity,
+            fobPrice: Number(fobPrice) || combinedOrders[0].fobPrice,
+            shipDate: shipDate || combinedOrders[0].shipDate,
+            plannedProductionStartDate: plannedProductionStartDate || combinedOrders[0].plannedProductionStartDate,
+          },
+        ]
+      : poNumber.trim()
+      ? poNumber
+          .split(',')
+          .map((p) => p.trim())
+          .filter(Boolean)
+          .map((p, idx) => ({
+            orderId: idx === 0 ? selectedOrderId || undefined : undefined,
+            poNumber: p,
+            buyerName: buyerName.trim(),
+            brand: brand.trim(),
+            styleNumber: styleNumber.trim(),
+            productName: productName.trim(),
+            orderQuantity: idx === 0 ? Number(orderQuantity) || 0 : 0,
+            fobPrice: Number(fobPrice) || 0,
+            shipDate: shipDate || undefined,
+            plannedProductionStartDate,
+          }))
+      : [];
+
+    const poNumbersList = Array.from(
+      new Set(normalizedCombinedRows.map((r) => r.poNumber.trim()).filter(Boolean))
+    );
+
+    if (poNumbersList.length === 0 || !styleNumber.trim()) {
+      showToast('Please select or enter at least one PO Number and Style Number.');
+      setEntryTab('order');
+      return;
+    }
+
+    // Hard check: block any PO that has already PASSED PPM Gate in another PPM meeting
+    const blockedPos: string[] = [];
+    poNumbersList.forEach((po) => {
+      const passedInOther = findPpmPassedMeetingForPo(
+        po,
+        allPpmMeetings,
+        isEditing ? meetingId : undefined
+      );
+      if (passedInOther) {
+        blockedPos.push(`${po} (Passed in ${passedInOther.meetingCode})`);
+      }
+    });
+
+    if (blockedPos.length > 0) {
+      showToast(`Cannot include PO(s) that already passed PPM Gate: ${blockedPos.join(', ')}`);
       setEntryTab('order');
       return;
     }
@@ -414,10 +733,20 @@ export function PpmMeetingEntryPage({
     saveLockRef.current = true;
     setIsSaving(true);
 
+    const isMultiPo = poNumbersList.length > 1;
+    const finalTotalQty = isMultiPo
+      ? normalizedCombinedRows.reduce((s, r) => s + (Number(r.orderQuantity) || 0), 0) || Number(orderQuantity) || 0
+      : Number(orderQuantity) || 0;
+    const joinedPoStr = poNumbersList.join(', ');
+
     const meetingPayload: PpmMeetingItem = {
       id: meetingId,
       meetingCode,
-      title: title.trim() || `Pre-Production Meeting — ${buyerName} (${styleNumber})`,
+      title:
+        title.trim() ||
+        (isMultiPo
+          ? `Combined Pre-Production Meeting (${poNumbersList.length} POs) — ${buyerName} (${styleNumber})`
+          : `Pre-Production Meeting — ${buyerName} (${styleNumber})`),
       meetingDate,
       meetingTime,
       durationMinutes,
@@ -426,13 +755,16 @@ export function PpmMeetingEntryPage({
       scribeName,
       status,
       riskLevel,
-      orderId: selectedOrderId || undefined,
-      poNumber: poNumber.trim(),
+      orderId: normalizedCombinedRows[0]?.orderId || selectedOrderId || undefined,
+      poNumber: joinedPoStr,
+      poNumbers: poNumbersList,
+      isCombinedPpm: isMultiPo,
+      combinedOrders: normalizedCombinedRows,
       buyerName: buyerName.trim(),
       brand: brand.trim(),
       styleNumber: styleNumber.trim(),
       productName: productName.trim(),
-      orderQuantity: Number(orderQuantity) || 0,
+      orderQuantity: finalTotalQty,
       fobPrice: Number(fobPrice) || 0,
       currency,
       plannedProductionStartDate,
@@ -459,7 +791,7 @@ export function PpmMeetingEntryPage({
         entity: 'PpmMeeting',
         entityId: meetingPayload.id,
         entityCode: meetingPayload.meetingCode,
-        moduleName: 'PPM Meeting Management',
+        moduleName: 'Pre-Production Meeting (PPM)',
         oldRecord: initialMeeting || undefined,
         newRecord: meetingPayload,
         user: {
@@ -468,14 +800,14 @@ export function PpmMeetingEntryPage({
           role: user?.role,
           avatarUrl: user?.avatarUrl,
         },
-        details: `Updated PPM meeting ${meetingPayload.meetingCode} for style ${meetingPayload.styleNumber} (${meetingPayload.status})`,
+        details: `Updated PPM ${meetingPayload.meetingCode} for style ${meetingPayload.styleNumber} (${meetingPayload.status})`,
       });
     } else {
       trackEntityCreate({
         entity: 'PpmMeeting',
         entityId: meetingPayload.id,
         entityCode: meetingPayload.meetingCode,
-        moduleName: 'PPM Meeting Management',
+        moduleName: 'Pre-Production Meeting (PPM)',
         recordData: meetingPayload,
         user: {
           id: user?.id,
@@ -489,7 +821,7 @@ export function PpmMeetingEntryPage({
       // Dispatch real alert notification
       NotificationService.triggerAlert({
         alertTypeId: 'ppm_meeting_scheduled',
-        title: `PPM Meeting Scheduled — ${meetingPayload.styleNumber}`,
+        title: `PPM Scheduled — ${meetingPayload.styleNumber}`,
         message: `Pre-Production Meeting ${meetingPayload.meetingCode} registered for Buyer ${meetingPayload.buyerName} PO ${meetingPayload.poNumber} (${meetingPayload.orderQuantity.toLocaleString()} pcs). Planned start: ${meetingPayload.plannedProductionStartDate}.`,
         module: 'ppm_meeting',
         severity: 'info',
@@ -547,7 +879,7 @@ export function PpmMeetingEntryPage({
               </span>
             </div>
             <h2 className="text-base font-bold text-slate-900 dark:text-white mt-1">
-              {isEditing ? `Edit PPM Meeting — Style #${styleNumber}` : 'Log New Pre-Production Quality Meeting (PPM)'}
+              {isEditing ? `Edit PPM — Style #${styleNumber}` : 'Log New Pre-Production Meeting (PPM)'}
             </h2>
           </div>
         </div>
@@ -646,65 +978,347 @@ export function PpmMeetingEntryPage({
       {/* SECTION 1: ORDER & MEETING INFORMATION */}
       {entryTab === 'order' && (
         <div className="space-y-6">
-          {/* Linked Order Module Selector */}
+          {/* Linked Order Module Selector (Single PO or Combined Multi-PO) */}
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-blue-200 dark:border-blue-900/50 p-5 shadow-xs space-y-4 bg-gradient-to-br from-white to-blue-50/20 dark:from-slate-900 dark:to-blue-950/20">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-300 flex items-center justify-center font-bold">
+                <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-300 flex items-center justify-center font-bold shrink-0">
                   <ShoppingBag className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Link to Buyer &amp; Order Module
-                  </h3>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Link to Buyer &amp; Order Module
+                    </h3>
+                    {isCombinedPpm && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                        ⚡ Combined PPM ({combinedOrders.filter((r) => r.poNumber.trim()).length || combinedOrders.length} POs)
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Select an active style or PO to automatically link Buyer, Style, Product, Qty, and Planned Bulk Start Date.
+                    Select one PO or combine multiple active POs into one PPM session. POs that already passed PPM Gate are automatically hidden.
                   </p>
                 </div>
               </div>
 
-              {availableOrders.length > 0 && (
+              <div className="flex items-center gap-2 flex-wrap">
+                {/* Single vs Combined Mode Toggle */}
+                <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCombinedPpm(false);
+                      if (combinedOrders.length > 1) {
+                        const first = [combinedOrders[0]];
+                        setCombinedOrders(first);
+                        syncAggregatesFromCombinedOrders(first);
+                      }
+                    }}
+                    className={`px-3 py-1 rounded-md font-semibold transition-all cursor-pointer ${
+                      !isCombinedPpm
+                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    Single PO
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCombinedPpm(true);
+                      if (combinedOrders.length <= 1) {
+                        handleAddCombinedPoRow();
+                      }
+                    }}
+                    className={`px-3 py-1 rounded-md font-semibold transition-all cursor-pointer flex items-center gap-1 ${
+                      isCombinedPpm
+                        ? 'bg-indigo-600 text-white shadow-2xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <span>Combine Multiple POs</span>
+                    <span className="text-[10px] bg-white/20 px-1.5 py-0.2 rounded-full">
+                      {combinedOrders.filter((r) => r.poNumber.trim()).length || combinedOrders.length}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Eligible / Hidden Passed Counter Badges */}
                 <span className="text-[11px] font-mono text-blue-700 dark:text-blue-300 bg-blue-100 dark:bg-blue-950 px-2.5 py-1 rounded-lg">
-                  {availableOrders.length} Orders Available in Database
+                  {eligibleOrders.length} Eligible PO{eligibleOrders.length === 1 ? '' : 's'}
                 </span>
-              )}
+                {hiddenPpmPassedCount > 0 && (
+                  <span
+                    className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-2.5 py-1 rounded-lg"
+                    title="Orders with PPM Gate Status = PASSED are automatically excluded from new PPM entries"
+                  >
+                    ✓ {hiddenPpmPassedCount} PPM Passed (Hidden)
+                  </span>
+                )}
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
-              <div className="md:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Select Order / Style / PO from Order Module
-                </label>
-                <select
-                  value={selectedOrderId}
-                  onChange={(e) => handleSelectOrder(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-blue-500/20 focus:outline-none font-medium cursor-pointer"
-                >
-                  <option value="">-- Choose Order to Auto-Fill &amp; Link --</option>
-                  {availableOrders.map((ord) => (
-                    <option key={ord.id} value={ord.id}>
-                      {ord.orderNumber} • {ord.buyerName} — {ord.styleNumber} ({ord.styleDescription || 'Garment'}, {ord.orderQuantity?.toLocaleString()} pcs)
+            {/* COMBINED MULTI-PO SECTION */}
+            {isCombinedPpm ? (
+              <div className="space-y-3 bg-indigo-50/40 dark:bg-indigo-950/20 p-4 rounded-xl border border-indigo-200/80 dark:border-indigo-900/60">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div>
+                    <h4 className="text-xs font-bold text-indigo-950 dark:text-indigo-200 flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                      <span>Combined Purchase Orders in this PPM</span>
+                    </h4>
+                    <p className="text-[11px] text-indigo-700 dark:text-indigo-300/80 mt-0.5">
+                      Add multiple active POs into a single Pre-Production Meeting. When this PPM Gate Status is set to <strong>PASSED</strong>, all linked POs below will be locked out of future PPM entries.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 flex-wrap shrink-0">
+                    {eligibleOrders.length > 0 && (
+                      <select
+                        value=""
+                        onChange={handleQuickAddOrderToCombined}
+                        className="px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-900 border border-indigo-300 dark:border-indigo-700 font-semibold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+                      >
+                        <option value="">+ Quick Add Active PO...</option>
+                        {eligibleOrders
+                          .filter(
+                            (o) =>
+                              !combinedOrders.some(
+                                (co) =>
+                                  (co.orderId && co.orderId === o.id) ||
+                                  co.poNumber.trim().toLowerCase() === o.orderNumber.trim().toLowerCase()
+                              )
+                          )
+                          .map((o) => (
+                            <option key={o.id} value={o.id}>
+                              + {o.orderNumber} • {o.buyerName} — {o.styleNumber} ({o.orderQuantity.toLocaleString()} pcs)
+                            </option>
+                          ))}
+                      </select>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={handleAddCombinedPoRow}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-2xs transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add PO Row</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Combined POs Table */}
+                <div className="overflow-x-auto bg-white dark:bg-slate-900 rounded-xl border border-indigo-200 dark:border-indigo-900 shadow-2xs">
+                  <datalist id="ppm-eligible-po-datalist">
+                    {eligibleOrders.map((o) => (
+                      <option key={o.id} value={o.orderNumber}>
+                        {o.buyerName} — {o.styleNumber} ({o.orderQuantity.toLocaleString()} pcs)
+                      </option>
+                    ))}
+                  </datalist>
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-indigo-50/70 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-200 border-b border-indigo-200 dark:border-indigo-900 font-semibold">
+                        <th className="py-2 px-3 w-9 text-center">#</th>
+                        <th className="py-2 px-3 min-w-[155px]">Purchase Order (PO#)</th>
+                        <th className="py-2 px-3 min-w-[130px]">Buyer</th>
+                        <th className="py-2 px-3 min-w-[120px]">Style #</th>
+                        <th className="py-2 px-3 w-28">Order Qty</th>
+                        <th className="py-2 px-3 w-32">Planned Start</th>
+                        <th className="py-2 px-3 w-32">Ship Date</th>
+                        <th className="py-2 px-2 text-center w-12">Del</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {combinedOrders.map((row, idx) => (
+                        <tr key={idx} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors">
+                          <td className="py-2 px-3 font-bold text-slate-400 text-center">{idx + 1}</td>
+                          <td className="py-2 px-3">
+                            <input
+                              type="text"
+                              list="ppm-eligible-po-datalist"
+                              value={row.poNumber}
+                              onChange={(e) => handleUpdateCombinedPoRow(idx, 'poNumber', e.target.value)}
+                              placeholder="Select or type PO#..."
+                              className="w-full px-2.5 py-1 text-xs font-mono font-bold text-indigo-700 dark:text-indigo-300 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded focus:bg-white dark:focus:bg-slate-900 focus:ring-1 focus:ring-indigo-500"
+                            />
+                          </td>
+                          <td className="py-2 px-3">
+                            <input
+                              type="text"
+                              value={row.buyerName || ''}
+                              onChange={(e) => handleUpdateCombinedPoRow(idx, 'buyerName', e.target.value)}
+                              placeholder="Buyer"
+                              className="w-full px-2.5 py-1 text-xs font-medium text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded focus:bg-white dark:focus:bg-slate-900 focus:ring-1 focus:ring-indigo-500"
+                            />
+                          </td>
+                          <td className="py-2 px-3">
+                            <input
+                              type="text"
+                              value={row.styleNumber || ''}
+                              onChange={(e) => handleUpdateCombinedPoRow(idx, 'styleNumber', e.target.value)}
+                              placeholder="Style #"
+                              className="w-full px-2.5 py-1 text-xs font-mono text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded focus:bg-white dark:focus:bg-slate-900 focus:ring-1 focus:ring-indigo-500"
+                            />
+                          </td>
+                          <td className="py-2 px-3">
+                            <input
+                              type="number"
+                              min="0"
+                              value={row.orderQuantity}
+                              onChange={(e) =>
+                                handleUpdateCombinedPoRow(idx, 'orderQuantity', parseInt(e.target.value, 10) || 0)
+                              }
+                              className="w-full px-2.5 py-1 text-xs font-mono font-bold text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded focus:bg-white dark:focus:bg-slate-900 focus:ring-1 focus:ring-indigo-500"
+                            />
+                          </td>
+                          <td className="py-2 px-3">
+                            <input
+                              type="date"
+                              value={row.plannedProductionStartDate || ''}
+                              onChange={(e) =>
+                                handleUpdateCombinedPoRow(idx, 'plannedProductionStartDate', e.target.value)
+                              }
+                              className="w-full px-2 py-1 text-xs font-mono text-emerald-700 dark:text-emerald-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded focus:bg-white dark:focus:bg-slate-900"
+                            />
+                          </td>
+                          <td className="py-2 px-3">
+                            <input
+                              type="date"
+                              value={row.shipDate || ''}
+                              onChange={(e) => handleUpdateCombinedPoRow(idx, 'shipDate', e.target.value)}
+                              className="w-full px-2 py-1 text-xs font-mono text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded focus:bg-white dark:focus:bg-slate-900"
+                            />
+                          </td>
+                          <td className="py-2 px-2 text-center">
+                            <button
+                              type="button"
+                              disabled={combinedOrders.length <= 1}
+                              onClick={() => handleRemoveCombinedPoRow(idx)}
+                              className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded disabled:opacity-30 cursor-pointer"
+                              title="Remove PO from Combined PPM"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+
+                  {/* Combined Totals Footer */}
+                  <div className="bg-indigo-50/50 dark:bg-indigo-950/40 px-4 py-2.5 border-t border-indigo-200 dark:border-indigo-900 flex flex-col sm:flex-row sm:items-center justify-between text-xs gap-2">
+                    <span className="font-semibold text-indigo-900 dark:text-indigo-200">
+                      Combined PPM Aggregate Summary ({combinedOrders.filter((r) => r.poNumber.trim()).length} Active POs):
+                    </span>
+                    <div className="flex items-center gap-4 font-mono font-bold text-indigo-950 dark:text-indigo-100">
+                      <span>
+                        Total Qty:{' '}
+                        <span className="text-emerald-700 dark:text-emerald-400 text-sm">
+                          {orderQuantity.toLocaleString()} pcs
+                        </span>
+                      </span>
+                      {plannedProductionStartDate && (
+                        <>
+                          <span>•</span>
+                          <span>
+                            Earliest Bulk Start:{' '}
+                            <span className="text-blue-700 dark:text-blue-300">{plannedProductionStartDate}</span>
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Risk Level selector alongside Combined mode */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+                  <div className="md:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Combined Product / Style Scope Description
+                    </label>
+                    <input
+                      type="text"
+                      value={productName}
+                      onChange={(e) => setProductName(e.target.value)}
+                      placeholder="e.g. Combined PPM for Spring Knitwear Program (3 POs)"
+                      className="w-full px-3.5 py-2 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none font-medium"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Gate Risk Assessment Level
+                    </label>
+                    <select
+                      value={riskLevel}
+                      onChange={(e) => setRiskLevel(e.target.value as any)}
+                      className="w-full px-3.5 py-2 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-blue-500/20 focus:outline-none font-semibold cursor-pointer"
+                    >
+                      <option value="LOW">LOW RISK — Standard Basic Silhouette</option>
+                      <option value="MEDIUM">MEDIUM RISK — Fabric Skew / Critical Seams</option>
+                      <option value="HIGH">HIGH RISK — Complex Styling / Tight Tolerance</option>
+                      <option value="CRITICAL">CRITICAL RISK — New Fabric / High Washing Shade Hazard</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+                <div className="md:col-span-2">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Select Active Order / Style / PO from Order Module
+                    </label>
+                    {eligibleOrders.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsCombinedPpm(true);
+                          handleAddCombinedPoRow();
+                        }}
+                        className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                      >
+                        + Need multiple POs in this PPM?
+                      </button>
+                    )}
+                  </div>
+                  <select
+                    value={selectedOrderId}
+                    onChange={(e) => handleSelectOrder(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-blue-500/20 focus:outline-none font-medium cursor-pointer"
+                  >
+                    <option value="">
+                      {eligibleOrders.length > 0
+                        ? '-- Choose Eligible PO to Auto-Fill & Link --'
+                        : '-- All active POs have already passed PPM Gate --'}
                     </option>
-                  ))}
-                </select>
-              </div>
+                    {eligibleOrders.map((ord) => (
+                      <option key={ord.id} value={ord.id}>
+                        {ord.orderNumber} • {ord.buyerName} — {ord.styleNumber} ({ord.styleDescription || 'Garment'}, {ord.orderQuantity?.toLocaleString()} pcs)
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Gate Risk Assessment Level
-                </label>
-                <select
-                  value={riskLevel}
-                  onChange={(e) => setRiskLevel(e.target.value as any)}
-                  className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-blue-500/20 focus:outline-none font-semibold cursor-pointer"
-                >
-                  <option value="LOW">LOW RISK — Standard Basic Silhouette</option>
-                  <option value="MEDIUM">MEDIUM RISK — Fabric Skew / Critical Seams</option>
-                  <option value="HIGH">HIGH RISK — Complex Styling / Tight Tolerance</option>
-                  <option value="CRITICAL">CRITICAL RISK — New Fabric / High Washing Shade Hazard</option>
-                </select>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Gate Risk Assessment Level
+                  </label>
+                  <select
+                    value={riskLevel}
+                    onChange={(e) => setRiskLevel(e.target.value as any)}
+                    className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-blue-500/20 focus:outline-none font-semibold cursor-pointer"
+                  >
+                    <option value="LOW">LOW RISK — Standard Basic Silhouette</option>
+                    <option value="MEDIUM">MEDIUM RISK — Fabric Skew / Critical Seams</option>
+                    <option value="HIGH">HIGH RISK — Complex Styling / Tight Tolerance</option>
+                    <option value="CRITICAL">CRITICAL RISK — New Fabric / High Washing Shade Hazard</option>
+                  </select>
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Linked Data Preview Card */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
@@ -729,20 +1343,28 @@ export function PpmMeetingEntryPage({
               </div>
 
               <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">PO Number</span>
+                <span className="text-[10px] text-slate-400 uppercase font-bold block">
+                  {isCombinedPpm ? 'Combined POs' : 'PO Number'}
+                </span>
                 <input
                   type="text"
                   value={poNumber}
+                  readOnly={isCombinedPpm}
                   onChange={(e) => setPoNumber(e.target.value)}
-                  className="w-full font-mono font-bold text-slate-800 dark:text-slate-200 bg-transparent border-none p-0 focus:outline-none"
+                  placeholder="PO#"
+                  title={poNumber}
+                  className="w-full font-mono font-bold text-slate-800 dark:text-slate-200 bg-transparent border-none p-0 focus:outline-none truncate"
                 />
               </div>
 
               <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">Order Qty (pcs)</span>
+                <span className="text-[10px] text-slate-400 uppercase font-bold block">
+                  {isCombinedPpm ? 'Total Combined Qty' : 'Order Qty (pcs)'}
+                </span>
                 <input
                   type="number"
                   value={orderQuantity}
+                  readOnly={isCombinedPpm}
                   onChange={(e) => setOrderQuantity(Number(e.target.value))}
                   className="w-full font-bold text-slate-800 dark:text-slate-200 bg-transparent border-none p-0 focus:outline-none"
                 />
@@ -774,7 +1396,7 @@ export function PpmMeetingEntryPage({
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs space-y-4">
             <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Calendar className="w-4 h-4 text-blue-600" />
-              PPM Meeting Session Details
+              PPM Session Details
             </h3>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
@@ -797,7 +1419,11 @@ export function PpmMeetingEntryPage({
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value as any)}
-                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-bold text-slate-900 dark:text-white"
+                  className={`w-full px-3 py-2 rounded-xl border font-bold ${
+                    status === 'PASSED'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-400 text-emerald-800 dark:text-emerald-300'
+                      : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white'
+                  }`}
                 >
                   <option value="SCHEDULED">SCHEDULED — Awaiting Convening</option>
                   <option value="IN_PROGRESS">IN PROGRESS — In-Session Review</option>
@@ -806,6 +1432,12 @@ export function PpmMeetingEntryPage({
                   <option value="ACTIONS_PENDING">ACTIONS PENDING — Pending Critical Action</option>
                   <option value="REJECTED">REJECTED — Re-PPM Required</option>
                 </select>
+                {status === 'PASSED' && (
+                  <p className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 mt-1 flex items-center gap-1">
+                    <CheckCircle2 className="w-3 h-3 shrink-0" />
+                    <span>All linked PO(s) will be hidden from future PPM entries once saved.</span>
+                  </p>
+                )}
               </div>
 
               <div>

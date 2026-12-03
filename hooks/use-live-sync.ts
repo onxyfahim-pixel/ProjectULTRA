@@ -49,6 +49,10 @@ export function useLiveSync(onEventReceived?: (event: RealTimeEvent) => void): L
             if (modEvent.moduleKey === 'sub_suppliers') {
               window.dispatchEvent(new CustomEvent('erp_sub_suppliers_updated', { detail: modEvent.data }));
             }
+            if (modEvent.moduleKey === 'production_defects' && Array.isArray(modEvent.data)) {
+              localStorage.setItem('erp_production_defects', JSON.stringify(modEvent.data));
+              window.dispatchEvent(new Event('erp_production_defects_updated'));
+            }
             if (modEvent.moduleKey === 'system_settings' && modEvent.data && !Array.isArray(modEvent.data)) {
               localStorage.setItem('garments_erp_general_settings', JSON.stringify(modEvent.data));
               window.dispatchEvent(new CustomEvent('erp_general_settings_updated', { detail: modEvent.data }));

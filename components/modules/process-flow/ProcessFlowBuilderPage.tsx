@@ -85,7 +85,7 @@ function buildStarterBlueprint(kind: BlueprintKey): {
           inputMaterials: 'Golden PP Sample, Measurement Spec, Critical Ops Sheet',
           transformation: 'Conduct line supervisor & operator briefing on critical stitch specs',
           qualityGate: 'Signed PPM Line Readiness Checklist',
-          standardTool: 'PPM Meeting Board',
+          standardTool: 'PPM Board',
           leadTimeHours: 1,
           responsibleRole: 'Floor QA In-Charge',
           criticalGate: true,

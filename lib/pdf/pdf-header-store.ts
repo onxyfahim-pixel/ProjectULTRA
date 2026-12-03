@@ -194,7 +194,7 @@ export const DEFAULT_MODULE_HEADER_CONFIGS: ModuleHeaderDefinition[] = [
   },
   {
     key: 'ppm_meeting',
-    name: 'PPM Meeting Management',
+    name: 'Pre-Production Meeting (PPM)',
     category: 'Quality Management',
     department: 'Quality Assurance & Technical Pre-Production',
     defaultRegisterTitle: 'PRE-PRODUCTION MEETING (PPM) MASTER REGISTER',

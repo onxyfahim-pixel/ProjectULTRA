@@ -157,9 +157,18 @@ export function InspectionSingleExportModal({
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block">Auditor:</span>
+                <span className="text-slate-400 block">Inspector:</span>
                 <span className="font-semibold text-slate-800 truncate block">
-                  {record.inspectorName?.split('(')[0] || 'QC Auditor'}
+                  {record.inspectorName || 'Not Specified'}
+                </span>
+                <span
+                  className={`inline-block mt-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold border ${
+                    record.inspectionBy === 'THIRD_PARTY'
+                      ? 'bg-purple-50 text-purple-700 border-purple-200'
+                      : 'bg-sky-50 text-sky-700 border-sky-200'
+                  }`}
+                >
+                  {record.inspectionBy === 'THIRD_PARTY' ? 'Third Party' : 'Self Inspection'}
                 </span>
               </div>
             </div>

@@ -278,7 +278,7 @@ export const MODULE_ALERT_CATALOG: ModuleAlertDefinition[] = [
     name: 'New Pre-Production (PPM) Meeting Scheduled',
     module: 'ppm_meeting',
     category: 'QUALITY_QC',
-    description: 'Notifies merchandising, QA, production, and IE floor teams when a PPM meeting is convened for an upcoming bulk order.',
+    description: 'Notifies merchandising, QA, production, and IE floor teams when a PPM is convened for an upcoming bulk order.',
     defaultSeverity: 'info',
     defaultRoles: ['Super Admin', 'QC Manager', 'Inspector', 'Viewer'],
   },

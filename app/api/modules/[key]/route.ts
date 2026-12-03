@@ -34,7 +34,9 @@ export async function GET(
     if (RESTRICTED_ADMIN_MODULE_KEYS.has(key) && !isAdminRole(user.role) && !user.isSuperAdmin) {
       return NextResponse.json({ success: false, error: 'Forbidden: Admin access required.' }, { status: 403 });
     }
-    const data = erpStore.getModuleData(key, null);
+    const defaultFallback =
+      key === 'inventory_receive_records' || key === 'inventory_issue_records' ? [] : null;
+    const data = erpStore.getModuleData(key, defaultFallback);
     return NextResponse.json({
       success: true,
       moduleKey: key,

@@ -7,6 +7,7 @@ import { getProductionUnits, getProductionLines, getProductionSections, getProdu
 import { ProductionUnit, ProductionLine, ProductionSection, ProductionFloor } from '@/lib/types/production-management';
 import { BuyerOrder } from '@/lib/types/modules';
 import { getSectionTargetForOrder } from '@/lib/utils/section-target-utils';
+import { filterActiveOrdersForEntry } from '@/lib/utils/order-lifecycle-utils';
 
 interface AddProductionOrderModalProps {
   isOpen: boolean;
@@ -159,7 +160,7 @@ export function AddProductionOrderModal({
   const set = (field: keyof NewProductionOrderData, value: any) =>
     setForm((prev) => ({ ...prev, [field]: value }));
 
-  // Available Buyer Orders (strictly from live Order module)
+  // Available Buyer Orders (strictly from live Order module, excludes Final-Audit-Passed / Shipped POs)
   const [availableBuyerOrders, setAvailableBuyerOrders] = useState<BuyerOrder[]>(() => {
     if (typeof window !== 'undefined') {
       if (localStorage.getItem('erp_zero_state') === 'true') return [];
@@ -169,14 +170,18 @@ export function AddProductionOrderModal({
           localStorage.getItem('erp_buyer_orders');
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed)) return parsed;
+          if (Array.isArray(parsed)) {
+            return filterActiveOrdersForEntry(parsed, {
+              keepPoNumber: orderToEdit?.orderNumber,
+            });
+          }
         }
       } catch {}
     }
     return [];
   });
 
-  // Keep live orders updated immediately across modules
+  // Keep live orders updated immediately across modules (including when Final Inspection passes)
   useEffect(() => {
     const handleSync = () => {
       try {
@@ -190,7 +195,11 @@ export function AddProductionOrderModal({
         if (stored) {
           const parsed = JSON.parse(stored);
           if (Array.isArray(parsed)) {
-            setAvailableBuyerOrders(parsed);
+            setAvailableBuyerOrders(
+              filterActiveOrdersForEntry(parsed, {
+                keepPoNumber: orderToEdit?.orderNumber,
+              })
+            );
             return;
           }
         }
@@ -199,13 +208,18 @@ export function AddProductionOrderModal({
         setAvailableBuyerOrders([]);
       }
     };
+    handleSync();
     window.addEventListener('erp_buyer_orders_updated', handleSync);
+    window.addEventListener('erp_inspections_updated', handleSync);
+    window.addEventListener('erp_inspection_records_updated', handleSync);
     window.addEventListener('erp_system_reset_blank', handleSync);
     return () => {
       window.removeEventListener('erp_buyer_orders_updated', handleSync);
+      window.removeEventListener('erp_inspections_updated', handleSync);
+      window.removeEventListener('erp_inspection_records_updated', handleSync);
       window.removeEventListener('erp_system_reset_blank', handleSync);
     };
-  }, []);
+  }, [orderToEdit?.orderNumber, isOpen]);
 
   const availableUnits = useMemo(() => {
     return managedUnits.filter((u) => u.status === 'ACTIVE' || !u.status);

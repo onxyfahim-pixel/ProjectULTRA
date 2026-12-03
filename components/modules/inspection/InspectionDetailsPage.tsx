@@ -54,15 +54,20 @@ import {
   PackingZeroToleranceItem,
 } from '@/lib/types/erp';
 import { calculateAqlInspection, calculateQuantityVariance } from '@/lib/aql';
+import { BuyerOrder } from '@/lib/types/modules';
 import { syncRecordCheckpoints } from './inspection-checkpoints';
 import { useModulePermission } from '@/hooks/use-module-permission';
 import { InspectionSizeBreakdownSection } from './InspectionSizeBreakdownSection';
-import { deriveSizeBreakdownFromBuyerOrder } from './inspection-size-utils';
+import {
+  deriveSizeBreakdownFromOrders,
+  findMatchedOrdersForInspection,
+} from './inspection-size-utils';
 import { RecordAuditHistory } from '@/components/ui/RecordAuditHistory';
 
 interface InspectionDetailsPageProps {
   record: InspectionRecord;
   allRecords?: InspectionRecord[];
+  orders?: BuyerOrder[];
   onBack: () => void;
   onEdit: (record: InspectionRecord) => void;
   onDuplicate: (record: InspectionRecord) => void;
@@ -170,6 +175,7 @@ function getTestPass(t: any): boolean {
 export function InspectionDetailsPage({
   record,
   allRecords = [],
+  orders = [],
   onBack,
   onEdit,
   onDuplicate,
@@ -183,19 +189,88 @@ export function InspectionDetailsPage({
   const [lightboxImage, setLightboxImage] = useState<{ url: string; title: string; subtitle?: string } | null>(null);
   const [complianceFilter, setComplianceFilter] = useState<string>('ALL');
 
+  // Resolve Buyer Orders from props or localStorage so single & combined PO colorways/sizes always sync
+  const resolvedOrders = useMemo<BuyerOrder[]>(() => {
+    if (orders && orders.length > 0) return orders;
+    if (typeof window !== 'undefined') {
+      try {
+        const stored =
+          localStorage.getItem('erp_buyer_orders_v1') ||
+          localStorage.getItem('erp_buyer_orders');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch {}
+    }
+    return [];
+  }, [orders]);
+
+  const matchedOrders = useMemo(
+    () => findMatchedOrdersForInspection(record, resolvedOrders),
+    [record, resolvedOrders]
+  );
+
   const syncedCheckpoints = syncRecordCheckpoints(record.checkpoints);
   const checkpointsPassedCount = syncedCheckpoints.filter((c) => c.status === 'PASS').length;
 
   const sizeBreakdown = useMemo(() => {
-    if (record.sizeBreakdown && record.sizeBreakdown.length > 0) {
-      return record.sizeBreakdown;
+    const saved = Array.isArray(record.sizeBreakdown) ? record.sizeBreakdown : [];
+    const ordersHaveColorBreakdown = matchedOrders.some(
+      (o) => Array.isArray(o.colorSizeBreakdown) && o.colorSizeBreakdown.length > 0
+    );
+    const derivedFromOrders =
+      matchedOrders.length > 0
+        ? deriveSizeBreakdownFromOrders(
+            matchedOrders,
+            record.lotQuantity || record.orderQuantity || 0,
+            record.sampleSize || 315
+          )
+        : [];
+
+    if (saved.length > 0) {
+      const savedHasColors = saved.some((s) => Boolean(s.colorName && s.colorName.trim()));
+      const savedOrderTotal = saved.reduce((sum, s) => sum + (Number(s.orderQuantity) || 0), 0);
+      const derivedOrderTotal = derivedFromOrders.reduce((sum, s) => sum + (Number(s.orderQuantity) || 0), 0);
+
+      // If linked order(s) have Colorway+Size breakdown, but the saved record lacks colorways
+      // or was saved before combined PO breakdown syncing (e.g., total mismatch on combined PO),
+      // hydrate from the linked BuyerOrder(s) while preserving any matching manually edited inspected qty.
+      if (
+        derivedFromOrders.length > 0 &&
+        ((ordersHaveColorBreakdown && !savedHasColors) ||
+          (matchedOrders.length > 1 && derivedOrderTotal > 0 && savedOrderTotal !== derivedOrderTotal))
+      ) {
+        return derivedFromOrders.map((d) => {
+          const matchSaved = saved.find(
+            (s) =>
+              s.size.trim().toLowerCase() === d.size.trim().toLowerCase() &&
+              (s.colorName || '').trim().toLowerCase() === (d.colorName || '').trim().toLowerCase()
+          );
+          if (matchSaved) {
+            return {
+              ...d,
+              inspectedQuantity: matchSaved.inspectedQuantity ?? d.inspectedQuantity,
+              defectCount: matchSaved.defectCount ?? d.defectCount,
+              status: matchSaved.status || d.status,
+            };
+          }
+          return d;
+        });
+      }
+      return saved;
     }
-    return deriveSizeBreakdownFromBuyerOrder(
-      null,
+
+    if (derivedFromOrders.length > 0) {
+      return derivedFromOrders;
+    }
+
+    return deriveSizeBreakdownFromOrders(
+      [],
       record.lotQuantity || record.orderQuantity || 10000,
       record.sampleSize || 315
     );
-  }, [record]);
+  }, [record, matchedOrders]);
 
   const inspectionType: InspectionType =
     record.inspectionType ||
@@ -325,6 +400,16 @@ export function InspectionDetailsPage({
                 <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${typeConfig.badgeCls}`}>
                   <span>{typeConfig.icon}</span>
                   <span>{typeConfig.label}</span>
+                </span>
+                {/* Inspection Mode (Self vs Third Party) Pill */}
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                    record.inspectionBy === 'THIRD_PARTY'
+                      ? 'bg-purple-50 text-purple-700 border-purple-200'
+                      : 'bg-sky-50 text-sky-700 border-sky-200'
+                  }`}
+                >
+                  <span>{record.inspectionBy === 'THIRD_PARTY' ? 'Third Party Inspection' : 'Self Inspection'}</span>
                 </span>
                 {/* Verdict Pill */}
                 <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${statusConfig.cls}`}>
@@ -718,9 +803,19 @@ export function InspectionDetailsPage({
                     </div>
 
                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                      <div className="text-[10px] text-slate-400 font-semibold uppercase">Lead Inspector</div>
-                      <div className="font-bold text-slate-800 mt-0.5">{record.inspectorName}</div>
-                      <div className="text-[10px] text-slate-500 mt-0.5">ID: {record.inspectorId}</div>
+                      <div className="text-[10px] text-slate-400 font-semibold uppercase">Inspector &amp; Mode</div>
+                      <div className="font-bold text-slate-800 mt-0.5">{record.inspectorName || 'Not Specified'}</div>
+                      <div className="mt-1">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            record.inspectionBy === 'THIRD_PARTY'
+                              ? 'bg-purple-50 text-purple-700 border-purple-200'
+                              : 'bg-sky-50 text-sky-700 border-sky-200'
+                          }`}
+                        >
+                          {record.inspectionBy === 'THIRD_PARTY' ? 'Third Party Inspection' : 'Self Inspection'}
+                        </span>
+                      </div>
                     </div>
 
                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
@@ -1660,14 +1755,22 @@ export function InspectionDetailsPage({
                 <div>
                   <div className="flex items-center justify-between pb-2 border-b border-slate-200">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-700">Lead QA Inspector</span>
-                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-800">
-                      Certified Auditor
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                        record.inspectionBy === 'THIRD_PARTY'
+                          ? 'bg-purple-100 text-purple-800'
+                          : 'bg-sky-100 text-sky-800'
+                      }`}
+                    >
+                      {record.inspectionBy === 'THIRD_PARTY' ? 'Third Party Inspection' : 'Self Inspection'}
                     </span>
                   </div>
 
                   <div className="pt-2 space-y-1">
-                    <div className="text-sm font-bold text-slate-900">{record.inspectorName || 'Lead Auditor'}</div>
-                    <div className="text-xs text-slate-500">ID: {record.inspectorId || 'QC-01'}</div>
+                    <div className="text-sm font-bold text-slate-900">{record.inspectorName || 'Not Specified'}</div>
+                    <div className="text-xs text-slate-500">
+                      Mode: {record.inspectionBy === 'THIRD_PARTY' ? 'Third Party Inspection' : 'Self Inspection'}
+                    </div>
                     <div className="text-[11px] text-slate-400">Date: {new Date(record.createdAt).toLocaleDateString()}</div>
                   </div>
                 </div>

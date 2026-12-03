@@ -157,11 +157,11 @@ export function PpmAuditTrailsPage() {
                 AUDIT-TRAIL
               </span>
               <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                PPM Meeting Compliance
+                PPM Compliance
               </span>
             </div>
             <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-              PPM Meeting Management Audit Trail &amp; Integrity Logs
+              Pre-Production Meeting (PPM) Audit Trail &amp; Integrity Logs
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 max-w-3xl leading-relaxed">
               Permanent chronological record of every Pre-Production Meeting creation, schedule revision, checklist sign-off, action item deadline update, and record deletion. Backed by MySQL with full non-repudiation.

@@ -50,6 +50,7 @@ import { PpmSingleExportModal } from '../modules/ppm-meeting/PpmSingleExportModa
 import { PpmAuditTrailsPage } from '../modules/ppm-meeting/PpmAuditTrailsPage';
 import { trackEntityDelete, trackEntityCreate, trackEntityUpdate } from '@/lib/services/audit-trail-service';
 import { NotificationService } from '@/lib/notifications/notification-service';
+import { collectPoNumbersFromPpm } from '@/lib/utils/order-lifecycle-utils';
 
 type PpmSubView =
   | { type: 'none' }
@@ -118,14 +119,25 @@ export function PpmMeetingView({ orders = [] }: PpmMeetingViewProps) {
     return true;
   });
 
-  // Duplicate Meeting
+  // Duplicate Meeting (if source passed PPM Gate, clear passed POs and open editor so user picks new active POs)
   const handleDuplicateMeeting = (source: PpmMeetingItem) => {
+    const sourcePassedGate = source.status === 'PASSED';
     const duplicated: PpmMeetingItem = {
       ...source,
       id: `ppm-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       meetingCode: `PPM-2026-${String(Math.floor(Math.random() * 900) + 100)}`,
       title: `(Copy) ${source.title}`,
       status: 'SCHEDULED',
+      ...(sourcePassedGate
+        ? {
+            orderId: undefined,
+            poNumber: '',
+            poNumbers: [],
+            isCombinedPpm: false,
+            combinedOrders: [],
+            orderQuantity: 0,
+          }
+        : {}),
       createdAt: new Date().toISOString(),
       meetingDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],
       actionItems: (source.actionItems || []).map((a) => ({
@@ -136,17 +148,25 @@ export function PpmMeetingView({ orders = [] }: PpmMeetingViewProps) {
       })),
     };
 
+    if (sourcePassedGate) {
+      setSubView({ type: 'edit', meeting: duplicated });
+      showToast(
+        `Duplicated template from ${source.meetingCode} — select new active PO(s) since previous PO(s) already passed PPM Gate.`
+      );
+      return;
+    }
+
     setMeetings((prev) => [duplicated, ...prev]);
     trackEntityCreate({
       entity: 'PpmMeeting',
       entityId: duplicated.id,
       entityCode: duplicated.meetingCode,
-      moduleName: 'PPM Meeting Management',
+      moduleName: 'Pre-Production Meeting (PPM)',
       recordData: duplicated,
-      details: `Duplicated PPM Meeting from ${source.meetingCode} for Style #${duplicated.styleNumber}`,
+      details: `Duplicated PPM from ${source.meetingCode} for Style #${duplicated.styleNumber}`,
     });
 
-    showToast(`Duplicated PPM meeting created (${duplicated.meetingCode})!`);
+    showToast(`Duplicated PPM created (${duplicated.meetingCode})!`);
   };
 
   // Confirm Deletion
@@ -157,8 +177,8 @@ export function PpmMeetingView({ orders = [] }: PpmMeetingViewProps) {
         entity: 'PpmMeeting',
         entityId: m.id,
         entityCode: m.meetingCode,
-        moduleName: 'PPM Meeting Management',
-        details: `Deleted PPM meeting ${m.meetingCode} for Style #${m.styleNumber}`,
+        moduleName: 'Pre-Production Meeting (PPM)',
+        details: `Deleted PPM ${m.meetingCode} for Style #${m.styleNumber}`,
       });
     });
 
@@ -166,7 +186,7 @@ export function PpmMeetingView({ orders = [] }: PpmMeetingViewProps) {
     if (subView.type === 'details' && ids.includes(subView.meeting.id)) {
       setSubView({ type: 'none' });
     }
-    showToast(`Deleted ${ids.length} PPM meeting record(s).`);
+    showToast(`Deleted ${ids.length} PPM record(s).`);
   };
 
   // Scan & Trigger Overdue Action Notifications
@@ -250,16 +270,27 @@ export function PpmMeetingView({ orders = [] }: PpmMeetingViewProps) {
       header: 'Style & PO',
       accessorKey: 'styleNumber',
       sortable: true,
-      cell: (m) => (
-        <div>
-          <div className="font-mono font-bold text-slate-900 dark:text-white">
-            {m.styleNumber}
+      cell: (m) => {
+        const pos = collectPoNumbersFromPpm(m);
+        const isMulti = Boolean(m.isCombinedPpm || pos.length > 1);
+        return (
+          <div title={pos.join(', ')}>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="font-mono font-bold text-slate-900 dark:text-white">
+                {m.styleNumber}
+              </span>
+              {isMulti && (
+                <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                  {pos.length} POs
+                </span>
+              )}
+            </div>
+            <div className="font-mono text-[11px] text-blue-600 dark:text-blue-400 truncate max-w-[190px]">
+              PO: {pos.length > 0 ? pos.join(', ') : m.poNumber}
+            </div>
           </div>
-          <div className="font-mono text-[11px] text-blue-600 dark:text-blue-400">
-            PO: {m.poNumber}
-          </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       header: 'Product Description',
@@ -458,6 +489,7 @@ export function PpmMeetingView({ orders = [] }: PpmMeetingViewProps) {
     return (
       <PpmMeetingEntryPage
         orders={orders}
+        existingMeetings={meetings}
         onSave={(newMeeting) => {
           setMeetings((prev) => {
             const existsIndex = prev.findIndex(
@@ -471,7 +503,11 @@ export function PpmMeetingView({ orders = [] }: PpmMeetingViewProps) {
             return [newMeeting, ...prev];
           });
           setSubView({ type: 'details', meeting: newMeeting });
-          showToast(`PPM Meeting ${newMeeting.meetingCode} saved successfully!`);
+          showToast(
+            newMeeting.status === 'PASSED'
+              ? `PPM ${newMeeting.meetingCode} PASSED — linked PO(s) hidden from future PPM entries.`
+              : `PPM ${newMeeting.meetingCode} saved successfully!`
+          );
         }}
         onCancel={() => setSubView({ type: 'none' })}
         showToast={showToast}
@@ -484,6 +520,7 @@ export function PpmMeetingView({ orders = [] }: PpmMeetingViewProps) {
       <PpmMeetingEntryPage
         initialMeeting={subView.meeting}
         orders={orders}
+        existingMeetings={meetings}
         onSave={(updatedMeeting) => {
           setMeetings((prev) => {
             const existsIndex = prev.findIndex(
@@ -497,7 +534,11 @@ export function PpmMeetingView({ orders = [] }: PpmMeetingViewProps) {
             return [updatedMeeting, ...prev];
           });
           setSubView({ type: 'details', meeting: updatedMeeting });
-          showToast(`PPM Meeting ${updatedMeeting.meetingCode} updated!`);
+          showToast(
+            updatedMeeting.status === 'PASSED'
+              ? `PPM ${updatedMeeting.meetingCode} PASSED — linked PO(s) hidden from future PPM entries.`
+              : `PPM ${updatedMeeting.meetingCode} updated!`
+          );
         }}
         onCancel={() => setSubView({ type: 'details', meeting: subView.meeting })}
         showToast={showToast}
@@ -517,7 +558,7 @@ export function PpmMeetingView({ orders = [] }: PpmMeetingViewProps) {
 
       {/* Module Universal Header */}
       <ModuleHeader
-        title="PPM Meeting Management"
+        title="Pre-Production Meeting (PPM)"
         subtitle="End-to-end Pre-Production Quality Gate, Technical Checklist Verification, Minutes & Action Tracking with Order Linking."
         moduleCode="PPM-QMS"
         badge="ISO 9001:2015"
@@ -670,17 +711,29 @@ export function PpmMeetingView({ orders = [] }: PpmMeetingViewProps) {
                     onClick={() => setSubView({ type: 'details', meeting: m })}
                     className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-700 bg-slate-50/50 dark:bg-slate-800/40 transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-mono font-bold text-xs text-blue-600 dark:text-blue-400">
                           {m.meetingCode}
                         </span>
                         <span className="text-xs font-bold text-slate-900 dark:text-white">
                           {m.buyerName} — {m.styleNumber}
                         </span>
-                        <span className="font-mono text-[11px] text-slate-400">
-                          (PO: {m.poNumber})
-                        </span>
+                        {(() => {
+                          const pos = collectPoNumbersFromPpm(m);
+                          return (
+                            <>
+                              {pos.length > 1 && (
+                                <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                                  Combined ({pos.length} POs)
+                                </span>
+                              )}
+                              <span className="font-mono text-[11px] text-slate-400 truncate max-w-[260px]" title={pos.join(', ')}>
+                                (PO: {pos.length > 0 ? pos.join(', ') : m.poNumber})
+                              </span>
+                            </>
+                          );
+                        })()}
                       </div>
                       <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1">
                         {m.productName} • {(m.orderQuantity || 0).toLocaleString()} pcs
@@ -811,7 +864,7 @@ export function PpmMeetingView({ orders = [] }: PpmMeetingViewProps) {
             moduleKey="ppm_meeting"
             canExport={canExport}
             canDelete={canDelete}
-            emptyMessage="No PPM meeting records match your search or filters."
+            emptyMessage="No PPM records match your search or filters."
           />
         </div>
       )}

@@ -37,7 +37,7 @@ export function DeletePpmModal({
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                {isMultiple ? `Delete ${meetings.length} PPM Meetings` : 'Delete PPM Meeting Record'}
+                {isMultiple ? `Delete ${meetings.length} PPM Records` : 'Delete PPM Record'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 This action is logged in Universal Audit Trails.

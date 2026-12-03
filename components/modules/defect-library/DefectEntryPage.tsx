@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   ArrowLeft,
   Save,
@@ -65,12 +65,75 @@ export function DefectEntryPage({
   const [description, setDescription] = useState<string>(defect?.description || '');
 
   // Dual Images: Defect vs OK Standard
+  const defectFileInputRef = useRef<HTMLInputElement>(null);
+  const okFileInputRef = useRef<HTMLInputElement>(null);
+  const [defectImageName, setDefectImageName] = useState<string>('');
+  const [okImageName, setOkImageName] = useState<string>('');
   const [defectImageUrl, setDefectImageUrl] = useState<string>(
     defect?.defectImageUrl || SAMPLE_DEFECT_IMAGES[0].url
   );
   const [okImageUrl, setOkImageUrl] = useState<string>(
     defect?.okImageUrl || SAMPLE_OK_IMAGES[0].url
   );
+
+  // Reusable Image Upload Handler (with lightweight compression for large files)
+  const handleImageFileUpload = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    target: 'defect' | 'ok'
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      showToast('Please select a valid image file (JPG, PNG, WEBP).');
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('Image is too large. Please upload an image under 5 MB.');
+      return;
+    }
+
+    const applyImage = (url: string) => {
+      if (target === 'defect') {
+        setDefectImageUrl(url);
+        setDefectImageName(file.name);
+        showToast(`Defect image uploaded: ${file.name}`);
+      } else {
+        setOkImageUrl(url);
+        setOkImageName(file.name);
+        showToast(`Approved OK sample image uploaded: ${file.name}`);
+      }
+    };
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result as string;
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 960;
+        if (img.width <= maxDim && img.height <= maxDim && file.size <= 600 * 1024) {
+          applyImage(dataUrl);
+          return;
+        }
+        const scale = Math.min(maxDim / img.width, maxDim / img.height, 1);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          applyImage(canvas.toDataURL('image/jpeg', 0.82));
+        } else {
+          applyImage(dataUrl);
+        }
+      };
+      img.onerror = () => applyImage(dataUrl);
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
 
   // Root Cause, CAPA, Remarks
   const [rootCause, setRootCause] = useState<string>(
@@ -202,32 +265,86 @@ export function DefectEntryPage({
               </span>
             </div>
 
-            {/* Preview Box */}
-            <div className="h-44 bg-slate-900 rounded-xl overflow-hidden flex items-center justify-center relative border border-rose-200">
-              {defectImageUrl ? (
-                <img
-                  src={defectImageUrl}
-                  alt="Defect Sample Preview"
-                  className="w-full h-full object-cover"
+            {/* Preview Box (Square Fit - Click to Upload) */}
+            <div className="flex items-center justify-center bg-slate-900/5 rounded-xl p-2.5 border border-rose-200/70">
+              <div
+                onClick={() => defectFileInputRef.current?.click()}
+                className="w-full max-w-[250px] aspect-square bg-slate-900 rounded-xl overflow-hidden flex items-center justify-center relative border border-rose-200 cursor-pointer group shadow-xs"
+                title="Click to upload defect sample image"
+              >
+                {defectImageUrl ? (
+                  <>
+                    <img
+                      src={defectImageUrl}
+                      alt="Defect Sample Preview"
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-slate-950/45 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-xs font-bold gap-1">
+                      <Upload className="w-5 h-5" />
+                      <span>Click to Upload New Photo</span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-center text-slate-400 text-xs px-3">
+                    <Upload className="w-6 h-6 mx-auto mb-1 text-slate-500" />
+                    <span>Click to upload defect image</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* File Upload Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <input
+                  ref={defectFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => handleImageFileUpload(e, 'defect')}
+                  className="hidden"
                 />
-              ) : (
-                <div className="text-center text-slate-400 text-xs">
-                  <Upload className="w-6 h-6 mx-auto mb-1 text-slate-500" />
-                  <span>No image selected</span>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => defectFileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shadow-2xs transition-colors cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Upload Defect Image</span>
+                </button>
+                {defectImageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDefectImageUrl('');
+                      setDefectImageName('');
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-semibold transition-colors cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Remove</span>
+                  </button>
+                )}
+              </div>
+              {defectImageName && (
+                <span className="text-[10px] font-mono text-rose-700 bg-rose-100/80 border border-rose-200 px-2 py-0.5 rounded-md truncate max-w-[180px]">
+                  ✓ {defectImageName}
+                </span>
               )}
             </div>
 
             {/* Image URL Input */}
             <div>
               <label className="block text-[11px] font-semibold text-rose-900 mb-1">
-                Defect Image URL or Upload Path:
+                Or Paste Defect Image URL:
               </label>
               <input
                 type="text"
-                value={defectImageUrl}
-                onChange={(e) => setDefectImageUrl(e.target.value)}
-                placeholder="https://... or upload link"
+                value={defectImageUrl.startsWith('data:') ? '' : defectImageUrl}
+                onChange={(e) => {
+                  setDefectImageUrl(e.target.value);
+                  setDefectImageName('');
+                }}
+                placeholder={defectImageUrl.startsWith('data:') ? 'Uploaded local image active (or paste URL to replace)' : 'https://...'}
                 className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-rose-500"
               />
             </div>
@@ -264,32 +381,86 @@ export function DefectEntryPage({
               </span>
             </div>
 
-            {/* Preview Box */}
-            <div className="h-44 bg-slate-900 rounded-xl overflow-hidden flex items-center justify-center relative border border-emerald-200">
-              {okImageUrl ? (
-                <img
-                  src={okImageUrl}
-                  alt="OK Standard Preview"
-                  className="w-full h-full object-cover"
+            {/* Preview Box (Square Fit - Click to Upload) */}
+            <div className="flex items-center justify-center bg-slate-900/5 rounded-xl p-2.5 border border-emerald-200/70">
+              <div
+                onClick={() => okFileInputRef.current?.click()}
+                className="w-full max-w-[250px] aspect-square bg-slate-900 rounded-xl overflow-hidden flex items-center justify-center relative border border-emerald-200 cursor-pointer group shadow-xs"
+                title="Click to upload approved OK standard image"
+              >
+                {okImageUrl ? (
+                  <>
+                    <img
+                      src={okImageUrl}
+                      alt="OK Standard Preview"
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-slate-950/45 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-xs font-bold gap-1">
+                      <Upload className="w-5 h-5" />
+                      <span>Click to Upload New Photo</span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-center text-slate-400 text-xs px-3">
+                    <Upload className="w-6 h-6 mx-auto mb-1 text-slate-500" />
+                    <span>Click to upload approved OK image</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* File Upload Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <input
+                  ref={okFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => handleImageFileUpload(e, 'ok')}
+                  className="hidden"
                 />
-              ) : (
-                <div className="text-center text-slate-400 text-xs">
-                  <Upload className="w-6 h-6 mx-auto mb-1 text-slate-500" />
-                  <span>No image selected</span>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => okFileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-2xs transition-colors cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Upload OK Image</span>
+                </button>
+                {okImageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOkImageUrl('');
+                      setOkImageName('');
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-semibold transition-colors cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Remove</span>
+                  </button>
+                )}
+              </div>
+              {okImageName && (
+                <span className="text-[10px] font-mono text-emerald-700 bg-emerald-100/80 border border-emerald-200 px-2 py-0.5 rounded-md truncate max-w-[180px]">
+                  ✓ {okImageName}
+                </span>
               )}
             </div>
 
             {/* Image URL Input */}
             <div>
               <label className="block text-[11px] font-semibold text-emerald-900 mb-1">
-                Approved Standard Image URL or Upload Path:
+                Or Paste Approved Standard Image URL:
               </label>
               <input
                 type="text"
-                value={okImageUrl}
-                onChange={(e) => setOkImageUrl(e.target.value)}
-                placeholder="https://... or upload link"
+                value={okImageUrl.startsWith('data:') ? '' : okImageUrl}
+                onChange={(e) => {
+                  setOkImageUrl(e.target.value);
+                  setOkImageName('');
+                }}
+                placeholder={okImageUrl.startsWith('data:') ? 'Uploaded local image active (or paste URL to replace)' : 'https://...'}
                 className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-emerald-500"
               />
             </div>

@@ -34,7 +34,7 @@ import {
 } from 'lucide-react';
 import { BuyerOrder } from '@/lib/types/modules';
 import { InventoryItem, ReceiveRecord } from '@/lib/types/erp';
-import { INITIAL_INVENTORY, INITIAL_RECEIVE_REGISTRY } from '@/lib/db/mock-data';
+import { INITIAL_INVENTORY } from '@/lib/db/mock-data';
 import { OrderBOMSection } from './OrderBOMSection';
 import { OrderProductionTracking } from './OrderProductionTracking';
 import { OrderLogisticsSection } from './OrderLogisticsSection';
@@ -57,6 +57,7 @@ interface BuyerOrderDetailsPageProps {
   inventoryItems?: InventoryItem[];
   receiveRecords?: ReceiveRecord[];
   onOpenReceiveModalForOrder?: (order: BuyerOrder) => void;
+  onStartInspectionForOrder?: (order: BuyerOrder) => void;
 }
 
 const CATEGORY_COLORS: Record<string, { label: string; color: string; bg: string; border: string }> = {
@@ -77,8 +78,9 @@ export function BuyerOrderDetailsPage({
   onDelete,
   showToast,
   inventoryItems = INITIAL_INVENTORY,
-  receiveRecords = INITIAL_RECEIVE_REGISTRY,
+  receiveRecords = [],
   onOpenReceiveModalForOrder,
+  onStartInspectionForOrder,
 }: BuyerOrderDetailsPageProps) {
   const { canCreate, canEdit, canDelete, canExport } = useModulePermission('buyer_order');
   const totalValue = order.orderQuantity * order.fobPrice;
@@ -217,6 +219,20 @@ export function BuyerOrderDetailsPage({
                 )}
               </div>
             )}
+
+            {onStartInspectionForOrder &&
+              order.status !== 'FINAL_AUDIT_PASS' &&
+              order.status !== 'SHIPPED' && (
+                <button
+                  type="button"
+                  onClick={() => onStartInspectionForOrder(order)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-xs cursor-pointer"
+                  title="Start Final Inspection for this Purchase Order"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>Start Inspection</span>
+                </button>
+              )}
 
             {canCreate && onOpenReceiveModalForOrder && (
               <button

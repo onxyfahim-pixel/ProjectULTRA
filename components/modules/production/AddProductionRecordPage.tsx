@@ -61,6 +61,7 @@ import {
   getProductionDefects,
   getCommonProductionDefects,
   addProductionDefect,
+  syncProductionDefectsFromServer,
 } from '@/lib/db/production-defects-store';
 import { isSewingSectionRecord } from '@/lib/db/production-records-store';
 import { NotificationService } from '@/lib/notifications/notification-service';
@@ -71,6 +72,7 @@ import {
   calculateHourlyTarget,
   SECTION_METADATA,
 } from '@/lib/utils/section-target-utils';
+import { filterActiveOrdersForEntry } from '@/lib/utils/order-lifecycle-utils';
 
 export interface AddProductionRecordPageProps {
   initialOrder?: ProductionOrder | null;
@@ -495,7 +497,7 @@ export function AddProductionRecordPage({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Available Buyer Orders (strictly loaded from live Order Module, zero mock fallback)
+  // Available Buyer Orders (strictly loaded from live Order Module, excludes Final-Audit-Passed / Shipped POs)
   const [availableBuyerOrders, setAvailableBuyerOrders] = useState<BuyerOrder[]>(() => {
     if (typeof window !== 'undefined') {
       if (localStorage.getItem('erp_zero_state') === 'true') return [];
@@ -505,14 +507,18 @@ export function AddProductionRecordPage({
           localStorage.getItem('erp_buyer_orders');
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed)) return parsed;
+          if (Array.isArray(parsed)) {
+            return filterActiveOrdersForEntry(parsed, {
+              keepPoNumber: initialOrder?.orderNumber,
+            });
+          }
         }
       } catch { }
     }
     return [];
   });
 
-  // Keep live orders updated immediately across modules
+  // Keep live orders updated immediately across modules (including when Final Inspection passes)
   useEffect(() => {
     const handleSync = () => {
       try {
@@ -526,7 +532,11 @@ export function AddProductionRecordPage({
         if (stored) {
           const parsed = JSON.parse(stored);
           if (Array.isArray(parsed)) {
-            setAvailableBuyerOrders(parsed);
+            setAvailableBuyerOrders(
+              filterActiveOrdersForEntry(parsed, {
+                keepPoNumber: initialOrder?.orderNumber,
+              })
+            );
             return;
           }
         }
@@ -536,12 +546,16 @@ export function AddProductionRecordPage({
       }
     };
     window.addEventListener('erp_buyer_orders_updated', handleSync);
+    window.addEventListener('erp_inspections_updated', handleSync);
+    window.addEventListener('erp_inspection_records_updated', handleSync);
     window.addEventListener('erp_system_reset_blank', handleSync);
     return () => {
       window.removeEventListener('erp_buyer_orders_updated', handleSync);
+      window.removeEventListener('erp_inspections_updated', handleSync);
+      window.removeEventListener('erp_inspection_records_updated', handleSync);
       window.removeEventListener('erp_system_reset_blank', handleSync);
     };
-  }, []);
+  }, [initialOrder?.orderNumber]);
 
   // Filtered PO Suggestions
   const matchingPOs = useMemo(() => {
@@ -677,6 +691,7 @@ export function AddProductionRecordPage({
       setAvailableDefects(getProductionDefects());
     };
     loadDefects();
+    syncProductionDefectsFromServer().then((fresh) => setAvailableDefects(fresh)).catch(() => {});
     window.addEventListener('erp_production_defects_updated', loadDefects);
     return () => window.removeEventListener('erp_production_defects_updated', loadDefects);
   }, []);

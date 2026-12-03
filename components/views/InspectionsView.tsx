@@ -58,6 +58,14 @@ import { calculateQuantityVariance } from '@/lib/aql';
 import { InspectionDetailsPage } from '../modules/inspection/InspectionDetailsPage';
 import { InspectionEntryPage } from '../modules/inspection/InspectionEntryPage';
 import { MobileInspectionEntryPage } from '../modules/inspection/MobileInspectionEntryPage';
+import {
+  doesOrderMatchInspection,
+  deriveSizeBreakdownFromBuyerOrder,
+} from '../modules/inspection/inspection-size-utils';
+import {
+  isFinalInspectionRecord,
+  applyFinalAuditPassToOrder,
+} from '@/lib/utils/order-lifecycle-utils';
 import { DeleteConfirmationModal } from '../modules/buyer-order/DeleteConfirmationModal';
 import { InspectionExportModal } from '../modules/inspection/InspectionExportModal';
 import { InspectionSingleExportModal } from '../modules/inspection/InspectionSingleExportModal';
@@ -67,6 +75,7 @@ export interface InspectionsViewProps {
   onUpdateRecords?: (records: InspectionRecord[]) => void;
   onOpenNewInspection?: () => void;
   orders?: BuyerOrder[];
+  onUpdateOrders?: (orders: BuyerOrder[]) => void;
 }
 
 export type SummaryTypeFilter = 'FINAL' | 'PRE_FINAL' | 'INLINE' | 'ALL';
@@ -241,6 +250,7 @@ export function InspectionsView({
   onUpdateRecords,
   onOpenNewInspection,
   orders = [],
+  onUpdateOrders,
 }: InspectionsViewProps) {
   const [viewMode, setViewMode] = useState<ModuleViewMode>('summary');
   const [records, setRecords] = useState<InspectionRecord[]>(() => {
@@ -306,7 +316,39 @@ export function InspectionsView({
   }, [propRecords, orders]);
 
   // Dedicated Separate Sub-Pages Routing (matching BuyerOrderView pattern)
-  const [subView, setSubView] = useState<InspectionSubView>({ type: 'none' });
+  // Auto-consume one-shot pending inspection draft launched from Buyer & Order module
+  const [subView, setSubView] = useState<InspectionSubView>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = sessionStorage.getItem('erp_pending_inspection_draft');
+        if (raw) {
+          sessionStorage.removeItem('erp_pending_inspection_draft');
+          const draft = JSON.parse(raw) as Partial<InspectionRecord>;
+          if (draft && (draft.orderNumber || (draft.poNumbers && draft.poNumbers.length > 0))) {
+            return { type: 'add', initialRecord: draft };
+          }
+        }
+      } catch {}
+    }
+    return { type: 'none' };
+  });
+
+  // Also react if an inspection draft is dispatched while InspectionsView is already mounted
+  useEffect(() => {
+    const handleOpenEntry = (e: Event) => {
+      const draft = (e as CustomEvent<Partial<InspectionRecord>>).detail;
+      if (draft) {
+        try {
+          sessionStorage.removeItem('erp_pending_inspection_draft');
+        } catch {}
+        setSubView({ type: 'add', initialRecord: draft });
+      }
+    };
+    window.addEventListener('erp_open_inspection_entry', handleOpenEntry);
+    return () => {
+      window.removeEventListener('erp_open_inspection_entry', handleOpenEntry);
+    };
+  }, []);
 
   // Keep details page refreshed if record updates
   useEffect(() => {
@@ -705,6 +747,7 @@ export function InspectionsView({
 
   // Handler to start prefilled inspection for an order
   const handleStartInspectionForOrder = (ord: BuyerOrder) => {
+    const derivedSizes = deriveSizeBreakdownFromBuyerOrder(ord, ord.orderQuantity, 315);
     const draftRecord: Partial<InspectionRecord> = {
       id: `insp-draft-${Date.now()}`,
       inspectionCode: `QMS-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -712,6 +755,7 @@ export function InspectionsView({
       stage: 'FINISHING_PACKING',
       buyerOrderId: ord.id,
       orderNumber: ord.orderNumber,
+      poNumbers: [ord.orderNumber],
       buyer: ord.buyerName,
       styleNumber: ord.styleNumber,
       styleDescription: ord.styleDescription || '',
@@ -726,8 +770,10 @@ export function InspectionsView({
       majorDefects: 0,
       minorDefects: 0,
       criticalDefects: 0,
+      sizeBreakdown: derivedSizes,
       createdAt: new Date().toISOString(),
-      inspectorName: user.name || 'Senior QA Auditor',
+      inspectionBy: 'SELF',
+      inspectorName: '',
       factoryUnit: 'Unit 01 (Dhaka Complex)',
       shift: 'General Shift',
       remarks: `Pre-shipment Final Random Inspection (FRI) for Order ${ord.orderNumber}. Synced from Buyer Order Module. Delivery target: ${ord.shipDate || 'N/A'}.`,
@@ -966,6 +1012,68 @@ export function InspectionsView({
 
     // Persist locally and trigger reactive cross-module sync
     broadcastInspectionsSync(updatedList);
+
+    // Auto-update matched Buyer Order(s) Production Stage Status to FINAL_AUDIT_PASS whenever a Final Inspection PASSES
+    // (covers both single PO and all POs inside a Combined Inspection; preserves SHIPPED if already shipped)
+    if (
+      reconciledData.status === 'PASSED' &&
+      isFinalInspectionRecord(reconciledData) &&
+      syncedOrders.length > 0
+    ) {
+      const updatedOrdersBatch: BuyerOrder[] = [];
+      const updatedOrdersList = syncedOrders.map((ord) => {
+        if (doesOrderMatchInspection(ord, reconciledData)) {
+          const nextOrd = applyFinalAuditPassToOrder(
+            ord,
+            reconciledData,
+            user?.name || reconciledData.inspectorName || 'QA Auditor'
+          );
+          if (
+            ord.status !== nextOrd.status ||
+            ord.productionTracking?.currentStage !== nextOrd.productionTracking?.currentStage
+          ) {
+            updatedOrdersBatch.push(nextOrd);
+            return nextOrd;
+          }
+        }
+        return ord;
+      });
+
+      if (updatedOrdersBatch.length > 0) {
+        setSyncedOrders(updatedOrdersList);
+        if (onUpdateOrders) {
+          onUpdateOrders(updatedOrdersList);
+        }
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.setItem('erp_buyer_orders_v1', JSON.stringify(updatedOrdersList));
+            window.dispatchEvent(new CustomEvent('erp_buyer_orders_updated', { detail: updatedOrdersList }));
+            window.dispatchEvent(new CustomEvent('erp_module_buyer_orders_updated', { detail: updatedOrdersList }));
+          } catch {}
+        }
+
+        const updatedNames = updatedOrdersBatch.map((o) => o.orderNumber).join(', ');
+        showToast(
+          `Final Inspection ${reconciledData.inspectionCode} PASSED — ${updatedNames} marked as Final Audit Pass & closed for new entries.`
+        );
+
+        // Persist each updated order to MySQL / central store
+        try {
+          const storedToken = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
+          const headers: Record<string, string> = {
+            'Content-Type': 'application/json',
+            ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
+          };
+          for (const updatedOrder of updatedOrdersBatch) {
+            fetch('/api/buyer-orders', {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({ order: updatedOrder }),
+            }).catch(() => {});
+          }
+        } catch {}
+      }
+    }
 
     // Attempt backend persistence and reconcile canonical server record
     try {
@@ -1229,7 +1337,7 @@ export function InspectionsView({
     },
     {
       key: 'styleNumber',
-      header: 'Style & Lot',
+      header: 'Style',
       accessorKey: 'styleNumber',
       sortable: true,
       accessor: (r) => r.styleNumber,
@@ -1237,9 +1345,6 @@ export function InspectionsView({
         <div className="min-w-0">
           <div className="font-mono font-bold text-slate-900 text-xs truncate max-w-[150px]">
             {r.styleNumber}
-          </div>
-          <div className="text-[10px] text-slate-500 truncate max-w-[150px]">
-            Lot: {r.lotNumber}
           </div>
           {r.styleDescription && (
             <div className="text-[10px] text-slate-400 truncate max-w-[150px]">
@@ -1368,18 +1473,24 @@ export function InspectionsView({
     },
     {
       key: 'inspectorName',
-      header: 'Auditor & Floor',
+      header: 'Inspector & Mode',
       accessorKey: 'inspectorName',
       sortable: true,
       accessor: (r) => r.inspectorName,
       cell: (r) => (
         <div className="text-xs">
-          <div className="font-semibold text-slate-800 truncate max-w-[120px]">
-            {r.inspectorName?.split('(')[0] || 'Auditor'}
+          <div className="font-semibold text-slate-800 truncate max-w-[140px]">
+            {r.inspectorName || 'Not Specified'}
           </div>
-          <div className="text-[10px] text-slate-500 truncate max-w-[120px]">
-            {r.sewingLine || r.shift || 'Floor QA'}
-          </div>
+          <span
+            className={`inline-block mt-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold border ${
+              r.inspectionBy === 'THIRD_PARTY'
+                ? 'bg-purple-50 text-purple-700 border-purple-200'
+                : 'bg-sky-50 text-sky-700 border-sky-200'
+            }`}
+          >
+            {r.inspectionBy === 'THIRD_PARTY' ? 'Third Party' : 'Self Inspection'}
+          </span>
         </div>
       ),
     },
@@ -1553,6 +1664,7 @@ export function InspectionsView({
         <InspectionDetailsPage
           record={subView.record}
           allRecords={records}
+          orders={syncedOrders}
           onBack={() => setSubView({ type: 'none' })}
           onEdit={(rec) => setSubView({ type: 'edit', record: rec })}
           onDuplicate={handleDuplicateInspection}
@@ -1567,6 +1679,7 @@ export function InspectionsView({
       ) : subView.type === 'mobile' ? (
         <MobileInspectionEntryPage
           orders={syncedOrders}
+          existingInspections={records}
           initialRecord={(subView as any).initialRecord || (subView as any).record}
           onSave={handleSaveInspection}
           onBack={() => setSubView({ type: 'none' })}
@@ -1578,6 +1691,7 @@ export function InspectionsView({
           mode="add"
           record={subView.initialRecord as InspectionRecord | undefined}
           orders={syncedOrders}
+          existingInspections={records}
           onSave={handleSaveInspection}
           onCancel={() => setSubView({ type: 'none' })}
           showToast={showToast}
@@ -1587,6 +1701,7 @@ export function InspectionsView({
           mode="edit"
           record={subView.record}
           orders={syncedOrders}
+          existingInspections={records}
           onSave={handleSaveInspection}
           onCancel={() => setSubView({ type: 'details', record: subView.record })}
           showToast={showToast}
@@ -3125,13 +3240,13 @@ export function InspectionsView({
             onEmptyAction={canCreate ? () => setSubView({ type: 'add' }) : undefined}
                 data={filteredRecords}
                 columns={columns}
-                searchPlaceholder="Search audit code, style#, PO#, buyer, auditor, or lot..."
+                searchPlaceholder="Search audit code, style#, PO#, buyer, or inspector..."
                 searchableKeys={[
                   'inspectionCode',
                   'styleNumber',
                   'orderNumber',
                   'buyer',
-                  'lotNumber',
+                  'inspectionBy',
                   'inspectorName',
                   'inspectionDate',
                   'stage',

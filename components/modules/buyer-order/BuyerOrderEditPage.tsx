@@ -909,6 +909,7 @@ export function BuyerOrderEditPage({
                 <option value="SEWING">Sewing Assembly</option>
                 <option value="PACKING">Finishing &amp; Packing</option>
                 <option value="READY_AUDIT">Final QA Audit</option>
+                <option value="FINAL_AUDIT_PASS">Final Audit Pass</option>
                 <option value="SHIPPED">Shipped &amp; Ex-Factory</option>
               </select>
             </div>
@@ -1354,6 +1355,7 @@ export function BuyerOrderEditPage({
                   <option value="SEWING">Sewing</option>
                   <option value="PACKING">Packing</option>
                   <option value="READY_AUDIT">Ready for Audit</option>
+                  <option value="FINAL_AUDIT_PASS">Final Audit Pass</option>
                   <option value="SHIPPED">Shipped</option>
                 </select>
               </div>

@@ -45,7 +45,7 @@ export interface ColumnDef<T> {
 }
 
 export interface BatchAction<T> {
-  label: string;
+  label: string | ((selectedItems: T[]) => string);
   icon?: React.ReactNode;
   onClick: (selectedItems: T[]) => void;
   variant?: 'primary' | 'danger' | 'default' | 'success';
@@ -577,7 +577,9 @@ export function DataTable<T extends { id: string }>({
             <div className="flex items-center gap-2 flex-wrap">
               {batchActions
                 .filter((action) => {
-                  const labelLower = action.label.toLowerCase();
+                  const resolvedLabel =
+                    typeof action.label === 'function' ? action.label(selectedItems) : action.label;
+                  const labelLower = resolvedLabel.toLowerCase();
                   if ((action.variant === 'danger' || labelLower.includes('delete') || labelLower.includes('remove')) && !effectiveCanDelete) {
                     return false;
                   }
@@ -586,13 +588,16 @@ export function DataTable<T extends { id: string }>({
                   }
                   return true;
                 })
-                .map((action, idx) => (
+                .map((action, idx) => {
+                  const resolvedLabel =
+                    typeof action.label === 'function' ? action.label(selectedItems) : action.label;
+                  return (
                   <button
                     key={idx}
                     id={`${id}-batch-action-${idx}`}
                     disabled={action.disabled}
                     onClick={() => action.onClick(selectedItems)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-md transition-colors disabled:opacity-50 ${action.variant === 'primary'
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-md transition-colors disabled:opacity-50 cursor-pointer ${action.variant === 'primary'
                       ? 'bg-blue-600 text-white hover:bg-blue-700'
                       : action.variant === 'danger'
                         ? 'bg-rose-600 text-white hover:bg-rose-700'
@@ -602,9 +607,10 @@ export function DataTable<T extends { id: string }>({
                       }`}
                   >
                     {action.icon}
-                    <span>{action.label}</span>
+                    <span>{resolvedLabel}</span>
                   </button>
-                ))}
+                  );
+                })}
 
               <button
                 onClick={() => setSelectedIds(new Set())}

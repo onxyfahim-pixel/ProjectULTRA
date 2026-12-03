@@ -179,7 +179,18 @@ export function SettingsView() {
   }, [isSuperAdmin]);
 
   // null = Settings Card Hub; non-null = Opened Setting Detail Page
-  const [selectedTab, setSelectedTab] = useState<SettingsTabId | null>(null);
+  // Consume one-shot deep-link from Topbar User Menu or other shortcuts on mount
+  const [selectedTab, setSelectedTab] = useState<SettingsTabId | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const pending = sessionStorage.getItem('settings_pending_subtab') as SettingsTabId | null;
+      if (pending && SETTINGS_TABS.some((t) => t.id === pending)) {
+        sessionStorage.removeItem('settings_pending_subtab');
+        return pending;
+      }
+    } catch { }
+    return null;
+  });
   const [categoryFilter, setCategoryFilter] = useState<'all' | SettingsCategoryGroup>('all');
 
   // Ensure user cannot remain on an unauthorized tab
@@ -194,6 +205,9 @@ export function SettingsView() {
     const handleSubtabNav = (e: any) => {
       const target = e.detail as SettingsTabId;
       if (target && visibleTabs.some((t) => t.id === target)) {
+        try {
+          sessionStorage.removeItem('settings_pending_subtab');
+        } catch { }
         setSelectedTab(target);
       }
     };

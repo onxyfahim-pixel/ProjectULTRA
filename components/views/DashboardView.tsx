@@ -1,43 +1,44 @@
 'use client';
 
-import { DashboardOnboardingChecklist } from './DashboardOnboardingChecklist';
-
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Calendar,
-  Download,
-  Search,
-  ArrowRight,
-  CheckCircle2,
-  AlertTriangle,
-  Clock,
+  ShoppingBag,
   ShieldCheck,
-  BarChart2,
-  Factory,
-  PackageCheck,
+  Award,
+  BarChart3,
+  Users,
+  Bell,
+  AlertCircle,
+  Info,
+  CheckCircle2,
+  ClipboardCheck,
+  Zap,
+  RefreshCw,
+  Package,
+  Lightbulb,
+  Clock,
+  Settings,
+  Trophy,
+  ArrowRight,
   Shirt,
-  Activity,
+  PackageCheck,
   Sparkles,
-  ChevronLeft,
-  ChevronRight,
-  Boxes,
-  Wrench,
-  FileText,
-  Layers,
+  TrendingUp,
+  TrendingDown,
+  Minus,
 } from 'lucide-react';
 import {
   InventoryItem,
   InspectionRecord,
   ProductionOrder,
   ReceiveRecord,
-  AuditLog,
 } from '@/lib/types/erp';
-import { BuyerOrder } from '@/lib/types/modules';
-import { INITIAL_PRODUCTION_ORDERS } from '@/lib/db/mock-data';
-import { useLiveSync } from '@/hooks/use-live-sync';
-import { useModulePermission } from '@/hooks/use-module-permission';
+import { BuyerOrder, QualityAudit, CapaItem, KpiMetric } from '@/lib/types/modules';
 import { useErpAuth } from '@/hooks/use-erp-auth';
-import { AUDIT_LOGS_UPDATED_EVENT } from '@/lib/services/audit-trail-service';
+import { useAppearance } from '@/hooks/use-appearance';
+import { getClientAuthHeaders } from '@/lib/auth/client-auth';
+import { useLiveModuleData } from '@/hooks/use-live-module-data';
 import {
   isSewingSectionRecord,
   isFinishingSectionRecord,
@@ -45,6 +46,7 @@ import {
   calculateRecordTargetQty,
   getProductionRecords,
 } from '@/lib/db/production-records-store';
+import { DashboardOnboardingChecklist } from './DashboardOnboardingChecklist';
 
 export type TimeRangeOption =
   | 'all'
@@ -68,22 +70,7 @@ interface DashboardViewProps {
   onUpdateProductionOrders?: (orders: ProductionOrder[]) => void;
 }
 
-function formatRelativeTime(dateInput: string | number | Date | undefined): string {
-  if (!dateInput) return 'Just now';
-  const timestamp = new Date(dateInput).getTime();
-  if (isNaN(timestamp)) return 'Recently';
-
-  const diffSeconds = Math.floor((Date.now() - timestamp) / 1000);
-  if (diffSeconds < 0 || diffSeconds < 60) return 'Just now';
-  const diffMinutes = Math.floor(diffSeconds / 60);
-  if (diffMinutes < 60) return `${diffMinutes}m ago`;
-  const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) return `${diffHours}h ago`;
-  const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 30) return `${diffDays}d ago`;
-  const diffMonths = Math.floor(diffDays / 30);
-  return `${diffMonths}mo ago`;
-}
+type OverviewRange = 'today' | 'week' | 'month' | 'year';
 
 function formatDateISO(date: Date): string {
   const y = date.getFullYear();
@@ -92,409 +79,351 @@ function formatDateISO(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-function isOrderInDateRange(order: BuyerOrder, startDate: string, endDate: string): boolean {
-  if (!startDate && !endDate) return true;
-
-  const created = (order as any).createdAt ? (order as any).createdAt.split('T')[0] : '';
-  const ship = order.shipDate ? order.shipDate.split('T')[0] : '';
-  const cut = order.cuttingStartDate ? order.cuttingStartDate.split('T')[0] : '';
-
-  // 1. Check created date
-  if (created && (!startDate || created >= startDate) && (!endDate || created <= endDate)) {
-    return true;
-  }
-
-  // 2. Check delivery / ship date
-  if (ship && (!startDate || ship >= startDate) && (!endDate || ship <= endDate)) {
-    return true;
-  }
-
-  // 3. Check active manufacturing window (between cutting start and ship date)
-  const windowStart = cut || created;
-  const windowEnd = ship;
-  if (windowStart && windowEnd) {
-    const overlaps = (!endDate || windowStart <= endDate) && (!startDate || windowEnd >= startDate);
-    if (overlaps) return true;
-  }
-
-  // 4. Single date fallback
-  const single = cut || ship || created;
-  if (single) {
-    if (startDate && single < startDate) return false;
-    if (endDate && single > endDate) return false;
-    return true;
-  }
-
-  return true;
+function formatCompactNumber(n: number): string {
+  if (!Number.isFinite(n)) return '0';
+  if (Math.abs(n) >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (Math.abs(n) >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+  return Math.round(n).toLocaleString();
 }
 
-function isProductionOrderInDateRange(po: ProductionOrder, startDate: string, endDate: string): boolean {
-  if (!startDate && !endDate) return true;
-  const d = po.recordDate
-    ? po.recordDate.split('T')[0]
-    : po.createdAt
-    ? po.createdAt.split('T')[0]
-    : po.dueDate
-    ? po.dueDate.split('T')[0]
-    : '';
-  if (!d) return false;
-  if (startDate && d < startDate) return false;
-  if (endDate && d > endDate) return false;
-  return true;
+function formatRelativeTime(dateInput?: string | number | Date): string {
+  if (!dateInput) return 'Just now';
+  const ts = new Date(dateInput).getTime();
+  if (Number.isNaN(ts)) return 'Today';
+  const diffSec = Math.floor((Date.now() - ts) / 1000);
+  if (diffSec < 60) return 'Just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin} min ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr} hour${diffHr > 1 ? 's' : ''} ago`;
+  const diffDays = Math.floor(diffHr / 24);
+  if (diffDays === 1) return 'Yesterday';
+  if (diffDays < 30) return `${diffDays}d ago`;
+  return new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
-function isInspectionInDateRange(rec: InspectionRecord, startDate: string, endDate: string): boolean {
-  if (!startDate && !endDate) return true;
-  const d1 = (rec as any).inspectionDate ? (rec as any).inspectionDate.split('T')[0] : '';
-  const d2 = rec.createdAt ? rec.createdAt.split('T')[0] : '';
-  const match1 = d1 && (!startDate || d1 >= startDate) && (!endDate || d1 <= endDate);
-  const match2 = d2 && (!startDate || d2 >= startDate) && (!endDate || d2 <= endDate);
-  return Boolean(match1 || match2);
+function getRecordDateStr(rec: ProductionOrder): string {
+  if (rec.recordDate) return rec.recordDate.split('T')[0];
+  if (rec.createdAt) return rec.createdAt.split('T')[0];
+  return '';
 }
 
-function resolveAuditActivityMeta(log: AuditLog): {
-  moduleKey: string;
-  label: string;
-  tabId: string;
-  icon: any;
-  iconColor: string;
-  badgeColor: string;
-} {
-  const haystack = `${log.entity || ''} ${log.moduleName || ''} ${log.action || ''}`.toLowerCase();
+function isPackingSectionRecord(rec: ProductionOrder): boolean {
+  const txt = `${rec.section || ''} ${rec.sewingLine || ''}`.toLowerCase();
+  return txt.includes('pack') || txt.includes('carton') || txt.includes('poly');
+}
 
-  if (haystack.includes('inspection') || haystack.includes('qms_')) {
-    const isFail = (log.details || '').toLowerCase().includes('fail');
+function parseHourNumber(slot?: string | number): number | null {
+  if (typeof slot === 'number' && Number.isFinite(slot)) return slot;
+  if (!slot) return null;
+  const s = String(slot).trim().toUpperCase();
+  const match24 = s.match(/^(\d{1,2})\s*:/);
+  if (match24) {
+    let h = parseInt(match24[1], 10);
+    if (s.includes('PM') && h < 12) h += 12;
+    if (s.includes('AM') && h === 12) h = 0;
+    return h;
+  }
+  const matchAmPm = s.match(/(\d{1,2})\s*(AM|PM)/);
+  if (matchAmPm) {
+    let h = parseInt(matchAmPm[1], 10);
+    if (matchAmPm[2] === 'PM' && h < 12) h += 12;
+    if (matchAmPm[2] === 'AM' && h === 12) h = 0;
+    return h;
+  }
+  const matchH = s.match(/H(?:OUR)?\s*(\d{1,2})/);
+  if (matchH) {
+    return 7 + parseInt(matchH[1], 10);
+  }
+  return null;
+}
+
+function formatHourLabel(hour24: number): string {
+  const h = ((Math.round(hour24) % 24) + 24) % 24;
+  if (h === 0) return '12AM';
+  if (h < 12) return `${h}AM`;
+  if (h === 12) return '12PM';
+  return `${h - 12}PM`;
+}
+
+function extractHourSlotInfo(
+  hr: { hourSlot?: string; timeSlot?: string; hour?: number | string },
+  fallbackIdx: number
+): { key: string; label: string; hourNum: number | null; isOt: boolean } {
+  const raw = String(hr.hourSlot || hr.timeSlot || hr.hour || '').trim();
+  const parsed = parseHourNumber(raw);
+  const isOt = /\bOT\b/i.test(raw) || (parsed !== null && (parsed >= 18 || parsed < 6));
+  if (parsed !== null) {
+    const normalized = ((parsed % 24) + 24) % 24;
     return {
-      moduleKey: 'inspections',
-      label: 'QA Inspection',
-      tabId: 'inspections',
-      icon: isFail ? AlertTriangle : CheckCircle2,
-      iconColor: isFail
-        ? 'text-rose-600 bg-rose-50 dark:bg-rose-950/60 dark:text-rose-400'
-        : 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 dark:text-emerald-400',
-      badgeColor: isFail
-        ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300'
-        : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300',
+      key: `h:${normalized}`,
+      label: formatHourLabel(normalized),
+      hourNum: normalized,
+      isOt,
     };
   }
-  if (haystack.includes('production') || haystack.includes('sewing') || haystack.includes('finishing') || haystack.includes('cutting')) {
-    return {
-      moduleKey: 'production',
-      label: 'Production',
-      tabId: 'production',
-      icon: Activity,
-      iconColor: 'text-purple-600 bg-purple-50 dark:bg-purple-950/60 dark:text-purple-400',
-      badgeColor: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300',
-    };
-  }
-  if (haystack.includes('buyer') || haystack.includes('erp_buyers_list')) {
-    return {
-      moduleKey: 'buyer_order',
-      label: 'Buyer & Orders',
-      tabId: 'buyer_order',
-      icon: Shirt,
-      iconColor: 'text-blue-600 bg-blue-50 dark:bg-blue-950/60 dark:text-blue-400',
-      badgeColor: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300',
-    };
-  }
-  if (haystack.includes('inventory') || haystack.includes('stock') || haystack.includes('receive') || haystack.includes('issue') || haystack.includes('grade')) {
-    return {
-      moduleKey: 'inventory',
-      label: 'Inventory & Stores',
-      tabId: 'inventory',
-      icon: Boxes,
-      iconColor: 'text-amber-600 bg-amber-50 dark:bg-amber-950/60 dark:text-amber-400',
-      badgeColor: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300',
-    };
-  }
-  if (haystack.includes('incoming_qc') || haystack.includes('incoming')) {
-    return {
-      moduleKey: 'incoming_qc',
-      label: 'Incoming QC',
-      tabId: 'incoming_qc',
-      icon: PackageCheck,
-      iconColor: 'text-cyan-600 bg-cyan-50 dark:bg-cyan-950/60 dark:text-cyan-400',
-      badgeColor: 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/40 dark:text-cyan-300',
-    };
-  }
-  if (haystack.includes('machine') || haystack.includes('maintenance') || haystack.includes('breakdown')) {
-    return {
-      moduleKey: 'machine_maintenance',
-      label: 'Machine Maint.',
-      tabId: 'machine_maintenance',
-      icon: Wrench,
-      iconColor: 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 dark:text-indigo-400',
-      badgeColor: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300',
-    };
-  }
-  if (haystack.includes('capa')) {
-    return {
-      moduleKey: 'capa',
-      label: 'CAPA & 8D',
-      tabId: 'capa',
-      icon: ShieldCheck,
-      iconColor: 'text-rose-600 bg-rose-50 dark:bg-rose-950/60 dark:text-rose-400',
-      badgeColor: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300',
-    };
-  }
-  if (haystack.includes('complaint')) {
-    return {
-      moduleKey: 'customer_complaint',
-      label: 'Complaints',
-      tabId: 'customer_complaint',
-      icon: AlertTriangle,
-      iconColor: 'text-orange-600 bg-orange-50 dark:bg-orange-950/60 dark:text-orange-400',
-      badgeColor: 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/40 dark:text-orange-300',
-    };
-  }
-  if (haystack.includes('testing') || haystack.includes('lab')) {
-    return {
-      moduleKey: 'testing',
-      label: 'Lab Testing',
-      tabId: 'testing',
-      icon: Sparkles,
-      iconColor: 'text-teal-600 bg-teal-50 dark:bg-teal-950/60 dark:text-teal-400',
-      badgeColor: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300',
-    };
-  }
-  if (haystack.includes('calibration')) {
-    return {
-      moduleKey: 'calibration',
-      label: 'Calibration',
-      tabId: 'calibration',
-      icon: BarChart2,
-      iconColor: 'text-sky-600 bg-sky-50 dark:bg-sky-950/60 dark:text-sky-400',
-      badgeColor: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300',
-    };
-  }
-  if (haystack.includes('audit_records') || haystack.includes('quality_audit') || haystack === 'audit' || haystack.startsWith('audit ')) {
-    return {
-      moduleKey: 'audit',
-      label: 'Quality Audits',
-      tabId: 'audit',
-      icon: ShieldCheck,
-      iconColor: 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 dark:text-indigo-400',
-      badgeColor: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300',
-    };
-  }
-  if (haystack.includes('root_cause')) {
-    return {
-      moduleKey: 'root_cause',
-      label: 'Root Cause',
-      tabId: 'root_cause',
-      icon: Layers,
-      iconColor: 'text-purple-600 bg-purple-50 dark:bg-purple-950/60 dark:text-purple-400',
-      badgeColor: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300',
-    };
-  }
-  if (haystack.includes('risk') || haystack.includes('fmea')) {
-    return {
-      moduleKey: 'risk_assessment',
-      label: 'Risk / FMEA',
-      tabId: 'risk_assessment',
-      icon: AlertTriangle,
-      iconColor: 'text-amber-600 bg-amber-50 dark:bg-amber-950/60 dark:text-amber-400',
-      badgeColor: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300',
-    };
-  }
-  if (haystack.includes('traceability')) {
-    return {
-      moduleKey: 'traceability',
-      label: 'Traceability',
-      tabId: 'traceability',
-      icon: Layers,
-      iconColor: 'text-cyan-600 bg-cyan-50 dark:bg-cyan-950/60 dark:text-cyan-400',
-      badgeColor: 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/40 dark:text-cyan-300',
-    };
-  }
-  if (haystack.includes('defect')) {
-    return {
-      moduleKey: 'defects_library',
-      label: 'Defect Library',
-      tabId: 'defects_library',
-      icon: AlertTriangle,
-      iconColor: 'text-rose-600 bg-rose-50 dark:bg-rose-950/60 dark:text-rose-400',
-      badgeColor: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300',
-    };
-  }
-  if (haystack.includes('kpi')) {
-    return {
-      moduleKey: 'kpi_management',
-      label: 'KPI Metrics',
-      tabId: 'kpi_management',
-      icon: BarChart2,
-      iconColor: 'text-blue-600 bg-blue-50 dark:bg-blue-950/60 dark:text-blue-400',
-      badgeColor: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300',
-    };
-  }
-  if (haystack.includes('goal')) {
-    return {
-      moduleKey: 'quality_goals',
-      label: 'Quality Goals',
-      tabId: 'quality_goals',
-      icon: CheckCircle2,
-      iconColor: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 dark:text-emerald-400',
-      badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300',
-    };
-  }
-  if (haystack.includes('ppm')) {
-    return {
-      moduleKey: 'ppm_meeting',
-      label: 'PPM Meeting',
-      tabId: 'ppm_meeting',
-      icon: Factory,
-      iconColor: 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 dark:text-indigo-400',
-      badgeColor: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300',
-    };
-  }
-  if (haystack.includes('sub_supplier') || haystack.includes('supplier')) {
-    return {
-      moduleKey: 'sub_supplier',
-      label: 'Sub-Suppliers',
-      tabId: 'sub_supplier',
-      icon: Boxes,
-      iconColor: 'text-teal-600 bg-teal-50 dark:bg-teal-950/60 dark:text-teal-400',
-      badgeColor: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300',
-    };
-  }
-  if (haystack.includes('certificate')) {
-    return {
-      moduleKey: 'certificate',
-      label: 'Certificates',
-      tabId: 'certificate',
-      icon: ShieldCheck,
-      iconColor: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 dark:text-emerald-400',
-      badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300',
-    };
-  }
-  if (haystack.includes('document')) {
-    return {
-      moduleKey: 'document_control',
-      label: 'Documents',
-      tabId: 'document_control',
-      icon: FileText,
-      iconColor: 'text-slate-600 bg-slate-100 dark:bg-slate-800 dark:text-slate-300',
-      badgeColor: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300',
-    };
-  }
-  if (haystack.includes('sop')) {
-    return {
-      moduleKey: 'sop_management',
-      label: 'SOP Mgmt',
-      tabId: 'sop_management',
-      icon: FileText,
-      iconColor: 'text-blue-600 bg-blue-50 dark:bg-blue-950/60 dark:text-blue-400',
-      badgeColor: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300',
-    };
-  }
-  if (haystack.includes('quality_manual')) {
-    return {
-      moduleKey: 'quality_manual',
-      label: 'Quality Manual',
-      tabId: 'quality_manual',
-      icon: FileText,
-      iconColor: 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 dark:text-indigo-400',
-      badgeColor: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300',
-    };
-  }
-  if (haystack.includes('procedure')) {
-    return {
-      moduleKey: 'procedure',
-      label: 'Procedures',
-      tabId: 'procedure',
-      icon: FileText,
-      iconColor: 'text-purple-600 bg-purple-50 dark:bg-purple-950/60 dark:text-purple-400',
-      badgeColor: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300',
-    };
-  }
-  if (haystack.includes('process_flow')) {
-    return {
-      moduleKey: 'process_flow',
-      label: 'Process Flow',
-      tabId: 'process_flow',
-      icon: Layers,
-      iconColor: 'text-cyan-600 bg-cyan-50 dark:bg-cyan-950/60 dark:text-cyan-400',
-      badgeColor: 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/40 dark:text-cyan-300',
-    };
-  }
-  if (haystack.includes('training')) {
-    return {
-      moduleKey: 'training',
-      label: 'Training',
-      tabId: 'training',
-      icon: Sparkles,
-      iconColor: 'text-amber-600 bg-amber-50 dark:bg-amber-950/60 dark:text-amber-400',
-      badgeColor: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300',
-    };
-  }
-  if (haystack.includes('meeting')) {
-    return {
-      moduleKey: 'meeting_minutes',
-      label: 'Meetings',
-      tabId: 'meeting_minutes',
-      icon: FileText,
-      iconColor: 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 dark:text-indigo-400',
-      badgeColor: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300',
-    };
-  }
-  if (haystack.includes('event')) {
-    return {
-      moduleKey: 'events',
-      label: 'Factory Events',
-      tabId: 'events',
-      icon: Calendar,
-      iconColor: 'text-blue-600 bg-blue-50 dark:bg-blue-950/60 dark:text-blue-400',
-      badgeColor: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300',
-    };
-  }
-  if (haystack.includes('communication')) {
-    return {
-      moduleKey: 'communication',
-      label: 'Comms Portal',
-      tabId: 'communication',
-      icon: Sparkles,
-      iconColor: 'text-teal-600 bg-teal-50 dark:bg-teal-950/60 dark:text-teal-400',
-      badgeColor: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300',
-    };
-  }
-  if (haystack.includes('organogram')) {
-    return {
-      moduleKey: 'organogram',
-      label: 'Organogram',
-      tabId: 'organogram',
-      icon: Layers,
-      iconColor: 'text-slate-600 bg-slate-100 dark:bg-slate-800 dark:text-slate-300',
-      badgeColor: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300',
-    };
-  }
-  if (haystack.includes('job_description')) {
-    return {
-      moduleKey: 'job_description',
-      label: 'Job Desc.',
-      tabId: 'job_description',
-      icon: FileText,
-      iconColor: 'text-slate-600 bg-slate-100 dark:bg-slate-800 dark:text-slate-300',
-      badgeColor: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300',
-    };
-  }
-  if (haystack.includes('texpedia')) {
-    return {
-      moduleKey: 'texpedia',
-      label: 'Texpedia',
-      tabId: 'texpedia',
-      icon: Sparkles,
-      iconColor: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 dark:text-emerald-400',
-      badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300',
-    };
-  }
+  const cleanLabel = raw ? raw.split('(')[0].split('-')[0].trim().slice(0, 8) : `H${fallbackIdx + 1}`;
   return {
-    moduleKey: 'settings',
-    label: log.moduleName || log.entity || 'System',
-    tabId: 'settings',
-    icon: Clock,
-    iconColor: 'text-slate-600 bg-slate-100 dark:bg-slate-800 dark:text-slate-300',
-    badgeColor: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300',
+    key: `raw:${cleanLabel.toLowerCase()}`,
+    label: cleanLabel,
+    hourNum: null,
+    isOt,
   };
+}
+
+function computeQualityStats(records: ProductionOrder[]) {
+  if (records.length === 0) {
+    return {
+      totalOutput: 0,
+      totalTarget: 0,
+      totalChecked: 0,
+      totalDefects: 0,
+      totalRejects: 0,
+      dhu: null as number | null,
+      rft: null as number | null,
+      efficiency: null as number | null,
+    };
+  }
+
+  let totalOutput = 0;
+  let totalTarget = 0;
+  let totalChecked = 0;
+  let totalDefects = 0;
+  let totalRejects = 0;
+  let effSum = 0;
+  let effCount = 0;
+  let rftWeightedSum = 0;
+  let rftWeight = 0;
+
+  for (const r of records) {
+    const out = Number(r.completedQuantity || 0);
+    const tgt = calculateRecordTargetQty(r);
+    const chk = calculateRecordCheckedQty(r);
+    const def = Number(r.totalDefects || 0);
+    const rej = Number(r.rejectQuantity || 0);
+
+    totalOutput += out;
+    totalTarget += tgt;
+    totalChecked += chk;
+    totalDefects += def;
+    totalRejects += rej;
+
+    if (typeof r.efficiencyPercent === 'number' && r.efficiencyPercent > 0) {
+      effSum += r.efficiencyPercent;
+      effCount += 1;
+    } else if (tgt > 0 && out > 0) {
+      effSum += Math.min(120, (out / tgt) * 100);
+      effCount += 1;
+    }
+
+    if (chk > 0) {
+      const recRft =
+        typeof r.rftRate === 'number'
+          ? r.rftRate
+          : Math.max(0, Math.min(100, ((chk - def - rej) / chk) * 100));
+      rftWeightedSum += recRft * chk;
+      rftWeight += chk;
+    }
+  }
+
+  const dhu = totalChecked > 0 ? Number(((totalDefects / totalChecked) * 100).toFixed(2)) : null;
+  const rft = rftWeight > 0 ? Number((rftWeightedSum / rftWeight).toFixed(1)) : null;
+  const efficiency = effCount > 0 ? Number((effSum / effCount).toFixed(1)) : null;
+
+  return {
+    totalOutput,
+    totalTarget,
+    totalChecked,
+    totalDefects,
+    totalRejects,
+    dhu,
+    rft,
+    efficiency,
+  };
+}
+
+function MiniSparkline({
+  values,
+  strokeColor,
+  fillId,
+}: {
+  values: number[];
+  strokeColor: string;
+  fillId: string;
+}) {
+  const pts = values.length >= 2 ? values : [0, 0];
+  const min = Math.min(...pts);
+  const max = Math.max(...pts);
+  const range = max - min || 1;
+  const w = 220;
+  const h = 34;
+
+  const coords = pts.map((v, idx) => {
+    const x = (idx / Math.max(pts.length - 1, 1)) * w;
+    const norm = max === min ? 0.55 : (v - min) / range;
+    const y = h - 4 - norm * (h - 10);
+    return { x, y };
+  });
+
+  const linePath = coords
+    .map((c, idx) => `${idx === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
+    .join(' ');
+  const areaPath = `${linePath} L ${w} ${h} L 0 ${h} Z`;
+
+  return (
+    <svg
+      viewBox={`0 0 ${w} ${h}`}
+      preserveAspectRatio="none"
+      className="w-full h-7 block overflow-visible"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={strokeColor} stopOpacity="0.28" />
+          <stop offset="100%" stopColor={strokeColor} stopOpacity="0.02" />
+        </linearGradient>
+      </defs>
+      <path d={areaPath} fill={`url(#${fillId})`} />
+      <path
+        d={linePath}
+        fill="none"
+        stroke={strokeColor}
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function CircularRing({
+  percent,
+  label,
+  strokeColor,
+  trackColor,
+  icon: Icon,
+  iconBg,
+  hasData,
+  onClick,
+}: {
+  percent: number;
+  label: string;
+  strokeColor: string;
+  trackColor: string;
+  icon: React.ElementType;
+  iconBg: string;
+  hasData: boolean;
+  onClick?: () => void;
+}) {
+  const size = 76;
+  const strokeWidth = 6.5;
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const clamped = Math.max(0, Math.min(100, percent));
+  const offset = circumference - (clamped / 100) * circumference;
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="group flex flex-col items-center gap-2 p-1.5 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
+    >
+      <div className="relative flex items-center justify-center" style={{ width: size, height: size }}>
+        <svg width={size} height={size} className="-rotate-90">
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke={trackColor}
+            strokeWidth={strokeWidth}
+          />
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke={strokeColor}
+            strokeWidth={strokeWidth}
+            strokeDasharray={circumference}
+            strokeDashoffset={hasData ? offset : circumference}
+            strokeLinecap="round"
+            className="transition-all duration-700"
+          />
+        </svg>
+        <span className="absolute text-[13px] font-extrabold text-slate-900 dark:text-white tracking-tight">
+          {hasData ? `${clamped.toFixed(1)}%` : '—'}
+        </span>
+      </div>
+      <div className="flex flex-col items-center gap-1">
+        <span className={`w-6 h-6 rounded-lg flex items-center justify-center ${iconBg}`}>
+          <Icon className="w-3.5 h-3.5" />
+        </span>
+        <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 group-hover:text-blue-600 transition-colors">
+          {label}
+        </span>
+      </div>
+    </button>
+  );
+}
+
+function FactorySkylineArt({ variant = 'watermark' }: { variant?: 'watermark' | 'banner' }) {
+  if (variant === 'watermark') {
+    return (
+      <svg
+        viewBox="0 0 420 110"
+        fill="none"
+        className="w-full h-full object-cover opacity-20 dark:opacity-15 pointer-events-none select-none"
+        aria-hidden="true"
+      >
+        <path d="M40 105V52L95 36V105H40Z" fill="#64748b" fillOpacity="0.35" />
+        <rect x="95" y="24" width="140" height="81" rx="2" fill="#475569" fillOpacity="0.4" />
+        <path d="M235 42L315 58V105H235V42Z" fill="#64748b" fillOpacity="0.32" />
+        <rect x="315" y="65" width="75" height="40" fill="#94a3b8" fillOpacity="0.28" />
+        {[0, 1, 2, 3, 4, 5].map((col) => (
+          <g key={col}>
+            <rect x={106 + col * 20} y={36} width={13} height={11} rx="1" fill="#ffffff" fillOpacity="0.7" />
+            <rect x={106 + col * 20} y={54} width={13} height={11} rx="1" fill="#ffffff" fillOpacity="0.7" />
+            <rect x={106 + col * 20} y={72} width={13} height={11} rx="1" fill="#ffffff" fillOpacity="0.6" />
+          </g>
+        ))}
+        <line x1="95" y1="24" x2="235" y2="24" stroke="#2563eb" strokeWidth="3" strokeOpacity="0.6" />
+        <line x1="15" y1="105" x2="405" y2="105" stroke="#94a3b8" strokeWidth="1.5" strokeOpacity="0.5" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg
+      viewBox="0 0 240 120"
+      fill="none"
+      className="w-full h-full object-cover pointer-events-none select-none"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="dash-sky-grad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#93c5fd" />
+          <stop offset="100%" stopColor="#dbeafe" />
+        </linearGradient>
+      </defs>
+      <rect width="240" height="120" fill="url(#dash-sky-grad)" />
+      <circle cx="195" cy="24" r="18" fill="#fef9c3" fillOpacity="0.65" />
+      <path d="M26 104V46L108 26V104H26Z" fill="#f8fafc" stroke="#94a3b8" strokeWidth="1" />
+      <path d="M108 26L212 48V104H108V26Z" fill="#e2e8f0" stroke="#94a3b8" strokeWidth="1" />
+      <path d="M26 52L108 33V41L26 59V52Z" fill="#2563eb" />
+      <path d="M108 33L212 54V60L108 41V33Z" fill="#1d4ed8" />
+      {[0, 1, 2, 3].map((i) => (
+        <g key={i}>
+          <rect x={36 + i * 17} y={64 - i * 3} width={11} height={11} rx="1" fill="#3b82f6" fillOpacity="0.7" />
+          <rect x={36 + i * 17} y={81 - i * 2} width={11} height={11} rx="1" fill="#60a5fa" fillOpacity="0.65" />
+          <rect x={118 + i * 21} y={58 + i * 3} width={14} height={10} rx="1" fill="#2563eb" fillOpacity="0.65" />
+          <rect x={118 + i * 21} y={74 + i * 3} width={14} height={10} rx="1" fill="#3b82f6" fillOpacity="0.55" />
+        </g>
+      ))}
+      <path d="M0 104Q80 96 160 102T240 100V120H0V104Z" fill="#16a34a" fillOpacity="0.75" />
+      <path d="M0 110Q100 104 240 110V120H0V110Z" fill="#15803d" />
+    </svg>
+  );
 }
 
 export function DashboardView({
@@ -502,1926 +431,2500 @@ export function DashboardView({
   inspections,
   productionOrders,
   orders = [],
-  receiveRecords = [],
   onNavigateTab,
-  onOpenNewInspection,
-  onOpenStockAdjust,
-  onUpdateOrders,
-  onUpdateProductionOrders,
 }: DashboardViewProps) {
-  const { canExport } = useModulePermission('dashboard');
-  const { can, user } = useErpAuth();
-  const isSuperAdmin = Boolean(
-    user?.isSuperAdmin ||
-      user?.role === 'Super Admin' ||
-      user?.role === 'ADMIN' ||
-      (user?.role as string) === 'super_admin'
-  );
-  const canViewBuyerOrders = can('buyer_order', 'view');
-  const canViewProduction = can('production', 'view');
-  const canViewInspections = can('inspections', 'view');
-  const canViewDefects = can('defects_library', 'view');
-  const canViewCapa = can('capa', 'view');
-  const canViewAudit = can('audit', 'view');
-  const { status, activeUsers } = useLiveSync();
+  const { user, can } = useErpAuth();
+  const { appearance } = useAppearance();
 
-  // Live running real-time clock ticker (updates every second)
-  const [currentTime, setCurrentTime] = useState<Date>(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const [audits] = useLiveModuleData<QualityAudit[]>('audit_records', []);
+  const [capas] = useLiveModuleData<CapaItem[]>('capa_records', []);
+  const [kpis] = useLiveModuleData<KpiMetric[]>('kpi_metrics', [], 'erp_kpis_v1');
 
-  // Time Range Selection State with dynamic defaults
-  const [timeRange, setTimeRange] = useState<TimeRangeOption>('all');
-  const [customStartDate, setCustomStartDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 30);
-    return formatDateISO(d);
-  });
-  const [customEndDate, setCustomEndDate] = useState(() => {
-    return formatDateISO(new Date());
-  });
-  const [exportNotice, setExportNotice] = useState<string | null>(null);
-
-  // Search & pagination for Orders
-  const [orderSearchQuery, setOrderSearchQuery] = useState('');
-  const [orderPage, setOrderPage] = useState(1);
-
-  // Derive precise ISO date boundaries for the selected time range
-  const activeDateBounds = useMemo(() => {
-    const now = currentTime;
-    const todayStr = formatDateISO(now);
-
-    switch (timeRange) {
-      case 'today':
-        return { startDate: todayStr, endDate: todayStr };
-      case 'yesterday': {
-        const y = new Date(now);
-        y.setDate(y.getDate() - 1);
-        const yStr = formatDateISO(y);
-        return { startDate: yStr, endDate: yStr };
-      }
-      case 'week': {
-        const startOfWeek = new Date(now);
-        const day = startOfWeek.getDay() || 7;
-        startOfWeek.setDate(startOfWeek.getDate() - day + 1);
-        return { startDate: formatDateISO(startOfWeek), endDate: todayStr };
-      }
-      case 'month': {
-        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-        return { startDate: formatDateISO(startOfMonth), endDate: todayStr };
-      }
-      case 'year': {
-        const startOfYear = new Date(now.getFullYear(), 0, 1);
-        return { startDate: formatDateISO(startOfYear), endDate: todayStr };
-      }
-      case 'custom':
-        return {
-          startDate: customStartDate || '1970-01-01',
-          endDate: customEndDate || '2099-12-31',
-        };
-      case 'all':
-      default:
-        return { startDate: '', endDate: '' };
-    }
-  }, [timeRange, currentTime, customStartDate, customEndDate]);
-
-  // Dynamic label text for active time range based on real Date()
-  const timeRangeLabel = useMemo(() => {
-    const now = currentTime;
-    switch (timeRange) {
-      case 'all':
-        return `All Time • Cumulative ERP Data`;
-      case 'today':
-        return `Today • ${now.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
-      case 'yesterday': {
-        const y = new Date(now);
-        y.setDate(y.getDate() - 1);
-        return `Yesterday • ${y.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
-      }
-      case 'week': {
-        const startOfWeek = new Date(now);
-        const day = startOfWeek.getDay() || 7;
-        startOfWeek.setDate(startOfWeek.getDate() - day + 1);
-        const endOfWeek = new Date(startOfWeek);
-        endOfWeek.setDate(endOfWeek.getDate() + 6);
-        return `This Week • ${startOfWeek.getDate()}-${endOfWeek.getDate()} ${endOfWeek.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}`;
-      }
-      case 'month':
-        return `This Month • ${now.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}`;
-      case 'year':
-        return `This Year • Fiscal ${now.getFullYear()}`;
-      case 'custom':
-        return `Custom • ${customStartDate} to ${customEndDate}`;
-    }
-  }, [timeRange, currentTime, customStartDate, customEndDate]);
-
-  // Real-time local state synchronized from props AND storage / events
-  const [liveOrders, setLiveOrders] = useState<BuyerOrder[]>(orders);
-  const [liveProductionOrders, setLiveProductionOrders] = useState<ProductionOrder[]>(() => {
-    if (Array.isArray(productionOrders)) return productionOrders;
-    return getProductionRecords();
-  });
-  const [liveInspections, setLiveInspections] = useState<InspectionRecord[]>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        if (localStorage.getItem('erp_zero_state') === 'true') return [];
-        const raw = localStorage.getItem('erp_inspections_v1');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) return parsed;
-        }
-      } catch {}
-    }
-    return Array.isArray(inspections) ? inspections : [];
-  });
-  const [liveAuditLogs, setLiveAuditLogs] = useState<AuditLog[]>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        if (localStorage.getItem('erp_zero_state') === 'true') return [];
-        const raw = localStorage.getItem('erp_universal_audit_logs_v1');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) return parsed;
-        }
-      } catch {}
-    }
-    return [];
-  });
+  const [liveProductionRecords, setLiveProductionRecords] = useState<ProductionOrder[]>(productionOrders);
+  const [liveBuyerOrders, setLiveBuyerOrders] = useState<BuyerOrder[]>(orders);
+  const [liveInspections, setLiveInspections] = useState<InspectionRecord[]>(inspections);
 
   useEffect(() => {
-    if (orders) setLiveOrders(orders);
-  }, [orders]);
-
-  useEffect(() => {
-    if (Array.isArray(productionOrders)) {
-      setLiveProductionOrders(productionOrders);
-    }
+    setLiveProductionRecords(productionOrders);
   }, [productionOrders]);
 
   useEffect(() => {
-    if (Array.isArray(inspections)) {
-      setLiveInspections(inspections);
-    }
+    setLiveBuyerOrders(orders);
+  }, [orders]);
+
+  useEffect(() => {
+    setLiveInspections(inspections);
   }, [inspections]);
 
-  // Cross-module real-time event listeners + live backend audit feed sync
   useEffect(() => {
     let isMounted = true;
-    let auditFetchTimer: ReturnType<typeof setTimeout> | null = null;
-
-    const fetchServerAuditLogs = async () => {
+    const fetchLiveProduction = async () => {
       try {
-        if (typeof window === 'undefined') return;
-        if (localStorage.getItem('erp_zero_state') === 'true') {
-          if (isMounted) setLiveAuditLogs([]);
-          return;
-        }
-        const token = localStorage.getItem('erp_token');
-        const res = await fetch('/api/audit-logs?limit=45', {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        const res = await fetch('/api/production-records', {
+          cache: 'no-store',
+          headers: getClientAuthHeaders(),
         });
         if (!res.ok) return;
-        const body = await res.json();
-        if (isMounted && Array.isArray(body.logs)) {
-          setLiveAuditLogs(body.logs);
-          try {
-            localStorage.setItem('erp_universal_audit_logs_v1', JSON.stringify(body.logs.slice(0, 200)));
-          } catch {}
+        const json = await res.json().catch(() => null);
+        const list = Array.isArray(json?.records)
+          ? json.records
+          : Array.isArray(json?.orders)
+            ? json.orders
+            : Array.isArray(json?.data)
+              ? json.data
+              : null;
+        if (isMounted && list) {
+          setLiveProductionRecords(list);
         }
-      } catch {}
+      } catch { }
     };
 
-    const scheduleAuditFetch = (delayMs = 350) => {
-      if (auditFetchTimer) clearTimeout(auditFetchTimer);
-      auditFetchTimer = setTimeout(() => {
-        fetchServerAuditLogs();
-      }, delayMs);
-    };
-
-    const syncLocalAuditLogs = () => {
+    const handleSync = () => {
       try {
-        if (localStorage.getItem('erp_zero_state') === 'true') {
-          setLiveAuditLogs([]);
-          return;
+        const latest = getProductionRecords();
+        if (Array.isArray(latest) && latest.length >= 0) {
+          setLiveProductionRecords(latest);
         }
-        const raw = localStorage.getItem('erp_universal_audit_logs_v1');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) {
-            setLiveAuditLogs(parsed);
-          }
-        }
-      } catch {}
+      } catch { }
+      fetchLiveProduction();
     };
-
-    const syncOrders = () => {
-      try {
-        if (localStorage.getItem('erp_zero_state') === 'true') {
-          setLiveOrders([]);
-          return;
-        }
-        const raw = localStorage.getItem('erp_buyer_orders_v1') || localStorage.getItem('erp_buyer_orders');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) {
-            setLiveOrders(parsed);
-            return;
-          }
-        }
-        setLiveOrders([]);
-      } catch {
-        setLiveOrders([]);
-      }
-    };
-
-    const syncProduction = () => {
-      try {
-        const live = getProductionRecords();
-        if (Array.isArray(live)) {
-          setLiveProductionOrders(live);
-        }
-      } catch {}
-    };
-
-    const syncInspections = () => {
-      try {
-        if (localStorage.getItem('erp_zero_state') === 'true') {
-          setLiveInspections([]);
-          return;
-        }
-        const raw = localStorage.getItem('erp_inspections_v1');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) {
-            setLiveInspections(parsed);
-            return;
-          }
-        }
-        setLiveInspections([]);
-      } catch {}
-    };
-
-    const handleSystemResetBlank = () => {
-      setLiveOrders([]);
-      setLiveProductionOrders([]);
-      setLiveInspections([]);
-      setLiveAuditLogs([]);
-    };
-
-    const handleAuditLogsUpdated = () => {
-      syncLocalAuditLogs();
-      scheduleAuditFetch(450);
-    };
-
-    const handleStorage = (e: StorageEvent) => {
-      if (!e.key || e.key.includes('buyer_orders')) syncOrders();
-      if (!e.key || e.key.includes('production')) syncProduction();
-      if (!e.key || e.key.includes('inspection')) syncInspections();
-      if (!e.key || e.key.includes('audit_logs')) syncLocalAuditLogs();
-    };
-
-    const handleReconnectOrVisible = () => {
-      if (document.visibilityState === 'hidden') return;
-      scheduleAuditFetch(150);
-    };
-
-    fetchServerAuditLogs();
-
-    window.addEventListener('erp_buyer_orders_updated', syncOrders);
-    window.addEventListener('erp_production_records_updated', syncProduction);
-    window.addEventListener('erp_production_orders_updated', syncProduction);
-    window.addEventListener('erp_sewing_track_updated', syncProduction);
-    window.addEventListener('erp_production_defects_updated', syncProduction);
-    window.addEventListener('erp_inspection_records_updated', syncInspections);
-    window.addEventListener('erp_inspections_updated', syncInspections);
-    window.addEventListener('erp_wip_records_updated', syncOrders);
-    window.addEventListener(AUDIT_LOGS_UPDATED_EVENT, handleAuditLogsUpdated);
-    window.addEventListener('erp_live_reconnected', handleReconnectOrVisible);
-    document.addEventListener('visibilitychange', handleReconnectOrVisible);
-    window.addEventListener('erp_system_reset_blank', handleSystemResetBlank);
-    window.addEventListener('storage', handleStorage);
-
-    let bc: BroadcastChannel | null = null;
-    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
-      try {
-        bc = new BroadcastChannel('garments_erp_sync');
-        bc.onmessage = (ev) => {
-          const t = ev.data?.type;
-          if (t === 'PRODUCTION_RECORDS_UPDATED') {
-            syncProduction();
-            scheduleAuditFetch(400);
-          } else if (t === 'BUYER_ORDERS_UPDATED') {
-            syncOrders();
-            scheduleAuditFetch(400);
-          } else if (t === 'INSPECTIONS_UPDATED') {
-            syncInspections();
-            scheduleAuditFetch(400);
-          } else if (t === 'MODULE_DATA_UPDATED' || t === 'AUDIT_LOG_ADDED') {
-            syncLocalAuditLogs();
-            scheduleAuditFetch(400);
-          }
-        };
-      } catch {}
-    }
-
+    window.addEventListener('erp_production_records_updated', handleSync);
+    window.addEventListener('erp_live_reconnected', fetchLiveProduction);
     return () => {
       isMounted = false;
-      if (auditFetchTimer) clearTimeout(auditFetchTimer);
-      window.removeEventListener('erp_buyer_orders_updated', syncOrders);
-      window.removeEventListener('erp_production_records_updated', syncProduction);
-      window.removeEventListener('erp_production_orders_updated', syncProduction);
-      window.removeEventListener('erp_sewing_track_updated', syncProduction);
-      window.removeEventListener('erp_production_defects_updated', syncProduction);
-      window.removeEventListener('erp_inspection_records_updated', syncInspections);
-      window.removeEventListener('erp_inspections_updated', syncInspections);
-      window.removeEventListener('erp_wip_records_updated', syncOrders);
-      window.removeEventListener(AUDIT_LOGS_UPDATED_EVENT, handleAuditLogsUpdated);
-      window.removeEventListener('erp_live_reconnected', handleReconnectOrVisible);
-      document.removeEventListener('visibilitychange', handleReconnectOrVisible);
-      window.removeEventListener('erp_system_reset_blank', handleSystemResetBlank);
-      window.removeEventListener('storage', handleStorage);
-      if (bc) bc.close();
+      window.removeEventListener('erp_production_records_updated', handleSync);
+      window.removeEventListener('erp_live_reconnected', fetchLiveProduction);
     };
   }, []);
 
-  // ==========================================
-  // REAL-TIME DATE FILTERED DATASETS
-  // ==========================================
-  const normalizedProductionOrders = useMemo(() => {
-    const todayStr = formatDateISO(currentTime);
-    return liveProductionOrders
-      .filter((po) => !po.id.startsWith('po-rec-'))
-      .map((po) => {
-        const rawDate = po.recordDate && po.recordDate.trim() !== '' ? po.recordDate : '';
-        const recordDate = rawDate ? rawDate.split('T')[0] : (po.createdAt ? po.createdAt.split('T')[0] : todayStr);
-
-        return {
-          ...po,
-          orderNumber: po.orderNumber,
-          buyer: po.buyer,
-          styleName: po.styleName,
-          styleNumber: po.styleNumber,
-          unit: po.unit,
-          section: po.section || 'Sewing Floor',
-          sewingLine: po.sewingLine || 'Sewing Line 01 (Knit Tops)',
-          lineId: po.lineId || 'Line 01',
-          recordDate,
-          hourlyReports: po.hourlyReports && po.hourlyReports.length > 0 ? po.hourlyReports : [],
-          top3Defects: po.top3Defects && po.top3Defects.length > 0 ? po.top3Defects : [],
-        };
-      });
-  }, [liveProductionOrders, currentTime]);
-
-  const dateFilteredProductionOrders = useMemo(() => {
-    const { startDate, endDate } = activeDateBounds;
-    if (!startDate && !endDate) return normalizedProductionOrders;
-    return normalizedProductionOrders.filter((po) => isProductionOrderInDateRange(po, startDate, endDate));
-  }, [normalizedProductionOrders, activeDateBounds]);
-
-  const dateFilteredInspections = useMemo(() => {
-    const { startDate, endDate } = activeDateBounds;
-    if (!startDate && !endDate) return liveInspections;
-    return liveInspections.filter((rec) => isInspectionInDateRange(rec, startDate, endDate));
-  }, [liveInspections, activeDateBounds]);
-
-  const dateFilteredOrders = useMemo(() => {
-    const { startDate, endDate } = activeDateBounds;
-    if (!startDate && !endDate) return liveOrders;
-
-    // Active floor orders in this date range
-    const activeProdOrderNumbers = new Set(
-      dateFilteredProductionOrders.map((po) => (po.orderNumber || '').trim().toLowerCase())
-    );
-    // Active quality audit orders in this date range
-    const activeInspOrderNumbers = new Set<string>();
-    dateFilteredInspections.forEach((insp) => {
-      if (insp.orderNumber) {
-        insp.orderNumber.split(',').forEach((p) => {
-          const cp = p.trim().toLowerCase();
-          if (cp) activeInspOrderNumbers.add(cp);
+  // Real-time live sync for Buyer & Order records across devices/tabs
+  useEffect(() => {
+    let isMounted = true;
+    const fetchLiveOrders = async () => {
+      try {
+        const res = await fetch('/api/buyer-orders', {
+          cache: 'no-store',
+          headers: getClientAuthHeaders(),
         });
-      }
-      (insp.poNumbers || []).forEach((p) => {
-        const cp = p.trim().toLowerCase();
-        if (cp) activeInspOrderNumbers.add(cp);
-      });
-      (insp.combinedOrders || []).forEach((c) => {
-        const cp = (c.poNumber || '').trim().toLowerCase();
-        if (cp) activeInspOrderNumbers.add(cp);
-      });
-    });
-
-    return liveOrders.filter((o) => {
-      const oNum = (o.orderNumber || '').trim().toLowerCase();
-      // 1. Direct active floor production in this period (Sync from Production)
-      if (activeProdOrderNumbers.has(oNum)) return true;
-      // 2. Direct quality audit in this period (Sync from Quality)
-      if (activeInspOrderNumbers.has(oNum)) return true;
-      // 3. Created/placed in this period
-      const created = (o as any).createdAt ? (o as any).createdAt.split('T')[0] : '';
-      if (created && (!startDate || created >= startDate) && (!endDate || created <= endDate)) return true;
-      // 4. Ship/delivery due date in this period
-      const ship = o.shipDate ? o.shipDate.split('T')[0] : '';
-      if (ship && (!startDate || ship >= startDate) && (!endDate || ship <= endDate)) return true;
-
-      // 5. For multi-day date ranges (e.g. week, month, year) with no specific floor record, check overlap
-      const isMultiDayRange = startDate && endDate && startDate !== endDate;
-      if (isMultiDayRange) {
-        const cut = o.cuttingStartDate ? o.cuttingStartDate.split('T')[0] : '';
-        const windowStart = cut || created;
-        const windowEnd = ship;
-        if (windowStart && windowEnd) {
-          const overlaps = (!endDate || windowStart <= endDate) && (!startDate || windowEnd >= startDate);
-          if (overlaps) return true;
+        if (!res.ok) return;
+        const json = await res.json().catch(() => null);
+        const list = Array.isArray(json?.orders)
+          ? json.orders
+          : Array.isArray(json?.data)
+            ? json.data
+            : null;
+        if (isMounted && list) {
+          setLiveBuyerOrders(list);
         }
+      } catch { }
+    };
+
+    const handleOrdersUpdated = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (Array.isArray(detail)) {
+        setLiveBuyerOrders(detail);
+      } else {
+        fetchLiveOrders();
       }
+    };
 
-      return false;
+    window.addEventListener('erp_buyer_orders_updated', handleOrdersUpdated);
+    window.addEventListener('erp_module_buyer_orders_updated', handleOrdersUpdated);
+    window.addEventListener('erp_live_reconnected', fetchLiveOrders);
+    return () => {
+      isMounted = false;
+      window.removeEventListener('erp_buyer_orders_updated', handleOrdersUpdated);
+      window.removeEventListener('erp_module_buyer_orders_updated', handleOrdersUpdated);
+      window.removeEventListener('erp_live_reconnected', fetchLiveOrders);
+    };
+  }, []);
+
+  // Real-time live sync for QMS Inspections across devices/tabs
+  useEffect(() => {
+    let isMounted = true;
+    const fetchLiveInspections = async () => {
+      try {
+        const res = await fetch('/api/qms/inspections', {
+          cache: 'no-store',
+          headers: getClientAuthHeaders(),
+        });
+        if (!res.ok) return;
+        const json = await res.json().catch(() => null);
+        const list = Array.isArray(json?.inspections)
+          ? json.inspections
+          : Array.isArray(json?.records)
+            ? json.records
+            : Array.isArray(json?.data)
+              ? json.data
+              : null;
+        if (isMounted && list) {
+          setLiveInspections(list);
+        }
+      } catch { }
+    };
+
+    const handleInspectionsUpdated = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (Array.isArray(detail)) {
+        setLiveInspections(detail);
+      } else {
+        fetchLiveInspections();
+      }
+    };
+
+    window.addEventListener('erp_inspections_updated', handleInspectionsUpdated);
+    window.addEventListener('erp_module_qms_inspections_updated', handleInspectionsUpdated);
+    window.addEventListener('erp_live_reconnected', fetchLiveInspections);
+    return () => {
+      isMounted = false;
+      window.removeEventListener('erp_inspections_updated', handleInspectionsUpdated);
+      window.removeEventListener('erp_module_qms_inspections_updated', handleInspectionsUpdated);
+      window.removeEventListener('erp_live_reconnected', fetchLiveInspections);
+    };
+  }, []);
+
+  const [now, setNow] = useState<Date>(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Top Global Dashboard Date Filter (All | Today | Yesterday | This Week | This Month | This Year | Custom Range)
+  const [datePreset, setDatePreset] = useState<'all' | 'today' | 'yesterday' | 'week' | 'month' | 'year' | 'custom'>('all');
+  const [customStartDate, setCustomStartDate] = useState<string>('');
+  const [customEndDate, setCustomEndDate] = useState<string>('');
+
+  const [overviewRange, setOverviewRange] = useState<OverviewRange>('today');
+  const [hoveredOverviewIdx, setHoveredOverviewIdx] = useState<number | null>(null);
+  const [hourlySectionFilter, setHourlySectionFilter] = useState<string>('ALL');
+  const [hourlyLineFilter, setHourlyLineFilter] = useState<string>('ALL');
+  const [qualityTrendDays, setQualityTrendDays] = useState<7 | 14 | 30>(7);
+  const [hoveredQualityIdx, setHoveredQualityIdx] = useState<number | null>(null);
+
+  const todayISO = useMemo(() => formatDateISO(now), [now]);
+  const yesterdayISO = useMemo(() => {
+    const d = new Date(now);
+    d.setDate(d.getDate() - 1);
+    return formatDateISO(d);
+  }, [now]);
+
+  const activeDateRange = useMemo(() => {
+    if (datePreset === 'all') return { start: '', end: '' };
+    if (datePreset === 'today') return { start: todayISO, end: todayISO };
+    if (datePreset === 'yesterday') return { start: yesterdayISO, end: yesterdayISO };
+    if (datePreset === 'week') {
+      const start = new Date(now);
+      start.setDate(start.getDate() - 6);
+      return { start: formatDateISO(start), end: todayISO };
+    }
+    if (datePreset === 'month') {
+      const start = new Date(now.getFullYear(), now.getMonth(), 1);
+      return { start: formatDateISO(start), end: todayISO };
+    }
+    if (datePreset === 'year') {
+      const start = new Date(now.getFullYear(), 0, 1);
+      return { start: formatDateISO(start), end: todayISO };
+    }
+    return { start: customStartDate, end: customEndDate };
+  }, [datePreset, todayISO, yesterdayISO, now, customStartDate, customEndDate]);
+
+  const isInActiveRange = (rawDate?: string) => {
+    const { start, end } = activeDateRange;
+    if (!start && !end) return true;
+    const d = rawDate ? String(rawDate).split('T')[0] : '';
+    if (!d) return false;
+    if (start && d < start) return false;
+    if (end && d > end) return false;
+    return true;
+  };
+
+  const allProd = useMemo(() => {
+    if (!activeDateRange.start && !activeDateRange.end) return liveProductionRecords;
+    return liveProductionRecords.filter((r) => isInActiveRange(getRecordDateStr(r)));
+  }, [liveProductionRecords, activeDateRange]);
+
+  const filteredBuyerOrders = useMemo(() => {
+    const { start, end } = activeDateRange;
+    if (!start && !end) return liveBuyerOrders;
+    return liveBuyerOrders.filter((o) => {
+      const created = (o as any).createdAt ? String((o as any).createdAt).split('T')[0] : '';
+      const ship = o.shipDate ? o.shipDate.split('T')[0] : '';
+      const cut = o.cuttingStartDate ? o.cuttingStartDate.split('T')[0] : '';
+      return isInActiveRange(created) || isInActiveRange(ship) || isInActiveRange(cut);
     });
-  }, [liveOrders, dateFilteredProductionOrders, dateFilteredInspections, activeDateBounds]);
+  }, [liveBuyerOrders, activeDateRange]);
 
-  // ==========================================
-  // METRIC 1: Total Order Quantity (Sync from Order Module with Real Date Filter)
-  // ==========================================
-  const orderMetrics = useMemo(() => {
-    const rawTotalQty = dateFilteredOrders.reduce((sum, o) => sum + (Number(o.orderQuantity) || 0), 0);
-    const rawTotalValue = dateFilteredOrders.reduce(
-      (sum, o) => sum + (Number(o.orderQuantity) || 0) * (Number(o.fobPrice) || 0),
+  const filteredInspections = useMemo(() => {
+    if (!activeDateRange.start && !activeDateRange.end) return liveInspections;
+    return liveInspections.filter((rec) =>
+      isInActiveRange((rec as any).inspectionDate || rec.createdAt)
+    );
+  }, [liveInspections, activeDateRange]);
+
+  const filteredAudits = useMemo(() => {
+    if (!activeDateRange.start && !activeDateRange.end) return audits;
+    return audits.filter((a) => isInActiveRange(a.auditDate));
+  }, [audits, activeDateRange]);
+
+  // Real-time Buyer & Order summary metrics (Total Order Qty, Total Styles, Total POs)
+  const buyerOrderMetrics = useMemo(() => {
+    const totalOrderQty = filteredBuyerOrders.reduce(
+      (sum, o) => sum + Number(o.orderQuantity || 0),
       0
     );
-    const totalQty = Math.round(rawTotalQty);
-    const totalValueUSD = Math.round(rawTotalValue);
-    const activeOrdersCount = dateFilteredOrders.filter((o) => o.status !== 'SHIPPED').length;
-    const stylesCount = new Set(dateFilteredOrders.map((o) => o.styleNumber)).size;
+    const uniqueStyles = new Set(
+      filteredBuyerOrders
+        .map((o) => (o.styleNumber || o.styleDescription || '').trim().toUpperCase())
+        .filter(Boolean)
+    );
+    const uniquePos = new Set(
+      filteredBuyerOrders
+        .map((o) => (o.orderNumber || o.id || '').trim().toUpperCase())
+        .filter(Boolean)
+    );
+    return {
+      totalOrderQty,
+      totalStyles: uniqueStyles.size,
+      totalPos: uniquePos.size,
+    };
+  }, [filteredBuyerOrders]);
+
+  const todayProdRecords = useMemo(
+    () => allProd.filter((r) => getRecordDateStr(r) === todayISO),
+    [allProd, todayISO]
+  );
+
+  const yesterdayProdRecords = useMemo(
+    () => allProd.filter((r) => getRecordDateStr(r) === yesterdayISO),
+    [allProd, yesterdayISO]
+  );
+
+  const latestProdDate = useMemo(() => {
+    const dates = allProd
+      .map(getRecordDateStr)
+      .filter(Boolean)
+      .sort((a, b) => b.localeCompare(a));
+    return dates[0] || todayISO;
+  }, [allProd, todayISO]);
+
+  const kpiProdRecords = todayProdRecords.length > 0 ? todayProdRecords : allProd;
+  const isShowingTodayProd = todayProdRecords.length > 0;
+
+  const currentQuality = useMemo(() => computeQualityStats(kpiProdRecords), [kpiProdRecords]);
+  const prevQuality = useMemo(() => computeQualityStats(yesterdayProdRecords), [yesterdayProdRecords]);
+
+  // Real-time Sewing & Finishing KPI summaries across all live production records
+  const sewingSummary = useMemo(
+    () => computeQualityStats(allProd.filter(isSewingSectionRecord)),
+    [allProd]
+  );
+  const finishingSummary = useMemo(
+    () => computeQualityStats(allProd.filter(isFinishingSectionRecord)),
+    [allProd]
+  );
+
+  const prodTodayQty = currentQuality.totalOutput;
+  const prodTodayTarget = currentQuality.totalTarget;
+  const prodAchievementPct =
+    prodTodayTarget > 0 ? Number(((prodTodayQty / prodTodayTarget) * 100).toFixed(1)) : 0;
+
+  const currentDhu = currentQuality.dhu;
+  const dhuDelta =
+    currentDhu !== null && prevQuality.dhu !== null
+      ? Number((currentDhu - prevQuality.dhu).toFixed(2))
+      : null;
+
+  const currentRft = currentQuality.rft;
+  const rftDelta =
+    currentRft !== null && prevQuality.rft !== null
+      ? Number((currentRft - prevQuality.rft).toFixed(1))
+      : null;
+
+  // Real-time Final Inspection Quantities (Total, Pass, Recheck, Fail)
+  const inspectionMetrics = useMemo(() => {
+    const finalOnly = filteredInspections.filter((i) => {
+      const t = String(i.inspectionType || '').toUpperCase();
+      const s = String(i.stage || '').toUpperCase();
+      return t === 'FINAL' || s.includes('FINAL');
+    });
+
+    let totalQty = 0;
+    let passQty = 0;
+    let recheckQty = 0;
+    let failQty = 0;
+
+    for (const rec of finalOnly) {
+      const qty = Number(rec.lotQuantity || rec.orderQuantity || rec.sampleSize || 0);
+      totalQty += qty;
+      const st = String(rec.status || '').toUpperCase();
+      if (st === 'PASSED' || st === 'PASS' || st === 'APPROVED') {
+        passQty += qty;
+      } else if (st === 'CONDITIONAL_PASS' || st === 'RECHECK' || st === 'HOLD') {
+        recheckQty += qty;
+      } else if (st === 'REJECTED' || st === 'FAILED' || st === 'FAIL') {
+        failQty += qty;
+      }
+    }
 
     return {
       totalQty,
-      totalValueUSD,
-      activeOrdersCount,
-      stylesCount,
+      passQty,
+      recheckQty,
+      failQty,
+      totalRecords: finalOnly.length,
     };
-  }, [dateFilteredOrders]);
+  }, [filteredInspections]);
 
-  // ==========================================
-  // METRIC 2: Total Sewing Quantity with DHU & Reject (Sync from Production Module)
-  // ==========================================
-  const sewingMetrics = useMemo(() => {
-    const sewingLines = dateFilteredProductionOrders.filter((po) => isSewingSectionRecord(po));
+  const auditMetrics = useMemo(() => {
+    const total = filteredAudits.length;
+    if (total === 0) {
+      return {
+        passRate: null as number | null,
+        total: 0,
+        passed: 0,
+        major: 0,
+        minor: 0,
+        pending: 0,
+        sparkline: [0, 0],
+      };
+    }
 
-    let totalSewingPcs = sewingLines.reduce((sum, po) => {
-      return sum + calculateRecordCheckedQty(po);
-    }, 0);
+    let passed = 0;
+    let major = 0;
+    let minor = 0;
+    let pending = 0;
 
-    let totalTargetPcs = sewingLines.reduce((sum, po) => sum + calculateRecordTargetQty(po), 0);
-
-    let dhuSum = 0;
-    let dhuCount = 0;
-    let totalRejects = 0;
-    let totalDefects = 0;
-
-    sewingLines.forEach((po) => {
-      const d = Number(po.dhuRate || po.defectRate || 0);
-      if (d > 0) {
-        dhuSum += d;
-        dhuCount += 1;
+    for (const a of filteredAudits) {
+      const isPass =
+        a.isPassed === true ||
+        a.verdict === 'PASSED_GRADE_A' ||
+        a.verdict === 'PASSED_WITH_OBSERVATIONS' ||
+        a.approvalStatus === 'APPROVED';
+      if (isPass) passed += 1;
+      if (a.approvalStatus === 'PENDING' || a.verdict === 'ACTION_PLAN_REQUIRED') {
+        pending += 1;
       }
-      const r = Number(po.rejectQuantity) || 0;
-      totalRejects += r;
-      totalDefects += Number(po.totalDefects) || 0;
+      major += Number(a.majorNCs || 0);
+      minor += Number(a.minorNCs || 0);
+    }
+
+    const passRate = Number(((passed / total) * 100).toFixed(0));
+    const ordered = [...filteredAudits]
+      .sort((a, b) => (a.auditDate || '').localeCompare(b.auditDate || ''))
+      .slice(-8);
+    const sparkline = ordered.map((a) => Number(a.scorePercentage ?? (a.isPassed ? 100 : 75)));
+
+    return { passRate, total, passed, major, minor, pending, sparkline };
+  }, [filteredAudits]);
+
+  const dailyProdSeries = useMemo(() => {
+    const byDate = new Map<string, ProductionOrder[]>();
+    for (const r of allProd) {
+      const d = getRecordDateStr(r);
+      if (!d) continue;
+      const arr = byDate.get(d) || [];
+      arr.push(r);
+      byDate.set(d, arr);
+    }
+    const sortedDates = Array.from(byDate.keys()).sort();
+    return sortedDates.map((date) => {
+      const stats = computeQualityStats(byDate.get(date) || []);
+      return { date, ...stats };
     });
+  }, [allProd]);
 
-    // Also check Quality module sewing inspections in this date range
-    const sewingInspections = dateFilteredInspections.filter((rec) => {
-      const stage = (rec.stage || '').toUpperCase();
-      return stage === 'SEWING_IN_LINE' || stage === 'END_LINE_QC';
+  const dhuSparkline = useMemo(() => {
+    const vals = dailyProdSeries.slice(-10).map((d) => d.dhu ?? 0);
+    if (vals.length === 1) return [vals[0], vals[0]];
+    return vals;
+  }, [dailyProdSeries]);
+
+  const rftSparkline = useMemo(() => {
+    const vals = dailyProdSeries.slice(-10).map((d) => d.rft ?? 0);
+    if (vals.length === 1) return [vals[0], vals[0]];
+    return vals;
+  }, [dailyProdSeries]);
+
+  const overviewSeries = useMemo(() => {
+    if (overviewRange === 'today') {
+      const slots = [8, 10, 12, 14, 16, 18, 20];
+      const labels = ['8AM', '10AM', '12PM', '2PM', '4PM', '6PM', '8PM'];
+      const dayRecords = allProd.filter((r) => getRecordDateStr(r) === latestProdDate);
+      const bucketOutput = new Array(slots.length).fill(0);
+      const bucketTarget = new Array(slots.length).fill(0);
+      let hasHourly = false;
+
+      for (const rec of dayRecords) {
+        if (rec.hourlyReports && rec.hourlyReports.length > 0) {
+          hasHourly = true;
+          for (const hr of rec.hourlyReports) {
+            const h = parseHourNumber(hr.hourSlot || hr.timeSlot || hr.hour);
+            const qty = Number(hr.passedQty ?? hr.actual ?? hr.checkedQty ?? 0);
+            const tgt = Number(hr.targetQty ?? hr.target ?? 0);
+            let idx = slots.length - 1;
+            if (h !== null) {
+              if (h <= 9) idx = 0;
+              else if (h <= 11) idx = 1;
+              else if (h <= 13) idx = 2;
+              else if (h <= 15) idx = 3;
+              else if (h <= 17) idx = 4;
+              else if (h <= 19) idx = 5;
+              else idx = 6;
+            }
+            bucketOutput[idx] += qty;
+            bucketTarget[idx] += tgt;
+          }
+        }
+      }
+
+      if (hasHourly) {
+        let cumOut = 0;
+        let cumTgt = 0;
+        const totalDayTarget =
+          dayRecords.reduce((s, r) => s + calculateRecordTargetQty(r), 0) ||
+          bucketTarget.reduce((s, v) => s + v, 0);
+        return labels.map((label, i) => {
+          cumOut += bucketOutput[i];
+          cumTgt += bucketTarget[i];
+          return {
+            label,
+            production: cumOut,
+            target: totalDayTarget || cumTgt,
+          };
+        });
+      }
+
+      const totalOut = dayRecords.reduce((s, r) => s + Number(r.completedQuantity || 0), 0);
+      const totalTgt = dayRecords.reduce((s, r) => s + calculateRecordTargetQty(r), 0);
+      if (totalOut === 0 && totalTgt === 0) {
+        return labels.map((label) => ({ label, production: 0, target: 0 }));
+      }
+      return labels.map((label, i) => ({
+        label,
+        production: Math.round((totalOut * (i + 1)) / labels.length),
+        target: totalTgt,
+      }));
+    }
+
+    if (overviewRange === 'week') {
+      const points: { label: string; production: number; target: number }[] = [];
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(now);
+        d.setDate(d.getDate() - i);
+        const iso = formatDateISO(d);
+        const recs = allProd.filter((r) => getRecordDateStr(r) === iso);
+        points.push({
+          label: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+          production: recs.reduce((s, r) => s + Number(r.completedQuantity || 0), 0),
+          target: recs.reduce((s, r) => s + calculateRecordTargetQty(r), 0),
+        });
+      }
+      return points;
+    }
+
+    if (overviewRange === 'month') {
+      const year = now.getFullYear();
+      const month = now.getMonth();
+      const weeks = [
+        { label: 'Wk 1', start: 1, end: 7 },
+        { label: 'Wk 2', start: 8, end: 14 },
+        { label: 'Wk 3', start: 15, end: 21 },
+        { label: 'Wk 4', start: 22, end: 31 },
+      ];
+      return weeks.map((wk) => {
+        const recs = allProd.filter((r) => {
+          const ds = getRecordDateStr(r);
+          if (!ds) return false;
+          const dt = new Date(`${ds}T00:00:00`);
+          return dt.getFullYear() === year && dt.getMonth() === month && dt.getDate() >= wk.start && dt.getDate() <= wk.end;
+        });
+        return {
+          label: wk.label,
+          production: recs.reduce((s, r) => s + Number(r.completedQuantity || 0), 0),
+          target: recs.reduce((s, r) => s + calculateRecordTargetQty(r), 0),
+        };
+      });
+    }
+
+    const year = now.getFullYear();
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return months.map((mLabel, mIdx) => {
+      const recs = allProd.filter((r) => {
+        const ds = getRecordDateStr(r);
+        if (!ds) return false;
+        const dt = new Date(`${ds}T00:00:00`);
+        return dt.getFullYear() === year && dt.getMonth() === mIdx;
+      });
+      return {
+        label: mLabel,
+        production: recs.reduce((s, r) => s + Number(r.completedQuantity || 0), 0),
+        target: recs.reduce((s, r) => s + calculateRecordTargetQty(r), 0),
+      };
     });
+  }, [overviewRange, allProd, latestProdDate, now]);
 
-    const qualitySewingPcs = sewingInspections.reduce((sum, rec) => {
-      return sum + (Number(rec.lotQuantity) || Number(rec.sampleSize) || 0);
-    }, 0);
+  const deptPerformance = useMemo(() => {
+    const calcScore = (recs: ProductionOrder[]) => {
+      if (recs.length === 0) return { score: 0, hasData: false };
+      const st = computeQualityStats(recs);
+      if (st.rft !== null) return { score: st.rft, hasData: true };
+      if (st.totalTarget > 0) {
+        return { score: Math.min(100, Number(((st.totalOutput / st.totalTarget) * 100).toFixed(1))), hasData: true };
+      }
+      if (st.efficiency !== null) return { score: Math.min(100, st.efficiency), hasData: true };
+      return { score: 0, hasData: false };
+    };
 
-    const qualitySewingDefects = sewingInspections.reduce((sum, rec) => {
-      return sum + (Number(rec.defectCount) || (Number(rec.majorDefects || 0) + Number(rec.minorDefects || 0)));
-    }, 0);
+    const sewingRecs = allProd.filter(isSewingSectionRecord);
+    const finishingRecs = allProd.filter(isFinishingSectionRecord);
+    const packingRecs = allProd.filter(isPackingSectionRecord);
 
-    // If floor production sewing lines are 0 for this filter, sync from Quality module or WIP
-    if (sewingLines.length === 0) {
-      if (qualitySewingPcs > 0) {
-        totalSewingPcs = qualitySewingPcs;
-        totalTargetPcs = Math.round(qualitySewingPcs * 1.08);
-        totalDefects = qualitySewingDefects;
-        totalRejects = Math.round(qualitySewingDefects * 0.15);
+    return {
+      sewing: calcScore(sewingRecs),
+      finishing: calcScore(finishingRecs),
+      packing: calcScore(packingRecs),
+      overall: calcScore(allProd),
+    };
+  }, [allProd]);
+
+  const liveAlerts = useMemo(() => {
+    const items: Array<{
+      id: string;
+      severity: 'critical' | 'info' | 'success';
+      title: string;
+      subtitle: string;
+      time: string;
+      targetTab: string;
+    }> = [];
+
+    const highDhuRecs = [...allProd]
+      .filter((r) => {
+        const chk = calculateRecordCheckedQty(r);
+        const dhu = chk > 0 ? ((r.totalDefects || 0) / chk) * 100 : r.dhuRate || 0;
+        return dhu > 2.0;
+      })
+      .sort((a, b) => (b.dhuRate || 0) - (a.dhuRate || 0));
+
+    if (highDhuRecs.length > 0) {
+      const top = highDhuRecs[0];
+      const chk = calculateRecordCheckedQty(top);
+      const dhuVal = chk > 0 ? (((top.totalDefects || 0) / chk) * 100).toFixed(1) : (top.dhuRate || 0).toFixed(1);
+      items.push({
+        id: `dhu-${top.id}`,
+        severity: 'critical',
+        title: `Quality Alert: DHU reached ${dhuVal}%`,
+        subtitle: `${top.sewingLine || top.section || 'Production Line'} • Keep monitoring`,
+        time: formatRelativeTime(top.createdAt || top.recordDate),
+        targetTab: 'production',
+      });
+    }
+
+    const openCapas = capas.filter((c) => {
+      const st = String(c.status || '').toUpperCase();
+      return st !== 'CLOSED' && st !== 'VERIFIED';
+    });
+    if (openCapas.length > 0) {
+      const topCapa = openCapas[0];
+      items.push({
+        id: `capa-${topCapa.id}`,
+        severity: 'critical',
+        title: `${openCapas.length} Open CAPA Action${openCapas.length > 1 ? 's' : ''}`,
+        subtitle: topCapa.issueTitle || topCapa.capaNumber || 'Corrective action in progress',
+        time: topCapa.targetCompletionDate || 'Active',
+        targetTab: 'capa',
+      });
+    }
+
+    if (audits.length > 0) {
+      const upcoming = audits.find((a) => a.approvalStatus === 'PENDING' || a.nextAuditDate) || audits[0];
+      items.push({
+        id: `audit-${upcoming.id}`,
+        severity: 'info',
+        title: upcoming.approvalStatus === 'PENDING' ? 'Audit Pending Review' : 'Audit Scheduled',
+        subtitle: `${upcoming.standard || 'QMS Audit'} (${upcoming.auditCode})`,
+        time: upcoming.nextAuditDate || upcoming.auditDate || 'Scheduled',
+        targetTab: 'audit',
+      });
+    }
+
+    const lowStock = inventory.filter(
+      (item) => Number(item.quantityMeters || 0) <= Number(item.reorderLevel || 0) && Number(item.reorderLevel || 0) > 0
+    );
+    if (lowStock.length > 0 && items.length < 3) {
+      items.push({
+        id: `inv-low-${lowStock[0].id}`,
+        severity: 'info',
+        title: `Low Stock: ${lowStock.length} Material${lowStock.length > 1 ? 's' : ''}`,
+        subtitle: lowStock[0].fabricType || lowStock[0].sku || 'Reorder threshold reached',
+        time: 'Inventory',
+        targetTab: 'inventory',
+      });
+    }
+
+    if (prodTodayTarget > 0 && prodAchievementPct >= 90) {
+      items.push({
+        id: 'prod-target-hit',
+        severity: 'success',
+        title: prodAchievementPct >= 100 ? 'Production Target Achieved' : `Production at ${prodAchievementPct}% Target`,
+        subtitle: `${prodTodayQty.toLocaleString()} / ${prodTodayTarget.toLocaleString()} pcs completed`,
+        time: isShowingTodayProd ? 'Today' : latestProdDate,
+        targetTab: 'production',
+      });
+    }
+
+    return items.slice(0, 4);
+  }, [allProd, capas, audits, inventory, prodTodayTarget, prodAchievementPct, prodTodayQty, isShowingTodayProd, latestProdDate]);
+
+  const hourlyComparison = useMemo(() => {
+    const slots = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+    const xTicks = ['8AM', '10AM', '12PM', '2PM', '4PM', '6PM', '8PM'];
+    const dayRecs = allProd.filter((r) => getRecordDateStr(r) === latestProdDate);
+    const sewingRecs = dayRecs.filter(isSewingSectionRecord);
+    const finishingRecs = dayRecs.filter(isFinishingSectionRecord);
+
+    const buildCumulative = (recs: ProductionOrder[]) => {
+      const hourlyBuckets = new Array(slots.length).fill(0);
+      let foundHourly = false;
+      for (const rec of recs) {
+        if (rec.hourlyReports && rec.hourlyReports.length > 0) {
+          foundHourly = true;
+          for (const hr of rec.hourlyReports) {
+            const h = parseHourNumber(hr.hourSlot || hr.timeSlot || hr.hour);
+            const qty = Number(hr.passedQty ?? hr.actual ?? hr.checkedQty ?? 0);
+            const idx = h !== null ? Math.max(0, Math.min(slots.length - 1, h - 8)) : slots.length - 1;
+            hourlyBuckets[idx] += qty;
+          }
+        }
+      }
+      if (foundHourly) {
+        let run = 0;
+        return hourlyBuckets.map((v) => {
+          run += v;
+          return run;
+        });
+      }
+      const total = recs.reduce((s, r) => s + Number(r.completedQuantity || 0), 0);
+      if (total === 0) return new Array(slots.length).fill(0);
+      return slots.map((_, i) => Math.round((total * (i + 1)) / slots.length));
+    };
+
+    const sewing = buildCumulative(sewingRecs);
+    const finishing = buildCumulative(finishingRecs);
+    return {
+      xTicks,
+      sewing,
+      finishing,
+      sewingTotal: sewing[sewing.length - 1] || 0,
+      finishingTotal: finishing[finishing.length - 1] || 0,
+      hasData: (sewing[sewing.length - 1] || 0) > 0 || (finishing[finishing.length - 1] || 0) > 0,
+    };
+  }, [allProd, latestProdDate]);
+
+  // Top 5 Defects aggregated live from Production Records (respecting top Date Filter)
+  const top5Defects = useMemo(() => {
+    const counts = new Map<string, { label: string; count: number }>();
+
+    const addDefect = (rawName: string | undefined, qty: number) => {
+      const cleaned = (rawName || '').trim();
+      if (!cleaned || !Number.isFinite(qty) || qty <= 0) return;
+      const key = cleaned.toLowerCase();
+      const existing = counts.get(key);
+      if (existing) {
+        existing.count += qty;
       } else {
-        const wipSewingPcs = dateFilteredOrders.reduce((sum, o) => {
-          const wipQty = Number(o.wipRecord?.sewingComplete) || 0;
-          if (wipQty > 0) return sum + wipQty;
-          const stageQty =
-            Number(o.productionTracking?.stages?.find((s) => ((s.stage as string) === 'SEWING'))?.actualPcs) || 0;
-          return sum + stageQty;
-        }, 0);
-        if (wipSewingPcs > 0) {
-          totalSewingPcs = wipSewingPcs;
-          totalTargetPcs = Math.round(orderMetrics.totalQty * 0.85);
-          totalRejects = Math.round(totalSewingPcs * 0.005);
+        counts.set(key, { label: cleaned, count: qty });
+      }
+    };
+
+    for (const rec of allProd) {
+      let addedFromHourly = false;
+      if (Array.isArray(rec.hourlyReports) && rec.hourlyReports.length > 0) {
+        for (const hr of rec.hourlyReports) {
+          if (Array.isArray(hr.defectBreakdown) && hr.defectBreakdown.length > 0) {
+            for (const item of hr.defectBreakdown) {
+              const q = Number(item.count) || 0;
+              if (q > 0 && item.defectType) {
+                addDefect(item.defectType, q);
+                addedFromHourly = true;
+              }
+            }
+          } else if (hr.topDefect && (Number(hr.defectQty) || 0) > 0) {
+            addDefect(hr.topDefect, Number(hr.defectQty) || 0);
+            addedFromHourly = true;
+          }
+        }
+      }
+
+      if (!addedFromHourly && Array.isArray(rec.top3Defects) && rec.top3Defects.length > 0) {
+        for (const d of rec.top3Defects) {
+          addDefect(d.defectType, Number(d.count) || 0);
         }
       }
     }
 
-    const avgDHU =
-      totalSewingPcs > 0 && totalDefects > 0
-        ? ((totalDefects / totalSewingPcs) * 100).toFixed(2)
-        : dhuCount > 0
-        ? (dhuSum / dhuCount).toFixed(2)
-        : totalSewingPcs > 0
-        ? ((totalRejects / totalSewingPcs) * 100).toFixed(2)
-        : '0.00';
-    const rejectRatePct = totalSewingPcs > 0 ? ((totalRejects / totalSewingPcs) * 100).toFixed(2) : '0.00';
+    const sorted = Array.from(counts.values()).sort((a, b) => b.count - a.count);
+    const totalDefects = sorted.reduce((sum, item) => sum + item.count, 0);
+    const top5 = sorted.slice(0, 5);
+    const maxCount = top5[0]?.count || 1;
 
     return {
-      totalSewingPcs,
-      totalTargetPcs: totalTargetPcs || totalSewingPcs,
-      dhuPercent: avgDHU,
-      rejectPcs: totalRejects,
-      rejectRatePct,
-      linesCount: sewingLines.length || sewingInspections.length,
+      items: top5.map((item, idx) => ({
+        rank: idx + 1,
+        name: item.label,
+        count: item.count,
+        sharePct: totalDefects > 0 ? (item.count / totalDefects) * 100 : 0,
+        barPct: Math.max(8, (item.count / maxCount) * 100),
+      })),
+      totalDefects,
+      uniqueTypes: sorted.length,
     };
-  }, [dateFilteredProductionOrders, dateFilteredInspections, dateFilteredOrders, orderMetrics.totalQty]);
+  }, [allProd]);
 
-  // ==========================================
-  // METRIC 3: Total Finishing Quantity with DHU & Reject (Sync from Finishing Section in Production & Quality)
-  // ==========================================
-  const finishingMetrics = useMemo(() => {
-    // 1. Directly gather finishing records from dateFilteredProductionOrders using section detector
-    const finishingLines = dateFilteredProductionOrders.filter((po) => isFinishingSectionRecord(po));
+  const qualityTrendSeries = useMemo(() => {
+    const barsCount = qualityTrendDays === 7 ? 7 : qualityTrendDays === 14 ? 7 : 6;
+    const stepDays = Math.max(1, Math.floor(qualityTrendDays / barsCount));
+    const result: {
+      label: string;
+      value: number | null;
+      dhu: number | null;
+      rejects: number;
+      hasData: boolean;
+    }[] = [];
 
-    const prodFinishingPcs = finishingLines.reduce((sum, po) => sum + calculateRecordCheckedQty(po), 0);
-    const prodFinishingTarget = finishingLines.reduce((sum, po) => sum + calculateRecordTargetQty(po), 0);
-    const prodFinishingRejects = finishingLines.reduce((sum, po) => sum + (Number(po.rejectQuantity) || 0), 0);
-    const prodFinishingDefects = finishingLines.reduce((sum, po) => sum + (Number(po.totalDefects) || 0), 0);
+    for (let b = barsCount - 1; b >= 0; b--) {
+      const endD = new Date(now);
+      endD.setDate(endD.getDate() - b * stepDays);
+      const startD = new Date(endD);
+      startD.setDate(startD.getDate() - (stepDays - 1));
+      const startIso = formatDateISO(startD);
+      const endIso = formatDateISO(endD);
 
-    let totalFinishingPcs = prodFinishingPcs;
-    let targetPcs = prodFinishingTarget;
-    let rejectPcs = prodFinishingRejects;
+      const recs = allProd.filter((r) => {
+        const d = getRecordDateStr(r);
+        return d && d >= startIso && d <= endIso;
+      });
+      const st = computeQualityStats(recs);
+      result.push({
+        label: endD.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+        value: st.rft,
+        dhu: st.dhu,
+        rejects: st.totalRejects,
+        hasData: recs.length > 0 && (st.rft !== null || st.dhu !== null || st.totalRejects > 0),
+      });
+    }
+    return result;
+  }, [allProd, qualityTrendDays, now]);
 
-    // 2. Also check Quality module finishing & final inspections in this date range
-    const finishingInspections = dateFilteredInspections.filter((rec) => {
-      const stage = (rec.stage || '').toLowerCase();
-      return stage.includes('finish') || stage.includes('pack') || stage.includes('final');
+  const qualityTrendSummary = useMemo(() => {
+    const rftVals = qualityTrendSeries.map((d) => d.value).filter((v): v is number => v !== null);
+    const dhuVals = qualityTrendSeries.map((d) => d.dhu).filter((v): v is number => v !== null);
+    const totalRejects = qualityTrendSeries.reduce((sum, d) => sum + d.rejects, 0);
+    const avgRft = rftVals.length > 0 ? Number((rftVals.reduce((a, b) => a + b, 0) / rftVals.length).toFixed(1)) : null;
+    const avgDhu = dhuVals.length > 0 ? Number((dhuVals.reduce((a, b) => a + b, 0) / dhuVals.length).toFixed(1)) : null;
+    const maxDhu = Math.max(5, ...dhuVals);
+    const maxRejects = Math.max(5, ...qualityTrendSeries.map((d) => d.rejects));
+    return { avgRft, avgDhu, totalRejects, maxDhu, maxRejects };
+  }, [qualityTrendSeries]);
+
+  const monthlyKpis = useMemo(() => {
+    const curYear = now.getFullYear();
+    const curMonth = now.getMonth();
+    const monthRecs = allProd.filter((r) => {
+      const ds = getRecordDateStr(r);
+      if (!ds) return false;
+      const dt = new Date(`${ds}T00:00:00`);
+      return dt.getFullYear() === curYear && dt.getMonth() === curMonth;
+    });
+    const pool = monthRecs.length > 0 ? monthRecs : allProd;
+    const st = computeQualityStats(pool);
+
+    const byLine = new Map<string, number[]>();
+    for (const r of pool) {
+      const key = r.lineId || r.sewingLine || r.id;
+      const tgt = calculateRecordTargetQty(r);
+      const eff =
+        typeof r.efficiencyPercent === 'number' && r.efficiencyPercent > 0
+          ? r.efficiencyPercent
+          : tgt > 0
+            ? Math.min(120, ((r.completedQuantity || 0) / tgt) * 100)
+            : 0;
+      if (eff > 0) {
+        const arr = byLine.get(key) || [];
+        arr.push(eff);
+        byLine.set(key, arr);
+      }
+    }
+    let lineEffAvg: number | null = null;
+    if (byLine.size > 0) {
+      let sum = 0;
+      byLine.forEach((vals) => {
+        sum += vals.reduce((a, b) => a + b, 0) / vals.length;
+      });
+      lineEffAvg = Number((sum / byLine.size).toFixed(1));
+    }
+
+    let onTimeDelivery: number | null = null;
+    if (liveBuyerOrders.length > 0) {
+      const onSchedule = liveBuyerOrders.filter((o) => {
+        if (o.status === 'SHIPPED') return true;
+        if (!o.shipDate) return true;
+        return o.shipDate.split('T')[0] >= todayISO;
+      }).length;
+      onTimeDelivery = Number(((onSchedule / liveBuyerOrders.length) * 100).toFixed(1));
+    }
+
+    return {
+      overallEfficiency: st.efficiency,
+      lineEfficiency: lineEffAvg,
+      onTimeDelivery,
+    };
+  }, [allProd, liveBuyerOrders, now, todayISO]);
+
+  const keyInsights = useMemo(() => {
+    const bullets: Array<{ text: string; tone: 'emerald' | 'amber' | 'blue' }> = [];
+
+    if (allProd.length === 0 && inspections.length === 0 && audits.length === 0) {
+      return [
+        { text: 'Welcome to your live ERP dashboard — start adding Production or Buyer Order records.', tone: 'blue' as const },
+        { text: 'All KPIs, charts, and department rings sync automatically in real time.', tone: 'emerald' as const },
+        { text: 'No active quality alerts or overdue CAPA items.', tone: 'emerald' as const },
+      ];
+    }
+
+    if (prodTodayTarget > 0) {
+      if (prodAchievementPct >= 90) {
+        bullets.push({
+          text: `Production is on track at ${prodAchievementPct}% of target (${prodTodayQty.toLocaleString()} pcs).`,
+          tone: 'emerald',
+        });
+      } else {
+        bullets.push({
+          text: `Production currently at ${prodAchievementPct}% of target — ${(prodTodayTarget - prodTodayQty).toLocaleString()} pcs remaining.`,
+          tone: 'amber',
+        });
+      }
+    } else {
+      bullets.push({
+        text: `${allProd.length} production record${allProd.length === 1 ? '' : 's'} logged across active factory lines.`,
+        tone: 'blue',
+      });
+    }
+
+    if (currentDhu !== null && currentRft !== null) {
+      if (currentDhu <= 3.0 && currentRft >= 95) {
+        bullets.push({
+          text: `Quality performance remains strong with ${currentRft}% RFT and ${currentDhu}% DHU.`,
+          tone: 'emerald',
+        });
+      } else {
+        bullets.push({
+          text: `Quality watch: DHU is ${currentDhu}% with ${currentRft}% RFT — review line defect hotspots.`,
+          tone: 'amber',
+        });
+      }
+    } else {
+      bullets.push({
+        text: 'Log hourly QC defects in Production to monitor real-time DHU & RFT trends.',
+        tone: 'blue',
+      });
+    }
+
+    const criticalAlerts = liveAlerts.filter((a) => a.severity === 'critical').length;
+    if (criticalAlerts === 0) {
+      bullets.push({
+        text: 'No critical quality alerts or overdue escalations right now.',
+        tone: 'emerald',
+      });
+    } else {
+      bullets.push({
+        text: `${criticalAlerts} active alert${criticalAlerts > 1 ? 's' : ''} require supervisor review.`,
+        tone: 'amber',
+      });
+    }
+
+    return bullets;
+  }, [allProd.length, inspections.length, audits.length, prodTodayTarget, prodAchievementPct, prodTodayQty, currentDhu, currentRft, liveAlerts]);
+
+  const overviewChart = useMemo(() => {
+    const w = 520;
+    const h = 195;
+    const padL = 42;
+    const padR = 26;
+    const padT = 24;
+    const padB = 28;
+    const innerW = w - padL - padR;
+    const innerH = h - padT - padB;
+
+    const maxVal = Math.max(
+      10,
+      ...overviewSeries.map((p) => Math.max(p.production, p.target))
+    );
+    const yMax = Math.ceil((maxVal * 1.2) / 10) * 10;
+
+    const pts = overviewSeries.map((p, idx) => {
+      const x = padL + (idx / Math.max(overviewSeries.length - 1, 1)) * innerW;
+      const yProd = padT + innerH - (p.production / yMax) * innerH;
+      const yTgt = padT + innerH - (p.target / yMax) * innerH;
+      return { ...p, x, yProd, yTgt };
     });
 
-    const qualityFinishingPcs = finishingInspections.reduce((sum, rec) => {
-      return sum + (Number(rec.lotQuantity) || Number(rec.sampleSize) || 0);
-    }, 0);
+    const linePath = pts
+      .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.yProd.toFixed(1)}`)
+      .join(' ');
+    const areaPath =
+      pts.length > 0
+        ? `${linePath} L ${pts[pts.length - 1].x.toFixed(1)} ${(padT + innerH).toFixed(1)} L ${pts[0].x.toFixed(1)} ${(padT + innerH).toFixed(1)} Z`
+        : '';
+    const targetPath = pts
+      .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.yTgt.toFixed(1)}`)
+      .join(' ');
 
-    const qualityDefects = finishingInspections.reduce((sum, rec) => {
-      return sum + (Number(rec.defectCount) || Number(rec.majorDefects || 0) + Number(rec.minorDefects || 0));
-    }, 0);
+    const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => ({
+      val: Math.round(yMax * f),
+      y: padT + innerH - f * innerH,
+    }));
 
-    // If floor production finishing lines don't exist for this filter, sync from Quality module or WIP
-    if (finishingLines.length === 0) {
-      if (qualityFinishingPcs > 0) {
-        totalFinishingPcs = qualityFinishingPcs;
-        targetPcs = Math.round(totalFinishingPcs * 1.05);
-        rejectPcs = Math.round(qualityDefects * 0.2);
-      } else {
-        const wipFinishingPcs = dateFilteredOrders.reduce((sum, o) => {
-          const wipQty = Number(o.wipRecord?.finishingQuantity) || 0;
-          if (wipQty > 0) return sum + wipQty;
-          const stageQty =
-            Number(o.productionTracking?.stages?.find((s) => ((s.stage as string) === 'FINISHING' || s.stage === 'PACKING'))?.actualPcs) || 0;
-          return sum + stageQty;
-        }, 0);
-        if (wipFinishingPcs > 0) {
-          totalFinishingPcs = wipFinishingPcs;
-          targetPcs = Math.round(sewingMetrics.totalTargetPcs * 0.95);
-          rejectPcs = Math.round(totalFinishingPcs * 0.0035);
+    return { w, h, padL, padR, padT, padB, innerW, innerH, pts, linePath, areaPath, targetPath, yTicks };
+  }, [overviewSeries]);
+
+  // Dynamic Section & Line filter options for Hourly Grouped Bar Chart (date controlled by top Dashboard filter)
+  const hourlySectionOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of allProd) {
+      if (r.section && r.section.trim()) set.add(r.section.trim());
+    }
+    return Array.from(set).sort();
+  }, [allProd]);
+
+  const hourlyLineOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of allProd) {
+      if (hourlySectionFilter !== 'ALL' && (r.section || '').trim() !== hourlySectionFilter) continue;
+      const lbl = (r.sewingLine || r.lineId || '').trim();
+      if (lbl) set.add(lbl);
+    }
+    return Array.from(set).sort();
+  }, [allProd, hourlySectionFilter]);
+
+  // Dynamic Hour-by-Hour Grouped Bar Chart Series synced directly from production hourlyReports
+  // Respects top global Dashboard Date Filter (All | Today | Yesterday | This Week | This Month | This Year | Custom)
+  // Automatically includes EVERY recorded hour (8AM, 9AM, 10AM, ... and >10h OT slots!)
+  const hourlyGroupedBars = useMemo(() => {
+    const isFiltered = hourlySectionFilter !== 'ALL' || hourlyLineFilter !== 'ALL';
+    const pool = allProd;
+
+    const primaryRecs = !isFiltered
+      ? pool.filter(isSewingSectionRecord)
+      : pool.filter((r) => {
+        const matchSec =
+          hourlySectionFilter === 'ALL' || (r.section || '').trim() === hourlySectionFilter;
+        const lineName = (r.sewingLine || r.lineId || '').trim();
+        const matchLine = hourlyLineFilter === 'ALL' || lineName === hourlyLineFilter;
+        return matchSec && matchLine;
+      });
+
+    const secondaryRecs = !isFiltered ? pool.filter(isFinishingSectionRecord) : primaryRecs;
+    const relevantRecs = !isFiltered ? [...primaryRecs, ...secondaryRecs] : primaryRecs;
+
+    // 1. Discover EVERY hour slot present in the matching production records
+    const slotMetaMap = new Map<
+      string,
+      { key: string; label: string; hourNum: number | null; isOt: boolean; firstSeen: number }
+    >();
+    let seenCounter = 0;
+
+    for (const rec of relevantRecs) {
+      if (rec.hourlyReports && rec.hourlyReports.length > 0) {
+        rec.hourlyReports.forEach((hr, idx) => {
+          const info = extractHourSlotInfo(hr, idx);
+          if (!slotMetaMap.has(info.key)) {
+            slotMetaMap.set(info.key, { ...info, firstSeen: seenCounter++ });
+          }
+        });
+      }
+    }
+
+    // If no hourlyReports exist yet, fall back to standard 8-hour shift slots (8AM..4PM)
+    const hasRecordedHourly = slotMetaMap.size > 0;
+    let orderedSlots: Array<{ key: string; label: string; hourNum: number | null; isOt: boolean }>;
+
+    if (hasRecordedHourly) {
+      const rawSlots = Array.from(slotMetaMap.values());
+      const hasEvening = rawSlots.some((s) => s.hourNum !== null && s.hourNum >= 18);
+      orderedSlots = rawSlots
+        .sort((a, b) => {
+          if (a.hourNum !== null && b.hourNum !== null) {
+            const aOrder = hasEvening && a.hourNum < 6 ? a.hourNum + 24 : a.hourNum;
+            const bOrder = hasEvening && b.hourNum < 6 ? b.hourNum + 24 : b.hourNum;
+            return aOrder - bOrder;
+          }
+          if (a.hourNum !== null) return -1;
+          if (b.hourNum !== null) return 1;
+          return a.firstSeen - b.firstSeen;
+        })
+        .map(({ key, label, hourNum, isOt }) => ({ key, label, hourNum, isOt }));
+    } else {
+      const defaultHours = [8, 9, 10, 11, 12, 14, 15, 16];
+      orderedSlots = defaultHours.map((h) => ({
+        key: `h:${h}`,
+        label: formatHourLabel(h),
+        hourNum: h,
+        isOt: false,
+      }));
+    }
+
+    // 2. Aggregate exact per-hour values for Primary & Secondary series
+    const aggregateBySlot = (recs: ProductionOrder[], mode: 'actual' | 'target') => {
+      const totals = new Map<string, number>();
+      let usedHourly = false;
+      for (const rec of recs) {
+        if (rec.hourlyReports && rec.hourlyReports.length > 0) {
+          usedHourly = true;
+          rec.hourlyReports.forEach((hr, idx) => {
+            const info = extractHourSlotInfo(hr, idx);
+            const qty =
+              mode === 'actual'
+                ? Number(hr.passedQty ?? hr.actual ?? hr.checkedQty ?? 0)
+                : Number(hr.targetQty ?? hr.target ?? 0);
+            totals.set(info.key, (totals.get(info.key) || 0) + qty);
+          });
         }
       }
-    }
-
-    const rejectRatePct = totalFinishingPcs > 0 ? ((rejectPcs / totalFinishingPcs) * 100).toFixed(2) : '0.00';
-
-    let finishingDHU = '0.00';
-    if (finishingLines.length > 0) {
-      if (prodFinishingPcs > 0 && prodFinishingDefects > 0) {
-        finishingDHU = ((prodFinishingDefects / prodFinishingPcs) * 100).toFixed(2);
-      } else {
-        const avg = finishingLines.reduce((s, p) => s + (p.dhuRate || p.defectRate || 0.85), 0) / finishingLines.length;
-        finishingDHU = avg.toFixed(2);
+      if (usedHourly) {
+        return orderedSlots.map((slot) => totals.get(slot.key) || 0);
       }
-    } else if (qualityFinishingPcs > 0 && qualityDefects > 0) {
-      finishingDHU = ((qualityDefects / qualityFinishingPcs) * 100).toFixed(2);
-    } else if (totalFinishingPcs > 0) {
-      finishingDHU = (Number(sewingMetrics.dhuPercent) * 0.45).toFixed(2);
-    }
 
-    const wipPackedPcs = dateFilteredOrders.reduce((sum, o) => {
-      const pQty = Number(o.wipRecord?.packedQuantity) || 0;
-      if (pQty > 0) return sum + pQty;
-      const stageQty = Number(o.productionTracking?.stages?.find((s) => s.stage === 'PACKING')?.actualPcs) || 0;
-      return sum + stageQty;
-    }, 0);
-
-    return {
-      totalFinishingPcs,
-      targetPcs: targetPcs || totalFinishingPcs,
-      dhuPercent: finishingDHU,
-      rejectPcs,
-      rejectRatePct,
-      linesCount: finishingLines.length || finishingInspections.length,
-      packedCartonReady: wipPackedPcs > 0 ? wipPackedPcs : Math.round(totalFinishingPcs * 0.9),
-    };
-  }, [dateFilteredProductionOrders, dateFilteredInspections, dateFilteredOrders, sewingMetrics]);
-
-  // ==========================================
-  // METRIC 4: Total Final Inspection Quantity with Pass, Recheck, Fail (Sync from Inspection Module)
-  // ==========================================
-  const inspectionMetrics = useMemo(() => {
-    // Stage checker: Identifies Pre-Shipment Final Inspection (FRI) records
-    const isFinalInspection = (r: InspectionRecord | Partial<InspectionRecord>) => {
-      const type = r.inspectionType || (r.stage === 'FINISHING_PACKING' ? 'FINAL' : 'INLINE');
-      return (
-        type === 'FINAL' ||
-        r.stage === 'FINISHING_PACKING' ||
-        (r.stage as string) === 'FINAL_INSPECTION' ||
-        (r.stage as string) === 'FINAL' ||
-        (r.inspectionCode || '').toUpperCase().startsWith('FRI-')
+      // If a record was saved with summary totals only (no hourly rows), distribute evenly across slots
+      const total =
+        mode === 'actual'
+          ? recs.reduce((s, r) => s + Number(r.completedQuantity || 0), 0)
+          : recs.reduce((s, r) => s + calculateRecordTargetQty(r), 0);
+      if (total <= 0 || orderedSlots.length === 0) {
+        return orderedSlots.map(() => 0);
+      }
+      const perSlot = Math.round(total / orderedSlots.length);
+      return orderedSlots.map((_, idx) =>
+        idx === orderedSlots.length - 1
+          ? Math.max(0, total - perSlot * (orderedSlots.length - 1))
+          : perSlot
       );
     };
 
-    // Robust lot quantity extractor from inspection record or linked orders
-    const getLotQuantity = (rec: InspectionRecord) => {
-      let q = Number(rec.lotQuantity) || Number((rec as any).inspectedQuantity) || 0;
-      if (!q && rec.sizeBreakdown && rec.sizeBreakdown.length > 0) {
-        q = rec.sizeBreakdown.reduce((s, b) => s + (Number(b.inspectedQuantity) || 0), 0);
-      }
-      if (!q && rec.orderQuantity) {
-        q = Number(rec.orderQuantity);
-      }
-      if (!q && rec.combinedOrders && rec.combinedOrders.length > 0) {
-        q = rec.combinedOrders.reduce((s, c) => s + (Number(c.orderQuantity) || 0), 0);
-      }
-      if (!q) {
-        const rawPo = (rec.orderNumber || (rec as any).poNumber || (rec.poNumbers && rec.poNumbers[0]) || '').trim().toLowerCase();
-        const matched = liveOrders.find((o) => {
-          const oNum = (o.orderNumber || '').trim().toLowerCase();
-          return oNum && (oNum === rawPo || rawPo.includes(oNum) || oNum.includes(rawPo));
-        });
-        if (matched && matched.orderQuantity) {
-          q = Number(matched.orderQuantity);
-        }
-      }
-      if (!q) {
-        q = Number(rec.sampleSize) || 0;
-      }
-      return q;
-    };
+    const primaryVals = aggregateBySlot(primaryRecs, 'actual');
+    const secondaryVals = aggregateBySlot(secondaryRecs, isFiltered ? 'target' : 'actual');
 
-    // 1. Direct final inspections matching the active date bounds
-    const directFinalInspections = dateFilteredInspections.filter(isFinalInspection);
-
-    let targetInspections: InspectionRecord[] = directFinalInspections;
-
-    // 2. Intelligent fallback: If 0 final inspections in this specific date slice (e.g. 'today' filter),
-    // sync from final inspections of the active period orders or live inspection records
-    if (targetInspections.length === 0) {
-      const activeOrderPos = new Set<string>();
-      dateFilteredOrders.forEach((o) => {
-        const po = (o.orderNumber || '').trim().toLowerCase();
-        if (po) activeOrderPos.add(po);
-      });
-
-      const ordersFinalInspections = liveInspections.filter((rec) => {
-        if (!isFinalInspection(rec)) return false;
-        const rawPo = (rec.orderNumber || (rec as any).poNumber || (rec.poNumbers && rec.poNumbers[0]) || '').trim().toLowerCase();
-        if (activeOrderPos.has(rawPo)) return true;
-        if (rec.poNumbers && rec.poNumbers.some((p) => activeOrderPos.has(p.trim().toLowerCase()))) return true;
-        return false;
-      });
-
-      if (ordersFinalInspections.length > 0) {
-        targetInspections = ordersFinalInspections;
-      } else {
-        targetInspections = liveInspections.filter(isFinalInspection);
-      }
-    }
-
-    let totalInspected = 0;
-    let passedCount = 0;
-    let recheckCount = 0;
-    let failedCount = 0;
-
-    targetInspections.forEach((rec) => {
-      const lotQ = getLotQuantity(rec);
-      totalInspected += lotQ;
-
-      if (rec.status === 'PASSED') {
-        passedCount += lotQ;
-      } else if (rec.status === 'CONDITIONAL_PASS') {
-        recheckCount += lotQ;
-      } else {
-        failedCount += lotQ;
-      }
-    });
-
-    // 3. Fallback to order WIP inspectionCompletedQuantity if inspections array was unseeded
-    if (totalInspected === 0 && dateFilteredOrders.length > 0) {
-      dateFilteredOrders.forEach((o) => {
-        const wipPass = Number(o.wipRecord?.inspectionCompletedQuantity) || 0;
-        const stagePass = Number(o.productionTracking?.stages?.find((s) => s.stage === 'READY_AUDIT')?.actualPcs) || 0;
-        const passPcs = wipPass > 0 ? wipPass : stagePass;
-        if (passPcs > 0) {
-          totalInspected += passPcs;
-          passedCount += passPcs;
-        }
-      });
-    }
-
-    const passPct = totalInspected > 0 ? ((passedCount / totalInspected) * 100).toFixed(1) : '100.0';
-    const recheckPct = totalInspected > 0 ? ((recheckCount / totalInspected) * 100).toFixed(1) : '0.0';
-    const failPct = totalInspected > 0 ? ((failedCount / totalInspected) * 100).toFixed(1) : '0.0';
+    const maxVal = Math.max(10, ...primaryVals, ...secondaryVals);
+    const step =
+      maxVal <= 40
+        ? 10
+        : maxVal <= 200
+          ? 50
+          : maxVal <= 1000
+            ? 250
+            : Math.ceil((maxVal * 1.15) / 4 / 100) * 100;
+    const yMax = Math.max(step * 4, 40);
+    const yTicks = [0, 1, 2, 3, 4].map((i) => i * step);
 
     return {
-      totalInspected,
-      passedPcs: passedCount,
-      passPct,
-      recheckPcs: recheckCount,
-      recheckPct,
-      failedPcs: failedCount,
-      failPct,
-      totalLotsCount: targetInspections.length,
+      isFiltered,
+      totalHours: orderedSlots.length,
+      hasOvertime: orderedSlots.length > 10 || orderedSlots.some((s) => s.isOt),
+      title:
+        hourlyLineFilter !== 'ALL'
+          ? `${hourlyLineFilter} Hourly Input`
+          : hourlySectionFilter !== 'ALL'
+            ? `${hourlySectionFilter} Hourly Input`
+            : 'Sewing & Finishing Hourly Input',
+      primaryLabel: isFiltered ? 'Output' : 'Sewing',
+      secondaryLabel: isFiltered ? 'Target' : 'Finishing',
+      yMax,
+      yTicks,
+      bars: orderedSlots.map((slot, i) => ({
+        key: slot.key,
+        label: slot.label,
+        isOt: slot.isOt,
+        primary: primaryVals[i] || 0,
+        secondary: secondaryVals[i] || 0,
+      })),
     };
-  }, [dateFilteredInspections, liveInspections, dateFilteredOrders, liveOrders]);
+  }, [allProd, hourlySectionFilter, hourlyLineFilter]);
 
-  // ==========================================
-  // TOP 5 DHU CHART DEFECTS BREAKDOWN (Dynamic Pareto Analysis from real Production & Quality logs)
-  // ==========================================
-  const top5DhuDefects = useMemo(() => {
-    const defectCounts = new Map<string, { count: number; severity: string; source: string }>();
+  const hourlyChart = useMemo(() => {
+    const w = 360;
+    const h = 165;
+    const padL = 36;
+    const padR = 54;
+    const padT = 16;
+    const padB = 26;
+    const innerW = w - padL - padR;
+    const innerH = h - padT - padB;
 
-    const addDefect = (name: string, count: number, severity: string, source: string) => {
-      const cleanName = (name || '').trim();
-      if (!cleanName || cleanName.toLowerCase() === 'none' || cleanName.toLowerCase() === 'none / clean pass') {
-        return;
-      }
-      const qty = Number(count) || 0;
-      if (qty <= 0) return;
-      const existing = defectCounts.get(cleanName);
-      if (existing) {
-        existing.count += qty;
-        if (severity === 'CRITICAL') existing.severity = 'CRITICAL';
-      } else {
-        defectCounts.set(cleanName, {
-          count: qty,
-          severity: severity || 'MAJOR',
-          source,
-        });
-      }
-    };
+    const maxVal = Math.max(10, ...hourlyComparison.sewing, ...hourlyComparison.finishing);
+    const yMax = Math.ceil((maxVal * 1.2) / 10) * 10;
 
-    // 1. Gather real logged defects from Quality / Inspection records
-    dateFilteredInspections.forEach((insp) => {
-      const inspSource = `${insp.buyer || 'QA'} • ${insp.stage || insp.inspectionType || 'Inspection'}`;
-      let inspLogged = 0;
+    const mapSeries = (arr: number[]) =>
+      arr.map((v, i) => ({
+        v,
+        x: padL + (i / Math.max(arr.length - 1, 1)) * innerW,
+        y: padT + innerH - (v / yMax) * innerH,
+      }));
 
-      (insp.defects || []).forEach((d) => {
-        const c = Number(d.count) || 1;
-        inspLogged += c;
-        addDefect(d.defectType || 'Quality Non-Conformance', c, d.severity || 'MAJOR', inspSource);
-      });
+    const sewingPts = mapSeries(hourlyComparison.sewing);
+    const finishingPts = mapSeries(hourlyComparison.finishing);
 
-      (insp.packingZeroToleranceChecks || []).forEach((chk: any) => {
-        if (chk?.hasDefect) {
-          const c = Number(chk.defectCount) || 1;
-          inspLogged += c;
-          addDefect(
-            chk.itemName || chk.name || 'Zero-Tolerance Packing Defect',
-            c,
-            'CRITICAL',
-            inspSource
-          );
-        }
-      });
+    const toPath = (pts: { x: number; y: number }[]) =>
+      pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
 
-      // If AQL summary defect counts exist without itemized defect rows, still include them
-      if (inspLogged === 0) {
-        const crit = Number(insp.criticalDefects) || 0;
-        const maj = Number(insp.majorDefects) || 0;
-        const min = Number(insp.minorDefects) || 0;
-        if (crit > 0) addDefect('Critical AQL Defect', crit, 'CRITICAL', inspSource);
-        if (maj > 0) addDefect('Major AQL Defect', maj, 'MAJOR', inspSource);
-        if (min > 0) addDefect('Minor AQL Defect', min, 'MINOR', inspSource);
-        if (crit + maj + min === 0 && Number(insp.defectCount) > 0) {
-          addDefect('Logged Inspection Defect', Number(insp.defectCount), 'MAJOR', inspSource);
-        }
-      }
-    });
-
-    // 2. Gather real logged defects from Production floor & quality records (avoiding double-counting)
-    dateFilteredProductionOrders.forEach((po) => {
-      const poSource = po.section || po.sewingLine || 'Production Floor';
-      let poLogged = 0;
-
-      ((po as any).defects || []).forEach((d: any) => {
-        const c = Number(d.count || d.quantity) || 1;
-        poLogged += c;
-        addDefect(d.defectType || d.defectName || 'Floor Defect', c, d.severity || 'MAJOR', poSource);
-      });
-
-      (po.hourlyReports || []).forEach((h: any) => {
-        const breakdown = h.defectBreakdown || h.defects || [];
-        let hourLogged = 0;
-        breakdown.forEach((d: any) => {
-          const c = Number(d.count) || 0;
-          if (c > 0) {
-            hourLogged += c;
-            poLogged += c;
-            addDefect(d.defectType || d.name || 'Hourly Defect', c, d.severity || 'MAJOR', poSource);
-          }
-        });
-        if (hourLogged === 0 && h.topDefect && (Number(h.defectQty) || 0) > 0) {
-          const c = Number(h.defectQty);
-          poLogged += c;
-          addDefect(h.topDefect, c, 'MAJOR', poSource);
-        }
-      });
-
-      // top3Defects mirrors hourlyReports[].defectBreakdown; use it only when hourly rows had none
-      if (poLogged === 0) {
-        (po.top3Defects || []).forEach((d: any) => {
-          const c = Number(d.count) || 0;
-          if (c > 0) {
-            poLogged += c;
-            addDefect(d.defectType || 'Floor Top Defect', c, 'MAJOR', poSource);
-          }
-        });
-      }
-
-      // Fallback when totalDefects was entered directly without itemized breakdown
-      const declaredTotal = Number(po.totalDefects) || 0;
-      if (poLogged === 0 && declaredTotal > 0) {
-        addDefect(`${po.section || 'Production'} Unclassified Defect`, declaredTotal, 'MAJOR', poSource);
-      }
-    });
-
-    const items = Array.from(defectCounts.entries()).map(([name, data]) => ({
-      name,
-      count: data.count,
-      severity: data.severity,
-      source: data.source,
+    const yTicks = [0, 0.33, 0.66, 1].map((f) => ({
+      val: Math.round(yMax * f),
+      y: padT + innerH - f * innerH,
     }));
 
-    if (items.length === 0) {
-      return [];
-    }
+    return {
+      w,
+      h,
+      padL,
+      padR,
+      padT,
+      padB,
+      innerW,
+      innerH,
+      sewingPts,
+      finishingPts,
+      sewingPath: toPath(sewingPts),
+      finishingPath: toPath(finishingPts),
+      yTicks,
+    };
+  }, [hourlyComparison]);
 
-    items.sort((a, b) => b.count - a.count);
-    const top5 = items.slice(0, 5);
-    const totalCount = items.reduce((s, it) => s + it.count, 0) || 1;
+  const auditDonut = useMemo(() => {
+    const size = 104;
+    const stroke = 13;
+    const r = (size - stroke) / 2;
+    const circ = 2 * Math.PI * r;
+    const total = auditMetrics.total;
+    const passFrac = total > 0 ? auditMetrics.passed / total : 0;
+    const failFrac = total > 0 ? Math.max(0, 1 - passFrac) : 0;
+    return { size, stroke, r, circ, passFrac, failFrac };
+  }, [auditMetrics]);
 
-    const colorPalettes = [
-      {
-        color: 'bg-rose-500',
-        badgeColor: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-900',
-      },
-      {
-        color: 'bg-amber-500',
-        badgeColor: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-900',
-      },
-      {
-        color: 'bg-purple-600',
-        badgeColor: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-900',
-      },
-      {
-        color: 'bg-blue-500',
-        badgeColor: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-900',
-      },
-      {
-        color: 'bg-teal-500',
-        badgeColor: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-900',
-      },
-    ];
+  // Live Key Insights & Factory KPIs pulled directly from KPI Management module (`kpi_metrics`)
+  const kpiModuleSummary = useMemo(() => {
+    const list = Array.isArray(kpis) ? kpis : [];
+    const total = list.length;
 
-    return top5.map((item, index) => {
-      const pct = Math.round((item.count / totalCount) * 1000) / 10;
-      const style = colorPalettes[index % colorPalettes.length];
-      const dhuContribution = ((item.count / (sewingMetrics.totalSewingPcs || 1000)) * 100).toFixed(2);
-      return {
-        rank: index + 1,
-        name: item.name,
-        source: item.source,
-        count: item.count,
-        pctOfTotal: pct,
-        dhuContribution: `${dhuContribution}%`,
-        severity: item.severity,
-        color: style.color,
-        badgeColor: style.badgeColor,
-      };
-    });
-  }, [dateFilteredInspections, dateFilteredProductionOrders, sewingMetrics.totalSewingPcs]);
+    const formatKpiVal = (val: number, unit?: string) => {
+      const numStr = Number.isInteger(val) ? val.toLocaleString() : Number(val.toFixed(1)).toLocaleString();
+      const u = (unit || '').trim();
+      if (!u) return numStr;
+      return u === '%' ? `${numStr}%` : `${numStr} ${u}`;
+    };
 
-  // ==========================================
-  // RECENT ACTIVITIES (Live multi-module feed across all ERP modules + RBAC gated)
-  // ==========================================
-  const recentActivities = useMemo(() => {
-    // Reference currentTime minute bucket so relative labels ("Just now", "2m ago") stay fresh
-    const _nowMinute = Math.floor(currentTime.getTime() / 60000);
-    void _nowMinute;
+    const onTrack = list.filter((k) => k.status === 'ON_TRACK');
+    const atRisk = list.filter((k) => k.status === 'AT_RISK');
+    const critical = list.filter((k) => k.status === 'CRITICAL');
 
-    const { startDate, endDate } = activeDateBounds;
-    const list: Array<{
-      id: string;
-      title: string;
-      sub: string;
-      meta: string;
-      badge: string;
-      badgeColor: string;
-      icon: any;
-      iconColor: string;
-      timestamp: string;
-      rawDate: number;
-      tabId?: string;
-      dedupeKey?: string;
-    }> = [];
+    const insights: { text: string; tone: 'emerald' | 'amber' | 'blue' }[] = [];
 
-    // 1. Live cross-module audit events from all ERP modules
-    const seenAuditWindows = new Map<string, number>();
-    const mutationLogs = liveAuditLogs.filter((log) => {
-      const act = (log.action || '').toUpperCase();
-      if (act === 'VIEW') return false;
-      if (startDate || endDate) {
-        const dayStr = log.timestamp ? log.timestamp.split('T')[0] : '';
-        if (!dayStr) return false;
-        if (startDate && dayStr < startDate) return false;
-        if (endDate && dayStr > endDate) return false;
+    if (total === 0) {
+      insights.push({
+        text: 'No KPI metrics logged yet — add metrics in KPI Management to track live targets.',
+        tone: 'blue',
+      });
+    } else {
+      const onTrackPct = Math.round((onTrack.length / total) * 100);
+      insights.push({
+        text: `${onTrack.length} of ${total} KPIs on track (${onTrackPct}%)${
+          critical.length > 0
+            ? ` • ${critical.length} critical`
+            : atRisk.length > 0
+              ? ` • ${atRisk.length} at risk`
+              : ' — all targets healthy'
+        }`,
+        tone: critical.length > 0 ? 'amber' : onTrackPct >= 75 ? 'emerald' : 'blue',
+      });
+
+      const priorityAlert = critical[0] || atRisk[0];
+      if (priorityAlert) {
+        insights.push({
+          text: `${priorityAlert.metricName} at ${formatKpiVal(priorityAlert.currentValue, priorityAlert.unit)} (target ${formatKpiVal(priorityAlert.targetValue, priorityAlert.unit)})`,
+          tone: 'amber',
+        });
+      } else if (onTrack[0]) {
+        const top = onTrack[0];
+        insights.push({
+          text: `${top.metricName} leading at ${formatKpiVal(top.currentValue, top.unit)} vs ${formatKpiVal(top.targetValue, top.unit)} target`,
+          tone: 'emerald',
+        });
       }
-      return true;
-    });
-
-    // Prefer detailed user-tracked events over raw MODULE_DELTA_UPDATE duplicates in the same 15s window
-    const sortedRawLogs = [...mutationLogs].sort((a, b) => {
-      const ta = new Date(a.timestamp).getTime() || 0;
-      const tb = new Date(b.timestamp).getTime() || 0;
-      if (tb !== ta) return tb - ta;
-      const aGeneric = String(a.action || '').startsWith('MODULE_') ? 1 : 0;
-      const bGeneric = String(b.action || '').startsWith('MODULE_') ? 1 : 0;
-      return aGeneric - bGeneric;
-    });
-
-    sortedRawLogs.forEach((log) => {
-      const info = resolveAuditActivityMeta(log);
-      if (!isSuperAdmin && !can(info.moduleKey, 'view')) return;
-
-      const rawTs = new Date(log.timestamp).getTime() || 0;
-      const bucket = Math.floor(rawTs / 15000);
-      const isGenericDelta = String(log.action || '').startsWith('MODULE_');
-      const moduleBucketKey = `${info.moduleKey}:${bucket}`;
-      const entityBucketKey = `${info.moduleKey}:${(log.entityCode || log.entityId || '').toLowerCase()}:${bucket}`;
-
-      if (!isGenericDelta && seenAuditWindows.has(entityBucketKey)) return;
-      if (isGenericDelta && seenAuditWindows.has(moduleBucketKey)) return;
-      seenAuditWindows.set(entityBucketKey, rawTs);
-      seenAuditWindows.set(moduleBucketKey, rawTs);
-
-      const actionLabel = (log.action || 'UPDATED')
-        .replace(/_/g, ' ')
-        .replace(/^MODULE DATA UPDATE$/i, 'SYNCED')
-        .replace(/^MODULE DELTA UPDATE$/i, 'UPDATED');
-      const isDelete = actionLabel.includes('DELETE');
-
-      list.push({
-        id: `audit-${log.id}`,
-        title: `${info.label}${log.entityCode ? ` • ${log.entityCode}` : ''}`,
-        sub: log.details || `${actionLabel} in ${info.label}`,
-        meta: `By ${log.performedBy || 'ERP User'}`,
-        badge: actionLabel,
-        badgeColor: isDelete
-          ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300'
-          : info.badgeColor,
-        icon: info.icon,
-        iconColor: info.iconColor,
-        timestamp: formatRelativeTime(log.timestamp),
-        rawDate: rawTs,
-        tabId: info.tabId,
-        dedupeKey: `${info.moduleKey}:${(log.entityId || log.entityCode || '').toLowerCase()}`,
-      });
-    });
-
-    const representedEntities = new Set(list.map((i) => i.dedupeKey).filter(Boolean));
-
-    // 2. Supplement with active Buyer Orders if not yet in audit slice
-    if (canViewBuyerOrders) {
-      dateFilteredOrders.slice(0, 4).forEach((o, i) => {
-        const dk = `buyer_order:${(o.id || o.orderNumber || '').toLowerCase()}`;
-        const dkCode = `buyer_order:${(o.orderNumber || '').toLowerCase()}`;
-        if (representedEntities.has(dk) || representedEntities.has(dkCode)) return;
-        const orderDateRaw = (o as any).createdAt ? new Date((o as any).createdAt).getTime() : Date.now() - (i + 1) * 3600000;
-        list.push({
-          id: `act-order-${o.id || i}`,
-          title: `Buyer & Orders • ${o.orderNumber} (${o.buyerName})`,
-          sub: `Style: ${o.styleNumber} • ${Number(o.orderQuantity).toLocaleString()} pcs • CRD: ${o.shipDate || 'Pending'}`,
-          meta: 'Order Commitment Active',
-          badge: o.status || 'ACTIVE',
-          badgeColor: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300',
-          icon: Shirt,
-          iconColor: 'text-blue-600 bg-blue-50 dark:bg-blue-950/60 dark:text-blue-400',
-          timestamp: formatRelativeTime((o as any).createdAt || o.shipDate),
-          rawDate: orderDateRaw,
-          tabId: 'buyer_order',
-        });
-      });
     }
 
-    // 3. Supplement with Inspections if not yet in audit slice
-    if (canViewInspections) {
-      const activeInsps = dateFilteredInspections.length > 0 ? dateFilteredInspections : liveInspections;
-      activeInsps.slice(0, 4).forEach((rec, i) => {
-        const dk = `inspections:${(rec.id || rec.inspectionCode || '').toLowerCase()}`;
-        const dkCode = `inspections:${(rec.inspectionCode || '').toLowerCase()}`;
-        if (representedEntities.has(dk) || representedEntities.has(dkCode)) return;
-        const isPassed = rec.status === 'PASSED';
-        const inspDateRaw = rec.createdAt ? new Date(rec.createdAt).getTime() : Date.now() - (i + 2) * 1800000;
-        list.push({
-          id: `act-insp-${rec.id || i}`,
-          title: `QA Inspection • ${rec.inspectionCode} (${rec.buyer || 'Direct'})`,
-          sub: `Sample: ${rec.sampleSize} pcs • Defects: ${rec.defectCount || 0} • ${rec.inspectionType || 'Final'}`,
-          meta: isPassed ? 'AQL Accepted' : 'Defect Threshold Exceeded',
-          badge: rec.status,
-          badgeColor: isPassed
-            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300'
-            : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300',
-          icon: isPassed ? CheckCircle2 : AlertTriangle,
-          iconColor: isPassed
-            ? 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 dark:text-emerald-400'
-            : 'text-rose-600 bg-rose-50 dark:bg-rose-950/60 dark:text-rose-400',
-          timestamp: formatRelativeTime(rec.createdAt),
-          rawDate: inspDateRaw,
-          tabId: 'inspections',
-        });
-      });
-    }
+    // Top 3 KPIs to showcase in Factory KPIs slot
+    const featured = list.slice(0, 3).map((k) => ({
+      id: k.id,
+      name: k.metricName,
+      displayValue: formatKpiVal(Number(k.currentValue) || 0, k.unit),
+      targetDisplay: formatKpiVal(Number(k.targetValue) || 0, k.unit),
+      status: k.status,
+      category: k.category,
+    }));
 
-    // 4. Supplement with Production records if not yet in audit slice
-    if (canViewProduction) {
-      dateFilteredProductionOrders.slice(0, 4).forEach((po, i) => {
-        const dk = `production:${(po.id || po.orderNumber || '').toLowerCase()}`;
-        const dkCode = `production:${(po.orderNumber || '').toLowerCase()}`;
-        if (representedEntities.has(dk) || representedEntities.has(dkCode)) return;
-        const poDateRaw = po.createdAt ? new Date(po.createdAt).getTime() : Date.now() - (i + 3) * 7200000;
-        const isFin = isFinishingSectionRecord(po);
-        list.push({
-          id: `act-prod-${po.id || i}`,
-          title: `${isFin ? 'Finishing' : 'Production'} • ${po.section || po.sewingLine || 'Floor Line'} (${po.orderNumber})`,
-          sub: `Target: ${po.targetQuantity || 0} pcs • Completed: ${calculateRecordCheckedQty(po).toLocaleString()} pcs`,
-          meta: `DHU: ${po.dhuRate ?? '0'}% • Rejects: ${po.rejectQuantity || 0} pcs`,
-          badge: po.status || 'RUNNING',
-          badgeColor: isFin
-            ? 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/40 dark:text-cyan-300'
-            : 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300',
-          icon: isFin ? PackageCheck : Activity,
-          iconColor: isFin
-            ? 'text-cyan-600 bg-cyan-50 dark:bg-cyan-950/60 dark:text-cyan-400'
-            : 'text-purple-600 bg-purple-50 dark:bg-purple-950/60 dark:text-purple-400',
-          timestamp: formatRelativeTime(po.recordDate || po.createdAt),
-          rawDate: poDateRaw,
-          tabId: 'production',
-        });
-      });
-    }
-
-    // Sort by most recent timestamp across all ERP modules
-    list.sort((a, b) => b.rawDate - a.rawDate);
-    return list.slice(0, 8);
-  }, [
-    liveAuditLogs,
-    activeDateBounds,
-    currentTime,
-    isSuperAdmin,
-    can,
-    dateFilteredOrders,
-    dateFilteredInspections,
-    liveInspections,
-    dateFilteredProductionOrders,
-    canViewBuyerOrders,
-    canViewInspections,
-    canViewProduction,
-  ]);
-
-  const handleExportReport = () => {
-    setExportNotice('Exporting Live QMS Dashboard Report (PDF/Excel)...');
-    setTimeout(() => {
-      setExportNotice(null);
-    }, 3000);
-  };
-
-  // Filtered orders table (active orders matching date filter + search query)
-  const filteredOrders = useMemo(() => {
-    const q = orderSearchQuery.toLowerCase();
-    return dateFilteredOrders.filter(
-      (o) =>
-        (o.orderNumber && o.orderNumber.toLowerCase().includes(q)) ||
-        (o.buyerName && o.buyerName.toLowerCase().includes(q)) ||
-        (o.styleNumber && o.styleNumber.toLowerCase().includes(q)) ||
-        (o.status && o.status.toLowerCase().includes(q))
-    );
-  }, [dateFilteredOrders, orderSearchQuery]);
+    return { total, insights, featured };
+  }, [kpis]);
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
-      {/* Export notification toast */}
-      {exportNotice && (
-        <div className="fixed top-16 right-8 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-xl z-50 text-xs flex items-center gap-2 border border-slate-700 animate-in slide-in-from-top-2">
-          <Sparkles className="w-4 h-4 text-emerald-400 animate-spin" />
-          <span>{exportNotice}</span>
-        </div>
-      )}
-
-      {/* ======================================================== */}
-      {/* 1. TOP SECTION: REAL-TIME CLOCK & DYNAMIC TIME RANGE     */}
-      {/* ======================================================== */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
-        {/* Time Range Selector: Today, Yesterday, Week, Month, Year, Custom Range */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-1.5 sm:flex-wrap w-full lg:w-auto min-w-0">
-          <div className="flex items-center justify-between sm:justify-start gap-2">
-            {/* Live Clock Pill with pulsing indicator */}
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200 text-xs font-semibold border border-slate-200/80 dark:border-slate-700/80 shrink-0">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-              </span>
-              <Clock className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              <span className="font-mono font-bold tracking-tight text-slate-900 dark:text-white">
-                {currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-              </span>
-            </div>
-
-            {/* Active Period Badge (visible compactly on mobile top row) */}
-            <div className="flex sm:hidden items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] font-semibold border border-slate-200 dark:border-slate-700 min-w-0">
-              <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-              <span className="truncate">{timeRangeLabel}</span>
-            </div>
-          </div>
-
-          <div className="flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 gap-1 overflow-x-auto no-scrollbar sm:flex-wrap max-w-full">
-            <button
-              type="button"
-              id="time-range-all-btn"
-              onClick={() => setTimeRange('all')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap ${
-                timeRange === 'all'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              All Time
-            </button>
-
-            <button
-              type="button"
-              id="time-range-today-btn"
-              onClick={() => setTimeRange('today')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap ${
-                timeRange === 'today'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              Today
-            </button>
-
-            <button
-              type="button"
-              id="time-range-yesterday-btn"
-              onClick={() => setTimeRange('yesterday')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap ${
-                timeRange === 'yesterday'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              Yesterday
-            </button>
-
-            <button
-              type="button"
-              id="time-range-week-btn"
-              onClick={() => setTimeRange('week')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap ${
-                timeRange === 'week'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              Week
-            </button>
-
-            <button
-              type="button"
-              id="time-range-month-btn"
-              onClick={() => setTimeRange('month')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap ${
-                timeRange === 'month'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              Month
-            </button>
-
-            <button
-              type="button"
-              id="time-range-year-btn"
-              onClick={() => setTimeRange('year')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap ${
-                timeRange === 'year'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              Year
-            </button>
-
-            <button
-              type="button"
-              id="time-range-custom-btn"
-              onClick={() => setTimeRange('custom')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap ${
-                timeRange === 'custom'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              Custom Range
-            </button>
-          </div>
-
-          {/* Active Period Badge (sm+) */}
-          <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold border border-slate-200 dark:border-slate-700 ml-1">
-            <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-            <span>{timeRangeLabel}</span>
-          </div>
-
-          {/* Custom Date Pickers (visible when custom range selected) */}
-          {timeRange === 'custom' && (
-            <div className="flex flex-wrap items-center gap-1.5 animate-in fade-in zoom-in-95">
-              <input
-                type="date"
-                value={customStartDate}
-                onChange={(e) => setCustomStartDate(e.target.value)}
-                className="px-2.5 py-1 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200"
-              />
-              <span className="text-xs text-slate-400">to</span>
-              <input
-                type="date"
-                value={customEndDate}
-                onChange={(e) => setCustomEndDate(e.target.value)}
-                className="px-2.5 py-1 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200"
-              />
-            </div>
-          )}
-        </div>
-
-        {/* Right Action Launcher: Export & Live Sync */}
-        <div className="flex items-center gap-2 flex-wrap w-full lg:w-auto justify-between sm:justify-end">
-          {/* Export Report Button */}
-          {canExport && (
-            <button
-              type="button"
-              onClick={handleExportReport}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-2xs cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5 text-slate-500" />
-              <span className="hidden sm:inline">Export</span>
-            </button>
-          )}
-
-          {/* Live Sync Status Pill */}
-          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold border border-emerald-200 dark:border-emerald-800">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span>Live Synced ({dateFilteredOrders.length} POs • {dateFilteredProductionOrders.length} Lines • {dateFilteredInspections.length} Audits)</span>
-          </div>
-        </div>
-      </div>
-
-      {/* ONBOARDING CHECKLIST FOR NEW / SPARSE WORKSPACES */}
+    <div
+      className={`${appearance.pageBgColor ? 'bg-transparent' : 'bg-[#eff4fb] dark:bg-slate-950/70'
+        } w-full max-w-[1600px] mx-auto lg:h-full lg:min-h-0 flex flex-col gap-2.5 rounded-xl animate-in fade-in duration-200`}
+    >
       <DashboardOnboardingChecklist
-        ordersCount={liveOrders.length}
+        ordersCount={liveBuyerOrders.length}
         inventoryCount={inventory.length}
-        inspectionsCount={liveInspections.length}
+        inspectionsCount={inspections.length}
         onNavigateTab={onNavigateTab}
         can={can}
-        isSuperAdmin={isSuperAdmin}
+        isSuperAdmin={Boolean(user?.isSuperAdmin)}
       />
 
-      {/* ======================================================== */}
-      {/* 2. PRIMARY 4 KPI CARDS (ONLY PERMITTED MODULES SHOWN)    */}
-      {/* ======================================================== */}
-      {(canViewBuyerOrders || canViewProduction || canViewInspections) && (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* CARD 1: Total Order Quantity (Sync from Order Module) */}
-        {canViewBuyerOrders && (
-        <div
-          onClick={() => onNavigateTab('buyer_order')}
-          className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/90 dark:border-slate-800 shadow-xs transition-all group relative overflow-hidden hover:shadow-md hover:border-blue-400 dark:hover:border-blue-500 cursor-pointer"
-        >
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center border border-blue-200/60 dark:border-blue-900/60 group-hover:scale-110 transition-transform">
-                <Shirt className="w-5 h-5" />
-              </div>
-              <div>
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                  Total Order Quantity
-                </span>
-                <span className="text-[10px] text-blue-600 dark:text-blue-400 font-semibold">
-                  Synced from Order Module
-                </span>
-              </div>
-            </div>
-            {canViewBuyerOrders && (
-              <ArrowRight className="w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:text-blue-600 group-hover:translate-x-1 transition-all" />
-            )}
-          </div>
-
-          <div className="space-y-1">
-            <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-              {orderMetrics.totalQty.toLocaleString()}{' '}
-              <span className="text-xs font-medium text-slate-400">pcs</span>
-            </div>
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800">
-              <span>Value: ${orderMetrics.totalValueUSD.toLocaleString()}</span>
-              <span className="font-semibold text-slate-700 dark:text-slate-300">
-                {orderMetrics.stylesCount} Styles • {orderMetrics.activeOrdersCount} POs
-              </span>
-            </div>
-          </div>
-        </div>
-        )}
-
-        {/* CARD 2: Total Sewing Quantity with DHU & Reject (Sync from Production) */}
-        {canViewProduction && (
-        <div
-          onClick={() => onNavigateTab('production')}
-          className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/90 dark:border-slate-800 shadow-xs transition-all group relative overflow-hidden hover:shadow-md hover:border-indigo-400 dark:hover:border-indigo-500 cursor-pointer"
-        >
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center border border-indigo-200/60 dark:border-indigo-900/60 group-hover:scale-110 transition-transform">
-                <Factory className="w-5 h-5" />
-              </div>
-              <div>
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                  Total Sewing Quantity
-                </span>
-                <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold">
-                  With DHU &amp; Rejects
-                </span>
-              </div>
-            </div>
-            {canViewProduction && (
-              <ArrowRight className="w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:text-indigo-600 group-hover:translate-x-1 transition-all" />
-            )}
-          </div>
-
-          <div className="space-y-1">
-            <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-              {sewingMetrics.totalSewingPcs.toLocaleString()}{' '}
-              <span className="text-xs font-medium text-slate-400">pcs</span>
-            </div>
-            <div className="flex items-center justify-between text-xs pt-2 border-t border-slate-100 dark:border-slate-800">
-              <span className="font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1">
-                DHU: {sewingMetrics.dhuPercent}%
-              </span>
-              <span className="font-bold text-amber-600 dark:text-amber-400">
-                Reject: {sewingMetrics.rejectPcs.toLocaleString()} ({sewingMetrics.rejectRatePct}%)
-              </span>
-            </div>
-          </div>
-        </div>
-        )}
-
-        {/* CARD 3: Total Finishing Quantity with DHU & Reject (Sync from Finishing) */}
-        {canViewProduction && (
-        <div
-          onClick={() => onNavigateTab('production')}
-          className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/90 dark:border-slate-800 shadow-xs transition-all group relative overflow-hidden hover:shadow-md hover:border-cyan-400 dark:hover:border-cyan-500 cursor-pointer"
-        >
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-cyan-50 dark:bg-cyan-950/60 text-cyan-600 dark:text-cyan-400 flex items-center justify-center border border-cyan-200/60 dark:border-cyan-900/60 group-hover:scale-110 transition-transform">
-                <PackageCheck className="w-5 h-5" />
-              </div>
-              <div>
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                  Total Finishing Quantity
-                </span>
-                <span className="text-[10px] text-cyan-600 dark:text-cyan-400 font-semibold">
-                  Synced from Finishing Section
-                </span>
-              </div>
-            </div>
-            {canViewProduction && (
-              <ArrowRight className="w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:text-cyan-600 group-hover:translate-x-1 transition-all" />
-            )}
-          </div>
-
-          <div className="space-y-1">
-            <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-              {finishingMetrics.totalFinishingPcs.toLocaleString()}{' '}
-              <span className="text-xs font-medium text-slate-400">pcs</span>
-            </div>
-            <div className="flex items-center justify-between text-xs pt-2 border-t border-slate-100 dark:border-slate-800">
-              <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                DHU: {finishingMetrics.dhuPercent}%
-              </span>
-              <span className="font-bold text-amber-600 dark:text-amber-400">
-                Reject: {finishingMetrics.rejectPcs.toLocaleString()} ({finishingMetrics.rejectRatePct}%)
-              </span>
-            </div>
-          </div>
-        </div>
-        )}
-
-        {/* CARD 4: Total Final Inspection Quantity with Pass, Recheck, Fail */}
-        {canViewInspections && (
-        <div
-          onClick={() => onNavigateTab('inspections')}
-          className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/90 dark:border-slate-800 shadow-xs transition-all group relative overflow-hidden hover:shadow-md hover:border-emerald-400 dark:hover:border-emerald-500 cursor-pointer"
-        >
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-200/60 dark:border-emerald-900/60 group-hover:scale-110 transition-transform">
-                <ShieldCheck className="w-5 h-5" />
-              </div>
-              <div>
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                  Final Inspection Quantity
-                </span>
-                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
-                  Pass, Recheck &amp; Fail Sync
-                </span>
-              </div>
-            </div>
-            {canViewInspections && (
-              <ArrowRight className="w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:text-emerald-600 group-hover:translate-x-1 transition-all" />
-            )}
-          </div>
-
-          <div className="space-y-1">
-            <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-              {inspectionMetrics.totalInspected.toLocaleString()}{' '}
-              <span className="text-xs font-medium text-slate-400">pcs</span>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 text-xs pt-2 border-t border-slate-100 dark:border-slate-800">
-              <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                Pass: {inspectionMetrics.passedPcs.toLocaleString()} ({inspectionMetrics.passPct}%)
-              </span>
-              <span className="font-bold text-amber-500 dark:text-amber-400">
-                Rechk: {inspectionMetrics.recheckPcs.toLocaleString()}
-              </span>
-              <span className="font-bold text-rose-600 dark:text-rose-400">
-                Fail: {inspectionMetrics.failedPcs.toLocaleString()}
-              </span>
-            </div>
-          </div>
-        </div>
-        )}
-      </div>
-      )}
-
-      {/* ======================================================== */}
-      {/* 4. DUAL COLUMN: TOP 5 DHU CHART + RECENT ACTIVITIES      */}
-      {/* ======================================================== */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* LEFT (7 COLS): TOP 5 DHU CHART (ONLY SHOWN WHEN PERMITTED) */}
-        {(canViewProduction || canViewInspections || canViewDefects) && (
-        <div className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400">
-                <BarChart2 className="w-4 h-4" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Top 5 DHU Defects Breakdown (Pareto Analysis)
-                </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Highest frequency quality non-conformances across active sewing &amp; finishing lines
-                </p>
-              </div>
-            </div>
-
-            {canViewDefects && (
+      {/* COMPACT SINGLE-LINE DATE FILTER BAR */}
+      <div className="shrink-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-2xs px-2.5 py-1 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <Calendar className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+          <div className="inline-flex items-center gap-1">
+            {(
+              [
+                { id: 'all', label: 'All' },
+                { id: 'today', label: 'Today' },
+                { id: 'yesterday', label: 'Yesterday' },
+                { id: 'week', label: 'This Week' },
+                { id: 'month', label: 'This Month' },
+                { id: 'year', label: 'This Year' },
+              ] as const
+            ).map((opt) => (
               <button
+                key={opt.id}
                 type="button"
-                onClick={() => onNavigateTab('defects_library')}
-                className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 shrink-0 cursor-pointer"
+                onClick={() => {
+                  setDatePreset(opt.id);
+                  if (opt.id !== 'all') {
+                    setCustomStartDate('');
+                    setCustomEndDate('');
+                  }
+                }}
+                className={`px-2 py-0.5 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${datePreset === opt.id
+                    ? 'bg-blue-600 text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
               >
-                <span>Defect Library</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                {opt.label}
               </button>
-            )}
+            ))}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="text-[10px] font-bold text-slate-400 uppercase hidden sm:inline">From</span>
+          <input
+            type="date"
+            aria-label="Filter start date"
+            value={datePreset === 'custom' ? customStartDate : activeDateRange.start}
+            onChange={(e) => {
+              setCustomStartDate(e.target.value);
+              setDatePreset('custom');
+            }}
+            className="px-2 py-0.5 text-[11px] font-mono font-semibold rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 outline-hidden focus:border-blue-500 cursor-pointer"
+          />
+          <span className="text-[10px] font-bold text-slate-400">to</span>
+          <input
+            type="date"
+            aria-label="Filter end date"
+            value={datePreset === 'custom' ? customEndDate : activeDateRange.end}
+            onChange={(e) => {
+              setCustomEndDate(e.target.value);
+              setDatePreset('custom');
+            }}
+            className="px-2 py-0.5 text-[11px] font-mono font-semibold rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 outline-hidden focus:border-blue-500 cursor-pointer"
+          />
+          {datePreset !== 'all' && (
+            <button
+              type="button"
+              onClick={() => {
+                setDatePreset('all');
+                setCustomStartDate('');
+                setCustomEndDate('');
+              }}
+              className="px-2 py-0.5 rounded-lg text-[10px] font-bold text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Reset
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* ROW 1: 5 PASTEL-TINTED EXECUTIVE KPI CARDS */}
+      <div className="shrink-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+        <button
+          type="button"
+          onClick={() => onNavigateTab('buyer_order')}
+          className="text-left rounded-xl p-2.5 lg:p-3 bg-gradient-to-br from-[#e7f1ff] via-[#eef6ff] to-[#f8fbff] dark:from-blue-950/50 dark:via-slate-900 dark:to-slate-900 border border-blue-200/70 dark:border-blue-900/50 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col justify-between gap-2 cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-sm shadow-blue-600/30 shrink-0">
+              <ShoppingBag className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">
+                Total Order Quantity
+              </div>
+              <div className="text-lg font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">
+                {buyerOrderMetrics.totalOrderQty.toLocaleString()}{' '}
+                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400">pcs</span>
+              </div>
+            </div>
           </div>
 
-          {/* Top 5 Defect Bars */}
-          {top5DhuDefects.length === 0 ? (
-            <div className="py-8 px-4 rounded-xl border border-dashed border-slate-200 dark:border-slate-700/70 bg-slate-50/70 dark:bg-slate-800/40 text-center space-y-1.5">
-              <CheckCircle2 className="w-7 h-7 text-emerald-500 mx-auto" />
-              <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                Zero Defects Logged for Selected Period
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Top DHU defects sync live here as soon as Production floor logs or QA Inspections record defects.
-              </p>
+          <div className="grid grid-cols-2 gap-1.5">
+            <div className="px-2 py-1 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-blue-200/70 dark:border-blue-900/50 flex items-center justify-between gap-1">
+              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Styles</span>
+              <span className="text-[11px] font-extrabold font-mono text-blue-700 dark:text-blue-300">
+                {buyerOrderMetrics.totalStyles.toLocaleString()}
+              </span>
             </div>
-          ) : (
-            <div className="space-y-3.5 pt-1">
-              {top5DhuDefects.map((def) => (
-                <div key={def.name} className="space-y-1.5">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 text-xs">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="w-5 h-5 rounded-md bg-slate-100 dark:bg-slate-800 font-extrabold text-[11px] text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
-                        {def.rank}
-                      </span>
-                      <span className="font-bold text-slate-800 dark:text-slate-200 truncate">
-                        {def.name}
-                      </span>
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${def.badgeColor} hidden sm:inline-block shrink-0`}>
-                        {def.source}
-                      </span>
+            <div className="px-2 py-1 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-blue-200/70 dark:border-blue-900/50 flex items-center justify-between gap-1">
+              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Total PO</span>
+              <span className="text-[11px] font-extrabold font-mono text-blue-700 dark:text-blue-300">
+                {buyerOrderMetrics.totalPos.toLocaleString()}
+              </span>
+            </div>
+          </div>
+        </button>
+
+        {/* Card 2: Total Sewing Quantity, Target, Efficiency, DHU & Reject (Emerald Pastel) */}
+        <button
+          type="button"
+          onClick={() => onNavigateTab('production')}
+          className="text-left rounded-xl p-2.5 lg:p-3 bg-gradient-to-br from-[#e3faee] via-[#eefcf4] to-[#f8fefb] dark:from-emerald-950/40 dark:via-slate-900 dark:to-slate-900 border border-emerald-200/70 dark:border-emerald-900/50 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col justify-between gap-1.5 cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center shadow-sm shadow-emerald-600/30 shrink-0">
+              <Shirt className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">
+                Total Sewing Quantity
+              </div>
+              <div className="text-lg font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">
+                {sewingSummary.totalOutput.toLocaleString()}{' '}
+                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400">pcs</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1">
+            <div className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-emerald-200/70 dark:border-emerald-900/50 flex items-center justify-between gap-1">
+              <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-400">Target</span>
+              <span className="text-[10.5px] font-extrabold font-mono text-slate-800 dark:text-slate-100 truncate">
+                {sewingSummary.totalTarget > 0 ? sewingSummary.totalTarget.toLocaleString() : '—'}
+              </span>
+            </div>
+            <div className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-emerald-200/70 dark:border-emerald-900/50 flex items-center justify-between gap-1">
+              <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-400">Eff</span>
+              <span
+                className={`text-[10.5px] font-extrabold font-mono ${
+                  sewingSummary.efficiency === null
+                    ? 'text-slate-500 dark:text-slate-400'
+                    : sewingSummary.efficiency >= 80
+                      ? 'text-emerald-700 dark:text-emerald-300'
+                      : sewingSummary.efficiency >= 60
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-rose-600 dark:text-rose-400'
+                }`}
+              >
+                {sewingSummary.efficiency !== null ? `${sewingSummary.efficiency}%` : '—'}
+              </span>
+            </div>
+            <div className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-emerald-200/70 dark:border-emerald-900/50 flex items-center justify-between gap-1">
+              <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-400">DHU</span>
+              <span
+                className={`text-[10.5px] font-extrabold font-mono ${sewingSummary.dhu !== null && sewingSummary.dhu > 3.0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-emerald-700 dark:text-emerald-300'
+                  }`}
+              >
+                {sewingSummary.dhu !== null ? `${sewingSummary.dhu}%` : '—'}
+              </span>
+            </div>
+            <div className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-emerald-200/70 dark:border-emerald-900/50 flex items-center justify-between gap-1">
+              <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-400">Reject</span>
+              <span
+                className={`text-[10.5px] font-extrabold font-mono ${sewingSummary.totalRejects > 0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-slate-700 dark:text-slate-200'
+                  }`}
+              >
+                {sewingSummary.totalRejects.toLocaleString()}
+              </span>
+            </div>
+          </div>
+        </button>
+
+        {/* Card 3: Total Finishing Quantity, Target, Efficiency, DHU & Reject (Purple Pastel) */}
+        <button
+          type="button"
+          onClick={() => onNavigateTab('production')}
+          className="text-left rounded-xl p-2.5 lg:p-3 bg-gradient-to-br from-[#f2ebff] via-[#f7f2ff] to-[#fcfaff] dark:from-purple-950/40 dark:via-slate-900 dark:to-slate-900 border border-purple-200/70 dark:border-purple-900/50 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col justify-between gap-1.5 cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-lg bg-purple-600 text-white flex items-center justify-center shadow-sm shadow-purple-600/30 shrink-0">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">
+                Total Finishing Quantity
+              </div>
+              <div className="text-lg font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">
+                {finishingSummary.totalOutput.toLocaleString()}{' '}
+                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400">pcs</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1">
+            <div className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-purple-200/70 dark:border-purple-900/50 flex items-center justify-between gap-1">
+              <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-400">Target</span>
+              <span className="text-[10.5px] font-extrabold font-mono text-slate-800 dark:text-slate-100 truncate">
+                {finishingSummary.totalTarget > 0 ? finishingSummary.totalTarget.toLocaleString() : '—'}
+              </span>
+            </div>
+            <div className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-purple-200/70 dark:border-purple-900/50 flex items-center justify-between gap-1">
+              <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-400">Eff</span>
+              <span
+                className={`text-[10.5px] font-extrabold font-mono ${
+                  finishingSummary.efficiency === null
+                    ? 'text-slate-500 dark:text-slate-400'
+                    : finishingSummary.efficiency >= 80
+                      ? 'text-purple-700 dark:text-purple-300'
+                      : finishingSummary.efficiency >= 60
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-rose-600 dark:text-rose-400'
+                }`}
+              >
+                {finishingSummary.efficiency !== null ? `${finishingSummary.efficiency}%` : '—'}
+              </span>
+            </div>
+            <div className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-purple-200/70 dark:border-purple-900/50 flex items-center justify-between gap-1">
+              <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-400">DHU</span>
+              <span
+                className={`text-[10.5px] font-extrabold font-mono ${finishingSummary.dhu !== null && finishingSummary.dhu > 3.0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-purple-700 dark:text-purple-300'
+                  }`}
+              >
+                {finishingSummary.dhu !== null ? `${finishingSummary.dhu}%` : '—'}
+              </span>
+            </div>
+            <div className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-purple-200/70 dark:border-purple-900/50 flex items-center justify-between gap-1">
+              <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-400">Reject</span>
+              <span
+                className={`text-[10.5px] font-extrabold font-mono ${finishingSummary.totalRejects > 0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-slate-700 dark:text-slate-200'
+                  }`}
+              >
+                {finishingSummary.totalRejects.toLocaleString()}
+              </span>
+            </div>
+          </div>
+        </button>
+
+        {/* Card 4: Final Inspection Quantity, Pass, Recheck & Fail Quantity (Teal Pastel) */}
+        <button
+          type="button"
+          onClick={() => onNavigateTab('inspections')}
+          className="text-left rounded-xl p-2.5 lg:p-3 bg-gradient-to-br from-[#e2f8f5] via-[#eefcf9] to-[#f8fefd] dark:from-teal-950/40 dark:via-slate-900 dark:to-slate-900 border border-teal-200/70 dark:border-teal-900/50 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col justify-between gap-2 cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-lg bg-teal-600 text-white flex items-center justify-center shadow-sm shadow-teal-600/30 shrink-0">
+              <ClipboardCheck className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">
+                Final Inspection Qty
+              </div>
+              <div className="text-lg font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">
+                {inspectionMetrics.totalQty.toLocaleString()}{' '}
+                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400">pcs</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5">
+            <div className="px-1.5 py-1 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-teal-200/70 dark:border-teal-900/50 text-center">
+              <div className="text-[9px] font-bold text-slate-500 dark:text-slate-400 uppercase leading-tight">Pass</div>
+              <div className="text-[11px] font-extrabold font-mono text-emerald-700 dark:text-emerald-300 truncate">
+                {inspectionMetrics.passQty.toLocaleString()}
+              </div>
+            </div>
+            <div className="px-1.5 py-1 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-teal-200/70 dark:border-teal-900/50 text-center">
+              <div className="text-[9px] font-bold text-slate-500 dark:text-slate-400 uppercase leading-tight">Recheck</div>
+              <div className="text-[11px] font-extrabold font-mono text-amber-600 dark:text-amber-300 truncate">
+                {inspectionMetrics.recheckQty.toLocaleString()}
+              </div>
+            </div>
+            <div className="px-1.5 py-1 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-teal-200/70 dark:border-teal-900/50 text-center">
+              <div className="text-[9px] font-bold text-slate-500 dark:text-slate-400 uppercase leading-tight">Fail</div>
+              <div className="text-[11px] font-extrabold font-mono text-rose-600 dark:text-rose-400 truncate">
+                {inspectionMetrics.failQty.toLocaleString()}
+              </div>
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigateTab('audit')}
+          className="text-left rounded-xl p-2.5 lg:p-3 pb-1.5 bg-gradient-to-br from-[#fff2e0] via-[#fff7eb] to-[#fffcf7] dark:from-amber-950/40 dark:via-slate-900 dark:to-slate-900 border border-amber-200/70 dark:border-amber-900/50 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col justify-between gap-1 cursor-pointer overflow-hidden"
+        >
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-lg bg-amber-500 text-white flex items-center justify-center shadow-sm shadow-amber-500/30 shrink-0">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">Audit Pass Rate</div>
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-lg font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">
+                  {auditMetrics.passRate !== null ? `${auditMetrics.passRate}%` : '—'}
+                </span>
+                {auditMetrics.total > 0 && (
+                  <span className="inline-flex items-center text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                    <Minus className="w-2.5 h-2.5 mr-0.5" />
+                    {auditMetrics.passed}/{auditMetrics.total}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="-mx-2">
+            <MiniSparkline values={auditMetrics.sparkline} strokeColor="#f59e0b" fillId="spark-audit" />
+          </div>
+        </button>
+      </div>
+
+      {/* ROW 3: EXPANDED HOURLY GROUPED BAR CHART + ALERTS */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 lg:flex-[1.25] lg:min-h-0">
+        <div className="lg:col-span-9 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-3.5 flex flex-col lg:h-full lg:min-h-0">
+          {/* Unified Single-Line Header + Inline Filters + Legend */}
+          <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <BarChart3 className="w-4 h-4 text-blue-600 shrink-0" />
+              <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                {hourlyGroupedBars.title}
+              </h2>
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/70 text-[9.5px] font-extrabold tracking-wide text-emerald-700 dark:text-emerald-300 shrink-0">
+                <span className="relative flex h-1.5 w-1.5">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+                </span>
+                LIVE
+              </span>
+            </div>
+
+            {/* Compact Inline Section, Line & Date Filters */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <select
+                value={hourlySectionFilter}
+                onChange={(e) => {
+                  setHourlySectionFilter(e.target.value);
+                  setHourlyLineFilter('ALL');
+                  setHoveredOverviewIdx(null);
+                }}
+                aria-label="Filter by Section"
+                className="text-[11px] font-bold text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 outline-hidden focus:border-blue-500 cursor-pointer"
+              >
+                <option value="ALL">All Sections</option>
+                {hourlySectionOptions.map((sec) => (
+                  <option key={sec} value={sec}>
+                    {sec}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={hourlyLineFilter}
+                onChange={(e) => {
+                  setHourlyLineFilter(e.target.value);
+                  setHoveredOverviewIdx(null);
+                }}
+                aria-label="Filter by Line"
+                className="text-[11px] font-bold text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 outline-hidden focus:border-blue-500 cursor-pointer"
+              >
+                <option value="ALL">All Lines</option>
+                {hourlyLineOptions.map((line) => (
+                  <option key={line} value={line}>
+                    {line}
+                  </option>
+                ))}
+              </select>
+
+              <span className="px-2 py-0.5 rounded-lg bg-blue-50 dark:bg-blue-950/50 border border-blue-200/70 dark:border-blue-800 text-[10px] font-mono font-bold text-blue-700 dark:text-blue-300 shrink-0">
+                {hourlyGroupedBars.totalHours}h{hourlyGroupedBars.totalHours > 10 ? ' · OT' : ''}
+              </span>
+
+              {(hourlySectionFilter !== 'ALL' || hourlyLineFilter !== 'ALL') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHourlySectionFilter('ALL');
+                    setHourlyLineFilter('ALL');
+                  }}
+                  className="px-1.5 py-0.5 text-[10px] font-bold text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg transition-colors cursor-pointer shrink-0"
+                >
+                  Reset
+                </button>
+              )}
+
+              <div className="hidden sm:flex items-center gap-3 pl-2 ml-1 border-l border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-300 shrink-0">
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-blue-600 shadow-xs shadow-blue-500/40" />
+                  {hourlyGroupedBars.primaryLabel}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-xs shadow-emerald-500/40" />
+                  {hourlyGroupedBars.secondaryLabel}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Full-Width Edge-to-Edge Live Animated Grouped Bar Chart (fills available card height cleanly) */}
+          {(() => {
+            const barCount = Math.max(hourlyGroupedBars.bars.length, 1);
+            const yTicksDesc = [...hourlyGroupedBars.yTicks].reverse();
+            const animKey = `${hourlySectionFilter}-${hourlyLineFilter}-${datePreset}-${customStartDate}-${customEndDate}-${barCount}`;
+            const needsHorizontalScroll = barCount > 12;
+
+            return (
+              <div className="flex-1 min-h-[165px] lg:min-h-0 w-full overflow-x-auto flex flex-col">
+                <div
+                  key={animKey}
+                  style={{ minWidth: needsHorizontalScroll ? `${barCount * 78 + 56}px` : '100%' }}
+                  className="w-full flex-1 flex flex-col min-h-0 select-none"
+                >
+                  {/* Main Plot Row: Y-Axis + Full-Width Bar Canvas */}
+                  <div className="flex w-full flex-1 min-h-0">
+                    {/* Y-Axis Labels (hug left edge cleanly) */}
+                    <div className="w-10 pr-2 flex flex-col justify-between h-full shrink-0 text-right">
+                      {yTicksDesc.map((val, idx) => (
+                        <span
+                          key={idx}
+                          className="text-[10px] font-bold font-mono text-slate-500 dark:text-slate-400 leading-none -translate-y-0.5"
+                        >
+                          {formatCompactNumber(val)}
+                        </span>
+                      ))}
                     </div>
 
-                    <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pl-7 sm:pl-0">
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                        {def.count} defects ({def.dhuContribution} DHU)
-                      </span>
-                      <span className="text-xs font-black text-rose-600 dark:text-rose-400 min-w-[40px] text-right">
-                        {def.pctOfTotal}%
-                      </span>
+                    {/* Plot Area (stretches 100% edge-to-edge to right border) */}
+                    <div className="relative flex-1 h-full border-l border-b border-slate-300/90 dark:border-slate-700">
+                      {/* Horizontal Gridlines */}
+                      <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
+                        {yTicksDesc.map((_, idx) => (
+                          <div
+                            key={idx}
+                            className={`w-full border-t ${
+                              idx === yTicksDesc.length - 1
+                                ? 'border-transparent'
+                                : 'border-slate-200/80 dark:border-slate-800/90 border-dashed'
+                            }`}
+                          />
+                        ))}
+                      </div>
+
+                      {/* Evenly Distributed Hour Columns Across Full Width */}
+                      <div className="relative z-10 flex items-end justify-between w-full h-full px-2 sm:px-3 gap-1.5 sm:gap-2.5">
+                        {hourlyGroupedBars.bars.map((slot, i) => {
+                          const pctPrimary =
+                            slot.primary > 0
+                              ? Math.max(6, Math.min(86, (slot.primary / hourlyGroupedBars.yMax) * 86))
+                              : 0;
+                          const pctSecondary =
+                            slot.secondary > 0
+                              ? Math.max(6, Math.min(86, (slot.secondary / hourlyGroupedBars.yMax) * 86))
+                              : 0;
+                          const isHovered = hoveredOverviewIdx === i;
+
+                          return (
+                            <div
+                              key={slot.key}
+                              onMouseEnter={() => setHoveredOverviewIdx(i)}
+                              onMouseLeave={() => setHoveredOverviewIdx(null)}
+                              className={`relative flex-1 h-full flex items-end justify-center gap-1 sm:gap-1.5 rounded-t-xl px-1 pt-5 transition-colors duration-200 cursor-pointer ${
+                                isHovered
+                                  ? 'bg-blue-50/75 dark:bg-blue-950/35'
+                                  : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/30'
+                              }`}
+                            >
+                              {/* Floating Live Hover Tooltip */}
+                              {isHovered && (
+                                <div className="absolute top-0.5 left-1/2 -translate-x-1/2 z-20 pointer-events-none whitespace-nowrap px-2 py-0.5 rounded-md bg-slate-900 dark:bg-slate-800 text-white text-[10px] font-bold shadow-lg border border-slate-700/80 flex items-center gap-1.5">
+                                  <span className="text-slate-300">{slot.label}</span>
+                                  <span className="text-blue-400 font-mono">{slot.primary.toLocaleString()}</span>
+                                  <span className="text-slate-500">/</span>
+                                  <span className="text-emerald-400 font-mono">{slot.secondary.toLocaleString()}</span>
+                                </div>
+                              )}
+
+                              {/* Primary Bar (Sewing) */}
+                              <div className="flex-1 max-w-[38px] h-full flex flex-col justify-end items-center">
+                                {slot.primary > 0 && (
+                                  <span
+                                    className={`mb-0.5 text-[10px] font-extrabold font-mono leading-none transition-transform duration-200 ${
+                                      isHovered
+                                        ? 'text-blue-700 dark:text-blue-300 -translate-y-0.5 scale-105'
+                                        : 'text-slate-700 dark:text-slate-200'
+                                    }`}
+                                  >
+                                    {formatCompactNumber(slot.primary)}
+                                  </span>
+                                )}
+                                <div
+                                  style={{
+                                    height: `${pctPrimary}%`,
+                                    animationDelay: `${i * 55}ms`,
+                                  }}
+                                  className={`relative w-full rounded-t-md overflow-hidden animate-hourly-bar-rise transition-[height,filter,box-shadow] duration-700 ease-out bg-gradient-to-b from-[#258eff] to-[#1565d8] ${
+                                    isHovered
+                                      ? 'brightness-110 shadow-md shadow-blue-500/35'
+                                      : 'shadow-xs shadow-blue-600/15'
+                                  }`}
+                                >
+                                  {slot.primary > 0 && (
+                                    <div
+                                      style={{ animationDelay: `${i * 220}ms` }}
+                                      className="animate-hourly-bar-sheen absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-transparent via-white/35 to-transparent pointer-events-none"
+                                    />
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* Secondary Bar (Finishing) */}
+                              <div className="flex-1 max-w-[38px] h-full flex flex-col justify-end items-center">
+                                {slot.secondary > 0 && (
+                                  <span
+                                    className={`mb-0.5 text-[10px] font-extrabold font-mono leading-none transition-transform duration-200 ${
+                                      isHovered
+                                        ? 'text-emerald-700 dark:text-emerald-300 -translate-y-0.5 scale-105'
+                                        : 'text-slate-700 dark:text-slate-200'
+                                    }`}
+                                  >
+                                    {formatCompactNumber(slot.secondary)}
+                                  </span>
+                                )}
+                                <div
+                                  style={{
+                                    height: `${pctSecondary}%`,
+                                    animationDelay: `${i * 55 + 90}ms`,
+                                  }}
+                                  className={`relative w-full rounded-t-md overflow-hidden animate-hourly-bar-rise transition-[height,filter,box-shadow] duration-700 ease-out bg-gradient-to-b from-[#2bd473] to-[#16a34a] ${
+                                    isHovered
+                                      ? 'brightness-110 shadow-md shadow-emerald-500/35'
+                                      : 'shadow-xs shadow-emerald-600/15'
+                                  }`}
+                                >
+                                  {slot.secondary > 0 && (
+                                    <div
+                                      style={{ animationDelay: `${i * 220 + 450}ms` }}
+                                      className="animate-hourly-bar-sheen absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-transparent via-white/35 to-transparent pointer-events-none"
+                                    />
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
 
-                  {/* Progress bar */}
-                  <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2 overflow-hidden">
-                    <div
-                      className={`${def.color} h-2 rounded-full transition-all duration-700`}
-                      style={{ width: `${Math.min(100, Math.max(4, def.pctOfTotal))}%` }}
-                    />
+                  {/* X-Axis Hour Labels Aligned 1:1 with Full-Width Columns */}
+                  <div className="shrink-0 flex w-full mt-1.5">
+                    <div className="w-10 shrink-0" />
+                    <div className="flex-1 flex items-center justify-between px-2 sm:px-3 gap-1.5 sm:gap-2.5">
+                      {hourlyGroupedBars.bars.map((slot, i) => {
+                        const isHovered = hoveredOverviewIdx === i;
+                        return (
+                          <div
+                            key={slot.key}
+                            className={`flex-1 text-center text-[10.5px] font-bold leading-none transition-colors duration-200 ${
+                              isHovered
+                                ? 'text-blue-600 dark:text-blue-400'
+                                : slot.isOt
+                                  ? 'text-amber-600 dark:text-amber-400'
+                                  : 'text-slate-600 dark:text-slate-400'
+                            }`}
+                          >
+                            {slot.label}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
-
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <span className="font-medium">
-              {top5DhuDefects.length === 0 ? (
-                'Live telemetry linked with Production & Quality modules'
-              ) : top5DhuDefects.length === 1 ? (
-                <>
-                  Top Defect accounts for <strong>{Math.round(top5DhuDefects[0].pctOfTotal)}%</strong> of total logged defect non-conformances
-                </>
-              ) : (
-                <>
-                  Top 2 Defects contribute to{' '}
-                  <strong>
-                    {Math.min(100, Math.round(top5DhuDefects[0].pctOfTotal + top5DhuDefects[1].pctOfTotal))}%
-                  </strong>{' '}
-                  of total logged defect non-conformances
-                </>
-              )}
-            </span>
-            {canViewCapa && (
-              <button
-                type="button"
-                onClick={() => onNavigateTab('capa')}
-                className="font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 cursor-pointer"
-              >
-                <span>Issue 8D Corrective Action</span>
-                <ArrowRight className="w-3 h-3" />
-              </button>
-            )}
-          </div>
+              </div>
+            );
+          })()}
         </div>
-        )}
 
-        {/* RIGHT (5 COLS): RECENT ACTIVITIES & NEARBY CRD QUICK COMMAND */}
-        <div
-          className={`${
-            canViewProduction || canViewInspections || canViewDefects ? 'lg:col-span-5' : 'lg:col-span-12'
-          } bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4`}
-        >
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+        <div className="lg:col-span-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-3.5 flex flex-col lg:h-full lg:min-h-0">
+          <div className="shrink-0 flex items-center justify-between gap-2 mb-2">
             <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Recent Activities</h3>
+              <Bell className="w-4 h-4 text-rose-500" />
+              <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
+                Alerts &amp; Notifications
+              </h2>
             </div>
-            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
-              Live Feed
-            </span>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('capa')}
+              className="text-[11px] font-bold text-blue-600 hover:underline inline-flex items-center gap-0.5 cursor-pointer shrink-0"
+            >
+              View All
+              <ArrowRight className="w-3 h-3" />
+            </button>
           </div>
 
-          {/* Activity items list */}
-          <div className="space-y-3">
-            {recentActivities.length === 0 ? (
-              <div className="py-8 px-4 rounded-xl border border-dashed border-slate-200 dark:border-slate-700/70 bg-slate-50/70 dark:bg-slate-800/40 text-center space-y-1.5">
-                <Clock className="w-7 h-7 text-slate-400 mx-auto" />
-                <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                  No Recent ERP Activities Yet
-                </p>
+          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar divide-y divide-slate-100 dark:divide-slate-800">
+            {liveAlerts.length === 0 ? (
+              <div className="h-full min-h-[120px] flex flex-col items-center justify-center text-center px-2 space-y-1">
+                <div className="w-8 h-8 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 flex items-center justify-center">
+                  <CheckCircle2 className="w-4 h-4" />
+                </div>
+                <div className="text-xs font-bold text-slate-700 dark:text-slate-200">All Clear</div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Saves, edits, and approvals from any ERP module will appear here live.
+                  No active DHU spikes, overdue CAPAs, or low-stock alerts.
                 </p>
               </div>
             ) : (
-              recentActivities.map((act) => {
-                const Icon = act.icon;
-                return (
-                  <button
-                    key={act.id}
-                    type="button"
-                    onClick={() => act.tabId && onNavigateTab(act.tabId)}
-                    className="w-full text-left p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/50 hover:bg-slate-100/70 dark:hover:bg-slate-800 transition-all border border-slate-100 dark:border-slate-800 flex items-start gap-3 cursor-pointer"
+              liveAlerts.map((alert) => (
+                <button
+                  key={alert.id}
+                  type="button"
+                  onClick={() => onNavigateTab(alert.targetTab)}
+                  className="w-full py-2 first:pt-0.5 last:pb-0 flex items-start gap-2 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/40 rounded-lg px-1 -mx-1 transition-colors cursor-pointer"
+                >
+                  <div
+                    className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${alert.severity === 'critical'
+                        ? 'bg-rose-500 text-white'
+                        : alert.severity === 'info'
+                          ? 'bg-blue-500 text-white'
+                          : 'bg-emerald-500 text-white'
+                      }`}
                   >
-                    <div className={`p-2 rounded-xl shrink-0 ${act.iconColor}`}>
-                      <Icon className="w-4 h-4" />
+                    {alert.severity === 'critical' ? (
+                      <AlertCircle className="w-3 h-3" />
+                    ) : alert.severity === 'info' ? (
+                      <Info className="w-3 h-3" />
+                    ) : (
+                      <CheckCircle2 className="w-3 h-3" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-[11.5px] font-bold text-slate-900 dark:text-white leading-snug line-clamp-1">
+                        {alert.title}
+                      </span>
+                      <span className="text-[9.5px] text-slate-400 font-medium whitespace-nowrap shrink-0">
+                        {alert.time}
+                      </span>
                     </div>
-
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-                          {act.title}
-                        </span>
-                        <span className="text-[10px] text-slate-400 font-mono shrink-0">
-                          {act.timestamp}
-                        </span>
-                      </div>
-
-                      <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 line-clamp-2">
-                        {act.sub}
-                      </p>
-
-                      <div className="mt-1.5 flex items-center gap-2">
-                        <span className={`px-2 py-0.5 rounded text-[9px] font-bold border ${act.badgeColor}`}>
-                          {act.badge}
-                        </span>
-                        <span className="text-[10px] text-slate-400 font-medium truncate">{act.meta}</span>
-                      </div>
-                    </div>
-                  </button>
-                );
-              })
+                    <p className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                      {alert.subtitle}
+                    </p>
+                  </div>
+                </button>
+              ))
             )}
           </div>
+        </div>
+      </div>
 
-          {/* Bottom Card Footer Action */}
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-            <span className="text-[11px] text-slate-400">
-              Live feed synced across{' '}
-              {(canViewBuyerOrders ? liveOrders.length : 0) +
-                (canViewProduction ? liveProductionOrders.length : 0) +
-                (canViewInspections ? liveInspections.length : 0) +
-                liveAuditLogs.filter((l) => (l.action || '').toUpperCase() !== 'VIEW').length}{' '}
-              module events
-            </span>
-            {canViewAudit && (
+      {/* ROW 4: TOP 5 DEFECTS + QUALITY TREND + AUDIT SUMMARY + QUICK ACTIONS */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-2.5 lg:flex-1 lg:min-h-0">
+        <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0">
+          <div className="shrink-0 flex items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
+              <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                Top 5 Defect Chart
+              </h2>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/50 border border-rose-200/80 dark:border-rose-800/70 text-[10px] font-mono font-bold text-rose-700 dark:text-rose-300">
+                {top5Defects.totalDefects.toLocaleString()} pcs
+              </span>
               <button
                 type="button"
-                onClick={() => onNavigateTab('audit')}
-                className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 cursor-pointer"
+                onClick={() => onNavigateTab('production')}
+                className="text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
               >
-                <span>View Audit Trail</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                Details →
               </button>
+            </div>
+          </div>
+
+          {top5Defects.items.length === 0 ? (
+            <div className="flex-1 min-h-[115px] flex flex-col items-center justify-center text-center text-xs text-slate-400 space-y-1">
+              <CheckCircle2 className="w-6 h-6 text-emerald-400/80" />
+              <span className="font-semibold text-slate-500 dark:text-slate-400">
+                No defects logged in selected range
+              </span>
+              <span className="text-[10.5px] text-slate-400">
+                Defects from production records will rank here live
+              </span>
+            </div>
+          ) : (
+            <div className="flex-1 flex flex-col justify-center gap-1.5 min-h-0">
+              {top5Defects.items.map((item, idx) => {
+                const palette = [
+                  {
+                    badge: 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300',
+                    bar: 'from-rose-500 to-red-600',
+                    glow: 'shadow-rose-500/25',
+                  },
+                  {
+                    badge: 'bg-orange-100 text-orange-700 dark:bg-orange-950/70 dark:text-orange-300',
+                    bar: 'from-orange-400 to-orange-600',
+                    glow: 'shadow-orange-500/25',
+                  },
+                  {
+                    badge: 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300',
+                    bar: 'from-amber-400 to-amber-500',
+                    glow: 'shadow-amber-500/25',
+                  },
+                  {
+                    badge: 'bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300',
+                    bar: 'from-blue-500 to-indigo-600',
+                    glow: 'shadow-blue-500/25',
+                  },
+                  {
+                    badge: 'bg-violet-100 text-violet-700 dark:bg-violet-950/70 dark:text-violet-300',
+                    bar: 'from-violet-500 to-purple-600',
+                    glow: 'shadow-violet-500/25',
+                  },
+                ][idx] || {
+                  badge: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+                  bar: 'from-slate-500 to-slate-600',
+                  glow: 'shadow-slate-500/20',
+                };
+
+                return (
+                  <div key={item.name} className="group">
+                    <div className="flex items-center justify-between gap-2 mb-0.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className={`inline-flex items-center justify-center w-4 h-4 rounded text-[9.5px] font-extrabold font-mono shrink-0 ${palette.badge}`}
+                        >
+                          #{item.rank}
+                        </span>
+                        <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 truncate">
+                          {item.name}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0 font-mono">
+                        <span className="text-[11px] font-extrabold text-slate-900 dark:text-white">
+                          {item.count.toLocaleString()}
+                        </span>
+                        <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 w-9 text-right">
+                          {item.sharePct.toFixed(1)}%
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        style={{ width: `${item.barPct}%` }}
+                        className={`h-full rounded-full bg-gradient-to-r ${palette.bar} shadow-xs ${palette.glow} transition-[width,filter] duration-700 ease-out group-hover:brightness-110`}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="shrink-0 pt-1.5 mt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10.5px] text-slate-500 dark:text-slate-400">
+            <span>Synced from {allProd.length} production record{allProd.length === 1 ? '' : 's'}</span>
+            <span className="font-mono font-bold text-slate-700 dark:text-slate-300">
+              {top5Defects.uniqueTypes} defect type{top5Defects.uniqueTypes === 1 ? '' : 's'}
+            </span>
+          </div>
+        </div>
+
+        <div className="lg:col-span-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0">
+          <div className="shrink-0 flex items-center justify-between gap-2 mb-1">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+              <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                Quality Trend
+              </h2>
+            </div>
+
+            <select
+              value={qualityTrendDays}
+              onChange={(e) => {
+                setQualityTrendDays(Number(e.target.value) as 7 | 14 | 30);
+                setHoveredQualityIdx(null);
+              }}
+              aria-label="Quality trend timeframe"
+              className="text-[10px] font-bold text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-1.5 py-0.5 cursor-pointer outline-hidden shrink-0"
+            >
+              <option value={7}>Last 7 Days</option>
+              <option value={14}>Last 14 Days</option>
+              <option value={30}>Last 30 Days</option>
+            </select>
+          </div>
+
+          {/* Compact Legend + Period Summary Pills (RFT | DHU | Reject) */}
+          <div className="shrink-0 flex items-center gap-1.5 flex-wrap mb-1.5 text-[10px] font-bold">
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-blue-50/90 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-mono">
+              <span className="w-2 h-2 rounded-xs bg-blue-600 shrink-0" />
+              RFT {qualityTrendSummary.avgRft !== null ? `${qualityTrendSummary.avgRft}%` : '—'}
+            </span>
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-50/90 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 font-mono">
+              <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
+              DHU {qualityTrendSummary.avgDhu !== null ? `${qualityTrendSummary.avgDhu}%` : '—'}
+            </span>
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-rose-50/90 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 font-mono">
+              <span className="w-2 h-2 rounded-xs bg-rose-500 shrink-0" />
+              Rej {qualityTrendSummary.totalRejects.toLocaleString()}
+            </span>
+          </div>
+
+          <div className="relative w-full flex-1 min-h-0 flex items-center">
+            {hoveredQualityIdx !== null && qualityTrendSeries[hoveredQualityIdx]?.hasData && (
+              <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-20 pointer-events-none whitespace-nowrap px-2 py-0.5 rounded-md bg-slate-900 dark:bg-slate-800 text-white text-[9.5px] font-bold shadow-md border border-slate-700/80 flex items-center gap-2 font-mono">
+                <span className="text-slate-300 font-sans">{qualityTrendSeries[hoveredQualityIdx].label}</span>
+                <span className="text-blue-400">
+                  RFT {qualityTrendSeries[hoveredQualityIdx].value !== null ? `${qualityTrendSeries[hoveredQualityIdx].value?.toFixed(1)}%` : '—'}
+                </span>
+                <span className="text-amber-400">
+                  DHU {qualityTrendSeries[hoveredQualityIdx].dhu !== null ? `${qualityTrendSeries[hoveredQualityIdx].dhu?.toFixed(1)}%` : '—'}
+                </span>
+                <span className="text-rose-400">
+                  Rej {qualityTrendSeries[hoveredQualityIdx].rejects}
+                </span>
+              </div>
+            )}
+
+            {qualityTrendSeries.every((d) => !d.hasData) ? (
+              <div className="w-full h-[110px] flex flex-col items-center justify-center text-center text-xs text-slate-400 space-y-1">
+                <BarChart3 className="w-5 h-5 text-slate-300" />
+                <span>No daily quality trend logged yet</span>
+              </div>
+            ) : (
+              <svg viewBox="0 0 280 144" className="w-full max-w-[360px] mx-auto h-[125px] lg:h-full lg:max-h-[145px] overflow-visible">
+                <defs>
+                  <linearGradient id="quality-bar-grad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#3b82f6" />
+                    <stop offset="100%" stopColor="#1d4ed8" />
+                  </linearGradient>
+                  <linearGradient id="quality-rej-grad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#fb7185" />
+                    <stop offset="100%" stopColor="#e11d48" />
+                  </linearGradient>
+                </defs>
+
+                {qualityTrendSeries.map((pt, i) => {
+                  const colW = 280 / qualityTrendSeries.length;
+                  const rftBarW = Math.min(18, colW * 0.42);
+                  const rejBarW = Math.min(8, colW * 0.2);
+                  const cx = colW * i + colW / 2;
+                  const val = pt.value ?? 0;
+                  const rftBarH = pt.value !== null ? Math.max(12, (val / 100) * 92) : 4;
+                  const rftY = 120 - rftBarH;
+                  const rejBarH =
+                    pt.rejects > 0
+                      ? Math.max(8, (pt.rejects / qualityTrendSummary.maxRejects) * 70)
+                      : 0;
+                  const rejY = 120 - rejBarH;
+                  const isHovered = hoveredQualityIdx === i;
+
+                  return (
+                    <g
+                      key={pt.label + i}
+                      onMouseEnter={() => setHoveredQualityIdx(i)}
+                      onMouseLeave={() => setHoveredQualityIdx(null)}
+                      className="cursor-pointer"
+                    >
+                      {isHovered && (
+                        <rect
+                          x={colW * i + 2}
+                          y={14}
+                          width={colW - 4}
+                          height={108}
+                          rx="6"
+                          fill="#eff6ff"
+                          fillOpacity="0.65"
+                        />
+                      )}
+
+                      {/* RFT Bar (Blue) */}
+                      <rect
+                        x={cx - (rftBarW + rejBarW + 2) / 2}
+                        y={rftY}
+                        width={rftBarW}
+                        height={rftBarH}
+                        rx="4"
+                        fill={pt.value !== null ? 'url(#quality-bar-grad)' : '#e2e8f0'}
+                      />
+
+                      {/* Reject Bar (Rose) */}
+                      {rejBarH > 0 && (
+                        <rect
+                          x={cx - (rftBarW + rejBarW + 2) / 2 + rftBarW + 2}
+                          y={rejY}
+                          width={rejBarW}
+                          height={rejBarH}
+                          rx="3"
+                          fill="url(#quality-rej-grad)"
+                        />
+                      )}
+
+                      {pt.value !== null && (
+                        <text
+                          x={cx - rejBarW / 2}
+                          y={rftY - 5}
+                          textAnchor="middle"
+                          className="fill-slate-700 dark:fill-slate-300 text-[8.5px] font-extrabold font-mono"
+                        >
+                          {val.toFixed(0)}%
+                        </text>
+                      )}
+
+                      <text
+                        x={cx}
+                        y={137}
+                        textAnchor="middle"
+                        className={`text-[8.5px] font-semibold ${
+                          isHovered ? 'fill-blue-600 dark:fill-blue-400 font-bold' : 'fill-slate-500'
+                        }`}
+                      >
+                        {pt.label}
+                      </text>
+                    </g>
+                  );
+                })}
+
+                {/* DHU Trend Line Overlay (Amber) */}
+                {(() => {
+                  const colW = 280 / qualityTrendSeries.length;
+                  const dhuPts = qualityTrendSeries
+                    .map((pt, i) => {
+                      if (pt.dhu === null) return null;
+                      const h = Math.max(8, (pt.dhu / qualityTrendSummary.maxDhu) * 82);
+                      return { x: colW * i + colW / 2, y: 120 - h, val: pt.dhu };
+                    })
+                    .filter((p): p is { x: number; y: number; val: number } => p !== null);
+
+                  if (dhuPts.length === 0) return null;
+                  const pathD = dhuPts
+                    .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+                    .join(' ');
+                  return (
+                    <g className="pointer-events-none">
+                      {dhuPts.length >= 2 && (
+                        <path
+                          d={pathD}
+                          fill="none"
+                          stroke="#f59e0b"
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      )}
+                      {dhuPts.map((p, idx) => (
+                        <circle
+                          key={idx}
+                          cx={p.x}
+                          cy={p.y}
+                          r="3.2"
+                          fill="#f59e0b"
+                          stroke="#ffffff"
+                          strokeWidth="1.3"
+                        />
+                      ))}
+                    </g>
+                  );
+                })()}
+              </svg>
             )}
           </div>
         </div>
-      </div>
 
-      {/* ======================================================== */}
-      {/* 5. BUYER ORDERS SUMMARY TABLE (ONLY SHOWN WHEN PERMITTED)*/}
-      {/* ======================================================== */}
-      {canViewBuyerOrders && (
-      <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Boxes className="w-4 h-4 text-blue-600" />
-              Active Buyer Orders &amp; Delivery Commitments (CRD)
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Direct live sync from Buyer &amp; Order Module
-            </p>
+        <div
+          onClick={() => onNavigateTab('audit')}
+          className="lg:col-span-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0 hover:border-blue-300 dark:hover:border-blue-800 transition-colors cursor-pointer"
+        >
+          <div className="shrink-0 flex items-center justify-between gap-2 mb-1.5">
+            <div className="flex items-center gap-2">
+              <ClipboardCheck className="w-4 h-4 text-blue-600" />
+              <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
+                Audit Summary
+              </h2>
+            </div>
+            <span className="text-[10.5px] font-mono font-bold text-slate-400">
+              {auditMetrics.total} total
+            </span>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
-            <div className="relative flex-1 sm:w-64">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={orderSearchQuery}
-                onChange={(e) => setOrderSearchQuery(e.target.value)}
-                placeholder="Search PO, style, buyer..."
-                className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={() => onNavigateTab('buyer_order')}
-              className="px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition-colors shadow-xs"
+          <div className="flex items-center justify-center gap-5 my-auto">
+            <div
+              className="relative flex items-center justify-center shrink-0"
+              style={{ width: auditDonut.size, height: auditDonut.size }}
             >
-              Order Module
-            </button>
-          </div>
-        </div>
-
-        {/* Mobile Card View for Active Buyer Orders (< md) */}
-        <div className="md:hidden space-y-2.5">
-          {filteredOrders.length === 0 ? (
-            <div className="p-6 text-center rounded-xl border border-dashed border-slate-200 dark:border-slate-700 space-y-2.5">
-              <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
-                No buyer orders match this view
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Create your first buyer PO with delivery CRD dates or broaden the active filter.
-              </p>
-              {can('buyer_order', 'create') && (
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab('buyer_order')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
-                >
-                  + Create First Buyer Order
-                </button>
-              )}
-            </div>
-          ) : (
-            filteredOrders.slice((orderPage - 1) * 5, orderPage * 5).map((order) => (
-              <div
-                key={`mob-${order.id}`}
-                className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 space-y-2.5"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="font-mono font-bold text-xs text-blue-600 dark:text-blue-400 truncate">
-                      {order.orderNumber}
-                    </div>
-                    <div className="text-xs font-semibold text-slate-900 dark:text-white truncate mt-0.5">
-                      {order.buyerName} ({order.brand || 'Main'})
-                    </div>
-                  </div>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 shrink-0">
-                    {order.status}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-3 gap-2 text-[11px] pt-2 border-t border-slate-200/70 dark:border-slate-700/70">
-                  <div className="min-w-0">
-                    <span className="text-[10px] text-slate-400 block">Style</span>
-                    <span className="font-mono font-semibold text-slate-700 dark:text-slate-200 truncate block">
-                      {order.styleNumber}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-slate-400 block">Qty / FOB</span>
-                    <span className="font-bold text-slate-900 dark:text-white block">
-                      {order.orderQuantity.toLocaleString()} • ${order.fobPrice?.toFixed(2) || '4.50'}
-                    </span>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-[10px] text-slate-400 block">CRD</span>
-                    <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 block">
-                      {order.shipDate || '2026-10-15'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex justify-end pt-1">
-                  <button
-                    type="button"
-                    onClick={() => onNavigateTab('buyer_order')}
-                    className="px-3 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-blue-50 text-blue-600 dark:text-blue-400 text-xs font-bold cursor-pointer"
-                  >
-                    Open in Order Module →
-                  </button>
-                </div>
+              <svg width={auditDonut.size} height={auditDonut.size} className="-rotate-90">
+                <circle
+                  cx={auditDonut.size / 2}
+                  cy={auditDonut.size / 2}
+                  r={auditDonut.r}
+                  fill="none"
+                  stroke="#e2e8f0"
+                  strokeWidth={auditDonut.stroke}
+                />
+                {auditMetrics.total > 0 && auditDonut.failFrac > 0 && (
+                  <circle
+                    cx={auditDonut.size / 2}
+                    cy={auditDonut.size / 2}
+                    r={auditDonut.r}
+                    fill="none"
+                    stroke="#f59e0b"
+                    strokeWidth={auditDonut.stroke}
+                    strokeDasharray={`${auditDonut.circ * auditDonut.failFrac} ${auditDonut.circ}`}
+                    strokeDashoffset={-auditDonut.circ * auditDonut.passFrac}
+                  />
+                )}
+                {auditMetrics.total > 0 && (
+                  <circle
+                    cx={auditDonut.size / 2}
+                    cy={auditDonut.size / 2}
+                    r={auditDonut.r}
+                    fill="none"
+                    stroke="#16a34a"
+                    strokeWidth={auditDonut.stroke}
+                    strokeDasharray={`${auditDonut.circ * auditDonut.passFrac} ${auditDonut.circ}`}
+                    strokeLinecap="round"
+                  />
+                )}
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                <span className="text-base font-extrabold text-slate-900 dark:text-white leading-none">
+                  {auditMetrics.passRate !== null ? `${auditMetrics.passRate}%` : '—'}
+                </span>
+                <span className="text-[9.5px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
+                  Pass Rate
+                </span>
               </div>
-            ))
-          )}
+            </div>
+
+            <div className="flex-1 max-w-[165px] space-y-1.5 text-[11px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-semibold">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                  Passed
+                </span>
+                <span className="font-mono font-extrabold text-slate-900 dark:text-white">
+                  {auditMetrics.passed}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-semibold">
+                  <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
+                  Major
+                </span>
+                <span className="font-mono font-extrabold text-slate-900 dark:text-white">
+                  {auditMetrics.major}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-semibold">
+                  <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0" />
+                  Minor
+                </span>
+                <span className="font-mono font-extrabold text-slate-900 dark:text-white">
+                  {auditMetrics.minor}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-semibold">
+                  <span className="w-2 h-2 rounded-full bg-slate-300 dark:bg-slate-600 shrink-0" />
+                  Pending
+                </span>
+                <span className="font-mono font-extrabold text-slate-900 dark:text-white">
+                  {auditMetrics.pending}
+                </span>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-500 bg-slate-50/70 dark:bg-slate-800/60">
-                <th className="py-2.5 px-3">PO Number</th>
-                <th className="py-2.5 px-3">Buyer &amp; Brand</th>
-                <th className="py-2.5 px-3">Style</th>
-                <th className="py-2.5 px-3 text-right">Order Qty</th>
-                <th className="py-2.5 px-3 text-right">FOB Price</th>
-                <th className="py-2.5 px-3 text-center">CRD / Ship Date</th>
-                <th className="py-2.5 px-3 text-center">Stage</th>
-                <th className="py-2.5 px-3 text-center">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-              {filteredOrders.length === 0 ? (
-                <tr>
-                  <td colSpan={10} className="px-4 py-10 text-center">
-                    <div className="max-w-sm mx-auto space-y-2.5">
-                      <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
-                        No buyer orders match this view
-                      </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Create your first buyer PO with delivery CRD dates or broaden the active filter.
-                      </p>
-                      {can('buyer_order', 'create') && (
-                        <button
-                          type="button"
-                          onClick={() => onNavigateTab('buyer_order')}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
-                        >
-                          + Create First Buyer Order
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                filteredOrders.slice((orderPage - 1) * 5, orderPage * 5).map((order) => (
-                <tr key={order.id} className="hover:bg-blue-50/40 dark:hover:bg-slate-800/60 transition-colors">
-                  <td className="py-2.5 px-3 font-bold text-blue-600 dark:text-blue-400 font-mono">
-                    {order.orderNumber}
-                  </td>
-                  <td className="py-2.5 px-3 font-semibold text-slate-800 dark:text-slate-200">
-                    {order.buyerName} ({order.brand || 'Main'})
-                  </td>
-                  <td className="py-2.5 px-3 font-mono text-slate-600 dark:text-slate-400">
-                    {order.styleNumber}
-                  </td>
-                  <td className="py-2.5 px-3 text-right font-extrabold text-slate-900 dark:text-white">
-                    {order.orderQuantity.toLocaleString()} pcs
-                  </td>
-                  <td className="py-2.5 px-3 text-right font-medium text-slate-700 dark:text-slate-300">
-                    ${order.fobPrice?.toFixed(2) || '4.50'}
-                  </td>
-                  <td className="py-2.5 px-3 text-center font-mono font-bold text-indigo-600 dark:text-indigo-400">
-                    {order.shipDate || '2026-10-15'}
-                  </td>
-                  <td className="py-2.5 px-3 text-center">
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                      {order.status}
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-3 text-center">
-                    <button
-                      type="button"
-                      onClick={() => onNavigateTab('buyer_order')}
-                      className="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 text-slate-700 dark:text-slate-300 text-[11px] font-semibold"
-                    >
-                      View
-                    </button>
-                  </td>
-                </tr>
-              )))}
-            </tbody>
-          </table>
-        </div>
+        <div className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0">
+          <div className="shrink-0 flex items-center gap-1.5 mb-2">
+            <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
+            <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">Quick Actions</h2>
+          </div>
 
-        {/* Pagination */}
-        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
-          <span>
-            {filteredOrders.length === 0
-              ? 'Showing 0 of 0 orders'
-              : `Showing ${(orderPage - 1) * 5 + 1} - ${Math.min(orderPage * 5, filteredOrders.length)} of ${filteredOrders.length} orders`}
-          </span>
-          <div className="flex items-center gap-1">
+          <div className="flex-1 flex flex-col justify-center gap-1.5">
             <button
               type="button"
-              disabled={orderPage === 1}
-              onClick={() => setOrderPage((p) => Math.max(1, p - 1))}
-              className="p-1 rounded border border-slate-200 dark:border-slate-700 disabled:opacity-30 cursor-pointer"
+              onClick={() => onNavigateTab('report_analysis')}
+              className="w-full px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white text-[11px] font-bold shadow-xs shadow-blue-600/20 flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-[0.98]"
             >
-              <ChevronLeft className="w-3.5 h-3.5" />
+              <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">View Detailed Report</span>
             </button>
-            <span className="px-2 font-bold text-slate-700 dark:text-slate-300">{orderPage}</span>
+
             <button
               type="button"
-              disabled={orderPage * 5 >= filteredOrders.length}
-              onClick={() => setOrderPage((p) => p + 1)}
-              className="p-1 rounded border border-slate-200 dark:border-slate-700 disabled:opacity-30 cursor-pointer"
+              onClick={() => onNavigateTab('audit')}
+              className="w-full px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-700 hover:to-emerald-600 text-white text-[11px] font-bold shadow-xs shadow-emerald-600/20 flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-[0.98]"
             >
-              <ChevronRight className="w-3.5 h-3.5" />
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Start Audit</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigateTab('capa')}
+              className="w-full px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-purple-600 to-indigo-500 hover:from-purple-700 hover:to-indigo-600 text-white text-[11px] font-bold shadow-xs shadow-purple-600/20 flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-[0.98]"
+            >
+              <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Manage CAPA</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigateTab('inventory')}
+              className="w-full px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white text-[11px] font-bold shadow-xs shadow-orange-500/20 flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-[0.98]"
+            >
+              <Package className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Check Inventory</span>
             </button>
           </div>
         </div>
       </div>
-      )}
 
+      {/* ROW 5: KEY INSIGHTS + FACTORY KPIS (FROM KPI MODULE) + TOGETHER FOR EXCELLENCE BANNER */}
+      <div className="shrink-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+        <div
+          onClick={() => onNavigateTab('kpi_management')}
+          className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-800 shadow-xs px-4 py-2.5 grid grid-cols-1 md:grid-cols-12 gap-3 items-center transition-colors cursor-pointer"
+        >
+          <div className="md:col-span-6 space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Lightbulb className="w-3.5 h-3.5 text-amber-500 fill-amber-300" />
+                <h2 className="text-xs font-extrabold text-slate-900 dark:text-white">Key Insights</h2>
+              </div>
+              <span className="text-[9.5px] font-mono font-bold text-slate-400">
+                {kpiModuleSummary.total} KPI{kpiModuleSummary.total === 1 ? '' : 's'}
+              </span>
+            </div>
 
+            <ul className="space-y-1">
+              {kpiModuleSummary.insights.slice(0, 2).map((insight, idx) => (
+                <li key={idx} className="flex items-start gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 font-medium leading-tight">
+                  <CheckCircle2
+                    className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${insight.tone === 'emerald'
+                        ? 'text-emerald-500'
+                        : insight.tone === 'amber'
+                          ? 'text-amber-500'
+                          : 'text-blue-500'
+                      }`}
+                  />
+                  <span className="line-clamp-1" title={insight.text}>{insight.text}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="md:col-span-6 md:border-l md:border-slate-100 md:dark:border-slate-800 md:pl-4 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-extrabold text-slate-900 dark:text-white">
+                Factory KPIs (KPI Module)
+              </h2>
+              <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400">
+                View →
+              </span>
+            </div>
+
+            {kpiModuleSummary.featured.length === 0 ? (
+              <div className="text-[11px] text-slate-400 font-medium py-1">
+                No KPIs configured yet — click to add in KPI Management
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 gap-2">
+                {kpiModuleSummary.featured.map((kpi, idx) => {
+                  const IconComp = idx === 0 ? BarChart3 : idx === 1 ? Settings : Clock;
+                  const iconStyle =
+                    kpi.status === 'CRITICAL'
+                      ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400'
+                      : kpi.status === 'AT_RISK'
+                        ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400'
+                        : idx === 0
+                          ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400'
+                          : idx === 1
+                            ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400'
+                            : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400';
+
+                  return (
+                    <div
+                      key={kpi.id}
+                      title={`${kpi.name}: ${kpi.displayValue} (Target: ${kpi.targetDisplay})`}
+                      className="flex items-center gap-1.5 min-w-0"
+                    >
+                      <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${iconStyle}`}>
+                        <IconComp className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-slate-900 dark:text-white leading-tight truncate">
+                          {kpi.displayValue}
+                        </div>
+                        <div className="text-[9.5px] text-slate-500 dark:text-slate-400 font-medium truncate">
+                          {kpi.name}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="lg:col-span-5 relative overflow-hidden rounded-xl bg-gradient-to-r from-[#0b1f5c] via-[#173996] to-[#2563eb] text-white shadow-sm min-h-[68px] flex items-center">
+          <div className="relative z-10 flex items-center gap-3 px-4 py-2 max-w-[72%]">
+            <div className="w-9 h-9 rounded-xl bg-amber-400/20 border border-amber-300/35 flex items-center justify-center shrink-0 shadow-inner">
+              <Trophy className="w-4 h-4 text-amber-300" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-sm font-extrabold text-amber-300 tracking-tight leading-tight">
+                Together for Excellence
+              </h3>
+              <p className="text-[10.5px] text-blue-100/90 font-medium mt-0.5 leading-tight truncate">
+                Drive Quality • Improve Productivity • Build a Better Future
+              </p>
+            </div>
+          </div>
+
+          <div
+            className="hidden sm:block absolute right-0 top-0 bottom-0 w-[36%] overflow-hidden"
+            style={{ clipPath: 'polygon(22% 0, 100% 0, 100% 100%, 0% 100%)' }}
+          >
+            <FactorySkylineArt variant="banner" />
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

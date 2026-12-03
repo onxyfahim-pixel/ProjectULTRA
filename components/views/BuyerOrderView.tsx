@@ -32,6 +32,7 @@ import {
   FileDown,
   Printer,
   FileSpreadsheet,
+  ClipboardCheck,
 } from 'lucide-react';
 import { DataTable, ColumnDef, BatchAction } from '@/components/ui/DataTable';
 import { StatCard } from '@/components/ui/StatCard';
@@ -47,7 +48,10 @@ import { DeleteConfirmationModal } from '../modules/buyer-order/DeleteConfirmati
 import { ReceiveMaterialModal } from '../modules/inventory/ReceiveMaterialModal';
 import { BuyerOrderExportModal } from '../modules/buyer-order/BuyerOrderExportModal';
 import { BuyerOrderSingleExportModal } from '../modules/buyer-order/BuyerOrderSingleExportModal';
-import { InventoryItem, ReceiveRecord } from '@/lib/types/erp';
+import { InventoryItem, ReceiveRecord, InspectionRecord, CombinedPoItem } from '@/lib/types/erp';
+import { calculateAqlInspection } from '@/lib/aql';
+import { deriveSizeBreakdownFromOrders } from '../modules/inspection/inspection-size-utils';
+import { isOrderFinalAuditPassedOrShipped } from '@/lib/utils/order-lifecycle-utils';
 import { useModulePermission } from '@/hooks/use-module-permission';
 import { useErpAuth } from '@/hooks/use-erp-auth';
 import { useLiveModuleData } from '@/hooks/use-live-module-data';
@@ -56,7 +60,7 @@ import {
   trackEntityUpdate,
   trackEntityDelete,
 } from '@/lib/services/audit-trail-service';
-import { INITIAL_INVENTORY, INITIAL_RECEIVE_REGISTRY } from '@/lib/db/mock-data';
+import { INITIAL_INVENTORY } from '@/lib/db/mock-data';
 
 export interface BuyerOrderViewProps {
   orders?: BuyerOrder[];
@@ -64,6 +68,7 @@ export interface BuyerOrderViewProps {
   inventory?: InventoryItem[];
   receiveRecords?: ReceiveRecord[];
   onReceiveMaterial?: (record: ReceiveRecord, itemUpdate?: Partial<InventoryItem>) => void;
+  onNavigateTab?: (tab: string) => void;
 }
 
 const EMPTY_BUYER_PROFILES: BuyerProfile[] = [];
@@ -80,6 +85,7 @@ export function BuyerOrderView({
   inventory: propInventory,
   receiveRecords: propReceiveRecords,
   onReceiveMaterial,
+  onNavigateTab,
 }: BuyerOrderViewProps = {}) {
   const [viewMode, setViewMode] = useState<ModuleViewMode>('summary');
   const [orders, setOrders] = useState<BuyerOrder[]>(() => {
@@ -104,7 +110,7 @@ export function BuyerOrderView({
   const [receiveRecords, setReceiveRecords] = useState<ReceiveRecord[]>(() => {
     if (propReceiveRecords !== undefined) return propReceiveRecords;
     if (typeof window !== 'undefined' && localStorage.getItem('erp_zero_state') === 'true') return [];
-    return INITIAL_RECEIVE_REGISTRY;
+    return [];
   });
   const [buyers, setBuyers] = useLiveModuleData<BuyerProfile[]>(
     'erp_buyers_list',
@@ -218,6 +224,90 @@ export function BuyerOrderView({
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
+  };
+
+  // Launch Single or Combined Final Inspection directly from selected Buyer Order(s)
+  const handleLaunchInspectionForOrders = (selectedOrders: BuyerOrder[]) => {
+    if (!selectedOrders || selectedOrders.length === 0) return;
+
+    const eligibleOrders = selectedOrders.filter((o) => !isOrderFinalAuditPassedOrShipped(o));
+    if (eligibleOrders.length === 0) {
+      showToast('Selected PO(s) have already passed Final Inspection or shipped.');
+      return;
+    }
+
+    const skippedCount = selectedOrders.length - eligibleOrders.length;
+    const isCombined = eligibleOrders.length > 1;
+    const primary = eligibleOrders[0];
+    const totalOrderQty = eligibleOrders.reduce((s, o) => s + (Number(o.orderQuantity) || 0), 0);
+    const combinedPoItems: CombinedPoItem[] = eligibleOrders.map((o) => ({
+      poNumber: o.orderNumber,
+      orderQuantity: Number(o.orderQuantity) || 0,
+      cartonCount: Math.ceil((Number(o.orderQuantity) || 0) / 24),
+      styleNumber: o.styleNumber || '',
+      colorOrDestination: `${o.buyerName} Shipment`,
+    }));
+    const totalCartons = combinedPoItems.reduce((s, c) => s + (Number(c.cartonCount) || 0), 0);
+    const aqlCalc = calculateAqlInspection(totalOrderQty, '2.5', '4.0');
+    const mergedSizes = deriveSizeBreakdownFromOrders(
+      eligibleOrders,
+      totalOrderQty,
+      aqlCalc.sampleSize
+    );
+
+    const uniqueStyles = Array.from(new Set(eligibleOrders.map((o) => o.styleNumber).filter(Boolean)));
+    const uniqueBuyers = Array.from(new Set(eligibleOrders.map((o) => o.buyerName).filter(Boolean)));
+
+    const draftRecord: Partial<InspectionRecord> = {
+      id: `insp-draft-${Date.now()}`,
+      inspectionCode: `QMS-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
+      inspectionType: 'FINAL',
+      stage: 'FINISHING_PACKING',
+      buyerOrderId: primary.id,
+      orderNumber: eligibleOrders.map((o) => o.orderNumber).join(', '),
+      poNumbers: eligibleOrders.map((o) => o.orderNumber),
+      combinedOrders: combinedPoItems,
+      isCombinedInspection: isCombined,
+      buyer: uniqueBuyers[0] || primary.buyerName,
+      styleNumber: uniqueStyles.join(', '),
+      styleDescription: isCombined
+        ? `Combined Inspection (${eligibleOrders.length} POs): ${eligibleOrders.map((o) => o.orderNumber).join(', ')}`
+        : primary.styleDescription || '',
+      orderQuantity: totalOrderQty,
+      lotQuantity: totalOrderQty,
+      cartonCount: totalCartons,
+      packedPercent: 100,
+      sampleSize: aqlCalc.sampleSize,
+      passCount: aqlCalc.sampleSize,
+      defectCount: 0,
+      majorDefects: 0,
+      minorDefects: 0,
+      criticalDefects: 0,
+      status: 'PASSED',
+      sizeBreakdown: mergedSizes,
+      inspectionDate: new Date().toISOString().split('T')[0],
+      createdAt: new Date().toISOString(),
+      inspectionBy: 'SELF',
+      inspectorName: '',
+      factoryUnit: primary.factoryUnit || 'Unit 01 (Dhaka Complex)',
+      shift: 'Morning Shift A (08:00 - 16:30)',
+      remarks: isCombined
+        ? `Combined Final Inspection launched from Buyer Orders for ${eligibleOrders.length} POs (${eligibleOrders.map((o) => o.orderNumber).join(', ')}).${skippedCount > 0 ? ` (${skippedCount} already-passed PO skipped)` : ''}`
+        : `Final Random Inspection (FRI) launched from Buyer Order ${primary.orderNumber}.`,
+    };
+
+    if (typeof window !== 'undefined') {
+      try {
+        sessionStorage.setItem('erp_pending_inspection_draft', JSON.stringify(draftRecord));
+        window.dispatchEvent(new CustomEvent('erp_open_inspection_entry', { detail: draftRecord }));
+      } catch {}
+    }
+
+    if (onNavigateTab) {
+      onNavigateTab('inspections');
+    } else {
+      showToast('Prepared inspection draft — open Inspections module to continue.');
+    }
   };
 
   // Export Modals State (Global Export & Individual Record Export)
@@ -867,6 +957,7 @@ export function BuyerOrderView({
         { label: 'Sewing', value: 'SEWING' },
         { label: 'Packing', value: 'PACKING' },
         { label: 'Ready Audit', value: 'READY_AUDIT' },
+        { label: 'Final Audit Pass', value: 'FINAL_AUDIT_PASS' },
         { label: 'Shipped', value: 'SHIPPED' },
       ],
       cell: (row) => <StatusBadge status={row.status} />,
@@ -886,6 +977,18 @@ export function BuyerOrderView({
           >
             <Eye className="w-3.5 h-3.5" />
           </button>
+
+          {/* 1B. Quick Start Inspection Button (only for orders not yet Final Audit Passed / Shipped) */}
+          {!isOrderFinalAuditPassedOrShipped(row) && (
+            <button
+              type="button"
+              onClick={() => handleLaunchInspectionForOrders([row])}
+              className="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 border border-indigo-200 transition-colors cursor-pointer"
+              title="Start Final Inspection for this PO"
+            >
+              <ClipboardCheck className="w-3.5 h-3.5" />
+            </button>
+          )}
 
           {/* 2. Edit Button */}
           {canEdit && (
@@ -1192,6 +1295,7 @@ export function BuyerOrderView({
             setOrderForReceiveModal(ord);
             setIsReceiveModalOpen(true);
           }}
+          onStartInspectionForOrder={(ord) => handleLaunchInspectionForOrders([ord])}
         />
       ) : orderSubView.type === 'add' ? (
         <BuyerOrderAddPage
@@ -1271,13 +1375,14 @@ export function BuyerOrderView({
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3">
                     {[
                       { status: 'PLANNED', label: 'Pre-Production', color: 'bg-amber-500' },
                       { status: 'CUTTING', label: 'Cutting Floor', color: 'bg-indigo-500' },
                       { status: 'SEWING', label: 'Sewing Lines', color: 'bg-blue-600' },
                       { status: 'PACKING', label: 'Finishing & Pack', color: 'bg-purple-500' },
-                      { status: 'READY_AUDIT', label: 'Final QC Audit', color: 'bg-emerald-600' },
+                      { status: 'READY_AUDIT', label: 'Final QC Audit', color: 'bg-teal-600' },
+                      { status: 'FINAL_AUDIT_PASS', label: 'Final Audit Pass', color: 'bg-emerald-600' },
                       { status: 'SHIPPED', label: 'Shipped & Gated', color: 'bg-slate-700' },
                     ].map((stage) => {
                       const count = orders.filter((o) => o.status === stage.status).length;
@@ -1396,6 +1501,7 @@ export function BuyerOrderView({
                       <option value="SEWING">Sewing</option>
                       <option value="PACKING">Packing</option>
                       <option value="READY_AUDIT">Ready Audit</option>
+                      <option value="FINAL_AUDIT_PASS">Final Audit Pass</option>
                       <option value="SHIPPED">Shipped</option>
                     </select>
 
@@ -1432,14 +1538,14 @@ export function BuyerOrderView({
                 }}
                 batchActions={[
                   {
-                    label: 'Delete Selected',
-                    variant: 'danger',
-                    icon: <Trash2 className="w-3.5 h-3.5" />,
+                    label: (selected) =>
+                      selected.length > 1
+                        ? `Start Combined Inspection (${selected.length} POs)`
+                        : 'Start Inspection',
+                    variant: 'success',
+                    icon: <ClipboardCheck className="w-3.5 h-3.5" />,
                     onClick: (selected) => {
-                      setOrderDeleteModal({
-                        isOpen: true,
-                        orders: selected,
-                      });
+                      handleLaunchInspectionForOrders(selected);
                     },
                   },
                   {
@@ -1448,6 +1554,17 @@ export function BuyerOrderView({
                     onClick: (selected) => {
                       setSelectedOrdersForExport(selected);
                       setIsGlobalExportModalOpen(true);
+                    },
+                  },
+                  {
+                    label: 'Delete Selected',
+                    variant: 'danger',
+                    icon: <Trash2 className="w-3.5 h-3.5" />,
+                    onClick: (selected) => {
+                      setOrderDeleteModal({
+                        isOpen: true,
+                        orders: selected,
+                      });
                     },
                   },
                 ]}

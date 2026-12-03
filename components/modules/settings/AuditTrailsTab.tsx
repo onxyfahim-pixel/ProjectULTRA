@@ -338,7 +338,7 @@ export function AuditTrailsTab() {
               <option value="INSPECTION">Quality Inspections</option>
               <option value="INVENTORY">Warehouse Inventory</option>
               <option value="MACHINE">Machine Maintenance Management</option>
-              <option value="PPM">PPM Meeting Management</option>
+              <option value="PPM">Pre-Production Meeting (PPM)</option>
               <option value="CAPA">CAPA &amp; 8D Actions</option>
               <option value="AUDIT">Quality Audits</option>
               <option value="COMPLAINT">Customer Complaints</option>

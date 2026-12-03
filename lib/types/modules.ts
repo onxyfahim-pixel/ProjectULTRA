@@ -21,7 +21,7 @@ export interface BOMItem {
 }
 
 export interface ProductionStageDetail {
-  stage: 'PLANNED' | 'CUTTING' | 'SEWING' | 'PACKING' | 'READY_AUDIT' | 'SHIPPED';
+  stage: 'PLANNED' | 'CUTTING' | 'SEWING' | 'PACKING' | 'READY_AUDIT' | 'FINAL_AUDIT_PASS' | 'SHIPPED';
   startDate?: string;
   targetEndDate?: string;
   actualEndDate?: string;
@@ -176,7 +176,7 @@ export interface BuyerOrder {
   currency: string;
   shipDate: string;
   cuttingStartDate: string;
-  status: 'PLANNED' | 'CUTTING' | 'SEWING' | 'PACKING' | 'READY_AUDIT' | 'SHIPPED';
+  status: 'PLANNED' | 'CUTTING' | 'SEWING' | 'PACKING' | 'READY_AUDIT' | 'FINAL_AUDIT_PASS' | 'SHIPPED';
   qualityStandard: string;
   productImage?: string;
   merchandiserName?: string;
@@ -190,7 +190,7 @@ export interface BuyerOrder {
   sectionTargets?: SectionWiseTargets; // Section-wise SMVs and Hourly Targets (Cutting, Sewing, Wash, Finishing, Packing, QA)
   colorSizeBreakdown?: OrderColorSizeBreakdown[]; // Size-wise and color-wise order breakdown matrix
   productionTracking?: {
-    currentStage: 'PLANNED' | 'CUTTING' | 'SEWING' | 'PACKING' | 'READY_AUDIT' | 'SHIPPED';
+    currentStage: 'PLANNED' | 'CUTTING' | 'SEWING' | 'PACKING' | 'READY_AUDIT' | 'FINAL_AUDIT_PASS' | 'SHIPPED';
     stages: ProductionStageDetail[];
     overallProgressPercent: number;
   };
@@ -2081,6 +2081,19 @@ export interface PpmPhotoAttachment {
   uploadedAt: string;
 }
 
+export interface PpmCombinedOrderItem {
+  orderId?: string;
+  poNumber: string;
+  buyerName?: string;
+  brand?: string;
+  styleNumber?: string;
+  productName?: string;
+  orderQuantity: number;
+  fobPrice?: number;
+  shipDate?: string;
+  plannedProductionStartDate?: string;
+}
+
 export interface PpmMeetingItem {
   id: string;
   meetingCode: string;
@@ -2093,9 +2106,12 @@ export interface PpmMeetingItem {
   scribeName: string;
   status: PpmStatus;
 
-  // Linked Order Context from Order Module
+  // Linked Order Context from Order Module (Single or Multi-PO Combined)
   orderId?: string;
   poNumber: string;
+  poNumbers?: string[];
+  isCombinedPpm?: boolean;
+  combinedOrders?: PpmCombinedOrderItem[];
   buyerName: string;
   brand?: string;
   styleNumber: string;

@@ -15,6 +15,10 @@ export interface ExportPdfOptions {
   signatureMode?: FooterSignatureMode;
 }
 
+function formatInspectionBy(inspectionBy?: string): string {
+  return inspectionBy === 'THIRD_PARTY' ? 'Third Party Inspection' : 'Self Inspection';
+}
+
 // -------------------------------------------------------------
 // KPI COMPUTATIONS
 // -------------------------------------------------------------
@@ -184,7 +188,12 @@ export function exportInspectionSummaryPdf(
                 ${r.status?.replace('_', ' ')}
               </span>
             </td>
-            <td style="font-size: 8.5px; color: #64748b;">${r.inspectorName?.split('(')[0] || '-'}</td>
+            <td style="font-size: 8.5px; color: #334155;">
+              <div style="font-weight: 700; color: #0f172a;">${r.inspectorName || '-'}</div>
+              <div style="font-size: 7.5px; font-weight: 600; color: ${r.inspectionBy === 'THIRD_PARTY' ? '#7e22ce' : '#0369a1'};">
+                ${formatInspectionBy(r.inspectionBy)}
+              </div>
+            </td>
           </tr>
         `;
       })
@@ -318,7 +327,7 @@ export function exportInspectionSummaryPdf(
                 <th style="width: 75px; text-align: right;">Sample Size</th>
                 <th style="width: 100px; text-align: center;">Defects (Crit/Maj/Min)</th>
                 <th style="width: 85px; text-align: center;">AQL Result</th>
-                <th style="width: 95px;">Auditor</th>
+                <th style="width: 115px;">Inspector &amp; Mode</th>
               </tr>
             </thead>
             <tbody>
@@ -385,6 +394,7 @@ export function exportInspectionSummaryExcel(
             <td>${r.minorDefects || 0}</td>
             <td>${r.defectCount || 0}</td>
             <td>${r.status}</td>
+            <td>${formatInspectionBy(r.inspectionBy)}</td>
             <td>${r.inspectorName || ''}</td>
             <td>${r.remarks || ''}</td>
           </tr>
@@ -411,7 +421,7 @@ export function exportInspectionSummaryExcel(
               <td colspan="3">Passed: ${kpis.passedCount}</td>
               <td colspan="3">Conditional: ${kpis.conditionalCount}</td>
               <td colspan="3">Rejected: ${kpis.rejectedCount}</td>
-              <td colspan="5">Total Sampled: ${kpis.totalSamples.toLocaleString()} pcs</td>
+              <td colspan="6">Total Sampled: ${kpis.totalSamples.toLocaleString()} pcs</td>
             </tr>
             <tr>
               <th>Inspection Code</th>
@@ -429,6 +439,7 @@ export function exportInspectionSummaryExcel(
               <th>Minor Defects</th>
               <th>Total Defects</th>
               <th>Verdict</th>
+              <th>Inspection Mode</th>
               <th>Inspector</th>
               <th>Remarks</th>
             </tr>
@@ -794,8 +805,26 @@ export function exportSingleInspectionPdf(
                 <div class="info-val font-mono">${record.styleNumber}</div>
               </div>
               <div>
-                <div class="info-lbl">Lot / Batch #</div>
-                <div class="info-val font-mono">${record.lotNumber || 'LOT-MAIN'}</div>
+                <div class="info-lbl">Inspection Conducted By</div>
+                <div class="info-val" style="color: ${record.inspectionBy === 'THIRD_PARTY' ? '#7e22ce' : '#0369a1'};">
+                  ${formatInspectionBy(record.inspectionBy)}
+                </div>
+              </div>
+              <div>
+                <div class="info-lbl">Inspector Name</div>
+                <div class="info-val">${record.inspectorName || 'Not Specified'}</div>
+              </div>
+              <div>
+                <div class="info-lbl">Factory Unit</div>
+                <div class="info-val">${record.factoryUnit || 'Unit 01'}</div>
+              </div>
+              <div>
+                <div class="info-lbl">Factory Representative</div>
+                <div class="info-val">${record.representativeName || 'Factory QA Manager'}</div>
+              </div>
+              <div>
+                <div class="info-lbl">Packed Condition</div>
+                <div class="info-val">${record.packedPercent || 100}% Packed</div>
               </div>
             </div>
           </div>
@@ -1015,8 +1044,8 @@ export function exportSingleInspectionPdf(
                           <div style="height: 52px; display: flex; align-items: center; justify-content: center; margin: 4px 0; border-bottom: 1px dashed #cbd5e1;">
                             ${record.inspectorSignature ? `<img src="${record.inspectorSignature}" style="max-height: 48px; max-width: 100%; object-fit: contain;" />` : `<span style="font-size: 8px; color: #94a3b8; font-style: italic;">Auditor Signature On File</span>`}
                           </div>
-                          <div style="font-size: 9px; font-weight: 800; color: #0f172a;">${record.inspectorName || pdfSettings.signatureSettings?.slot1?.name || 'Lead Auditor'}</div>
-                          <div style="font-size: 7.5px; color: #64748b;">${pdfSettings.signatureSettings?.slot1?.designation || 'Auditor'} • ID: ${record.inspectorId || 'QC-01'} • Date: ${dateStr}</div>
+                          <div style="font-size: 9px; font-weight: 800; color: #0f172a;">${record.inspectorName || pdfSettings.signatureSettings?.slot1?.name || 'Not Specified'}</div>
+                          <div style="font-size: 7.5px; color: #64748b;">${formatInspectionBy(record.inspectionBy)} • Date: ${dateStr}</div>
                         </div>
 
                         <!-- Factory Representative -->
@@ -1038,7 +1067,7 @@ export function exportSingleInspectionPdf(
 
           <div class="footer-note">
             <span>Project ULTRA ERP • Quality Assurance &amp; Technical Inspection Directorate</span>
-            <span>Inspector: ${record.inspectorName || 'Lead Auditor'} • ID: ${record.inspectorId || 'QC-01'}</span>
+            <span>${formatInspectionBy(record.inspectionBy)} • Inspector: ${record.inspectorName || 'Not Specified'}</span>
           </div>
         </body>
       </html>
@@ -1171,7 +1200,11 @@ export function exportSingleInspectionExcel(record: InspectionRecord): void {
             </tr>
             <tr>
               <td>Minor Defects:</td><td>${record.minorDefects || 0}</td>
-              <td>Inspector:</td><td>${record.inspectorName || ''}</td>
+              <td>Inspection Mode:</td><td>${formatInspectionBy(record.inspectionBy)}</td>
+            </tr>
+            <tr>
+              <td>Inspector Name:</td><td>${record.inspectorName || 'Not Specified'}</td>
+              <td>Factory Unit:</td><td>${record.factoryUnit || 'Unit 01'}</td>
             </tr>
           </table>
 
@@ -1318,7 +1351,7 @@ export function exportSingleInspectionExcel(record: InspectionRecord): void {
               <th colspan="2">Factory / Vendor Authorized Representative</th>
             </tr>
             <tr>
-              <td style="font-weight: bold;">Inspector Name:</td><td>${record.inspectorName || 'Lead Auditor'} (${record.inspectorId || 'QC-01'})</td>
+              <td style="font-weight: bold;">Inspector Name:</td><td>${record.inspectorName || 'Not Specified'} (${formatInspectionBy(record.inspectionBy)})</td>
               <td style="font-weight: bold;">Representative Name:</td><td>${record.representativeName || 'Factory Representative'}</td>
             </tr>
             <tr>

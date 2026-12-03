@@ -70,8 +70,6 @@ import {
   INITIAL_INVENTORY,
   INITIAL_INSPECTIONS,
   INITIAL_PRODUCTION_ORDERS,
-  INITIAL_RECEIVE_REGISTRY,
-  INITIAL_ISSUE_REGISTRY,
 } from '@/lib/db/mock-data';
 import { BuyerOrder } from '@/lib/types/modules';
 import { getProductionRecords, computeSyncedBuyerOrders } from '@/lib/db/production-records-store';
@@ -803,22 +801,24 @@ function ErpAppContent() {
 
         if (grnRes && grnRes.ok) {
           const grnData = await grnRes.json();
-          if (isMounted && Array.isArray(grnData.data)) {
-            receiveRecordsRef.current = grnData.data;
-            setReceiveRecords(grnData.data);
+          if (isMounted && grnData?.success) {
+            const serverGrn: ReceiveRecord[] = Array.isArray(grnData.data) ? grnData.data : [];
+            receiveRecordsRef.current = serverGrn;
+            setReceiveRecords(serverGrn);
             try {
-              localStorage.setItem('erp_inventory_receive_records', JSON.stringify(grnData.data));
+              localStorage.setItem('erp_inventory_receive_records', JSON.stringify(serverGrn));
             } catch { }
           }
         }
 
         if (sivRes && sivRes.ok) {
           const sivData = await sivRes.json();
-          if (isMounted && Array.isArray(sivData.data)) {
-            issueRecordsRef.current = sivData.data;
-            setIssueRecords(sivData.data);
+          if (isMounted && sivData?.success) {
+            const serverSiv: IssueRecord[] = Array.isArray(sivData.data) ? sivData.data : [];
+            issueRecordsRef.current = serverSiv;
+            setIssueRecords(serverSiv);
             try {
-              localStorage.setItem('erp_inventory_issue_records', JSON.stringify(sivData.data));
+              localStorage.setItem('erp_inventory_issue_records', JSON.stringify(serverSiv));
             } catch { }
           }
         }
@@ -1707,9 +1707,20 @@ function ErpAppContent() {
             onBuyerScopeChange={setActiveBuyerScope}
             availableBuyers={availableBuyers}
           />
-          {/* Main Content Area - Smooth vertical scroll inside 100dvh */}
-          <main className="flex-1 overflow-y-auto overscroll-y-contain min-h-0 w-full bg-slate-50/60 dark:bg-slate-950/80 transition-colors">
-            <div className="w-full max-w-[1920px] mx-auto p-2.5 sm:p-5 lg:p-7 xl:p-8 space-y-4 sm:space-y-6 pb-8 sm:pb-12">
+          {/* Main Content Area - Smooth vertical scroll inside 100dvh (locked single-screen on desktop for Dashboard) */}
+          <main
+            id="erp-main-workspace"
+            className={`flex-1 ${
+              activeTab === 'dashboard' ? 'overflow-y-auto lg:overflow-hidden' : 'overflow-y-auto'
+            } overscroll-y-contain min-h-0 w-full bg-slate-50/60 dark:bg-slate-950/80 transition-colors`}
+          >
+            <div
+              className={
+                activeTab === 'dashboard'
+                  ? 'w-full max-w-[1920px] mx-auto p-2 sm:p-3 lg:p-3.5 lg:h-full lg:flex lg:flex-col'
+                  : 'w-full max-w-[1920px] mx-auto p-2.5 sm:p-5 lg:p-7 xl:p-8 space-y-4 sm:space-y-6 pb-8 sm:pb-12'
+              }
+            >
               {/* Real-time Role-Based Access Control Module Gate (Settings is always accessible for Appearance & User Profile) */}
               {activeTab !== 'settings' && !can(activeTab, 'view') ? (
                 <div className="flex flex-col items-center justify-center min-h-[460px] p-8 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs animate-in fade-in duration-200">
@@ -1787,6 +1798,7 @@ function ErpAppContent() {
                       inventory={scopedInventory}
                       receiveRecords={receiveRecords}
                       onReceiveMaterial={handleReceiveMaterialLinkedToOrder}
+                      onNavigateTab={(tab) => handleSafeNavigateTab(tab as NavTab)}
                     />
                   )}
                   {activeTab === 'sub_supplier' && <SubSupplierView />}
@@ -1842,6 +1854,7 @@ function ErpAppContent() {
                       onUpdateRecords={setInspections}
                       onOpenNewInspection={() => setIsNewInspectionOpen(true)}
                       orders={scopedOrders}
+                      onUpdateOrders={handleScopedOrdersUpdate}
                     />
                   )}
 

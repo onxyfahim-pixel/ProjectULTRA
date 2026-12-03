@@ -20,6 +20,7 @@ import {
 } from '@/lib/db/production-management-store';
 import { getClientAuthHeaders } from '@/lib/auth/client-auth';
 import { useErpAuth } from '@/hooks/use-erp-auth';
+import { filterActiveOrdersForEntry } from '@/lib/utils/order-lifecycle-utils';
 
 interface IssueMaterialModalProps {
   isOpen: boolean;
@@ -57,6 +58,16 @@ export function IssueMaterialModal({
   const { user } = useErpAuth();
   const [selectedItemId, setSelectedItemId] = useState<string>('');
   const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null);
+
+  // Exclude POs that already passed Final Inspection / Shipped from Material Issue select menu
+  const activeOrders = React.useMemo(
+    () =>
+      filterActiveOrdersForEntry(orders, {
+        keepOrderId: preselectedItem?.buyerOrderId,
+        keepPoNumber: preselectedItem?.poNumber,
+      }),
+    [orders, preselectedItem?.buyerOrderId, preselectedItem?.poNumber, isOpen]
+  );
 
   // Live Sections & Lines synced from Production & Quality Management Module
   const [sections, setSections] = useState<ProductionSection[]>(() =>
@@ -170,7 +181,7 @@ export function IssueMaterialModal({
     if (target) {
       setSelectedItemId(target.id);
       setSelectedItem(target);
-      const linkedOrd = orders.find(
+      const linkedOrd = activeOrders.find(
         (o) =>
           o.id === target.buyerOrderId ||
           (target.poNumber && o.orderNumber === target.poNumber) ||
@@ -181,9 +192,9 @@ export function IssueMaterialModal({
         sivNumber: `SIV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
         date: new Date().toISOString().split('T')[0],
         requisitionNumber: `REQ-${Math.floor(1000 + Math.random() * 9000)}`,
-        poNumber: target.poNumber || linkedOrd?.orderNumber || orders[0]?.orderNumber || '',
-        styleNumber: target.styleNumber || linkedOrd?.styleNumber || orders[0]?.styleNumber || '',
-        buyerName: target.buyerName || linkedOrd?.buyerName || orders[0]?.buyerName || '',
+        poNumber: linkedOrd?.orderNumber || activeOrders[0]?.orderNumber || '',
+        styleNumber: linkedOrd?.styleNumber || activeOrders[0]?.styleNumber || '',
+        buyerName: linkedOrd?.buyerName || activeOrders[0]?.buyerName || '',
         issuedQty: Math.min(prev.issuedQty || 100, Math.max(1, target.quantityMeters || 1)),
         issuedBy: user?.name || prev.issuedBy,
       }));
@@ -514,7 +525,7 @@ export function IssueMaterialModal({
                   className="w-full px-3 py-2 text-xs rounded-xl bg-blue-50/60 border border-blue-200 focus:ring-2 focus:ring-blue-500 font-semibold text-slate-800"
                 >
                   <option value="">-- Select Buyer Order (optional) --</option>
-                  {orders.map((ord) => (
+                  {activeOrders.map((ord) => (
                     <option key={ord.id} value={ord.id}>
                       {ord.orderNumber} • {ord.styleNumber} ({ord.buyerName})
                     </option>

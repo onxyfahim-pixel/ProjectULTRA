@@ -48,6 +48,7 @@ import {
   getProductionSections,
   getProductionLines,
   getProductionFloors,
+  syncProductionManagementFromServer,
 } from '@/lib/db/production-management-store';
 import {
   ProductionUnit,
@@ -62,6 +63,7 @@ import {
   getProductionDefects,
   getCommonProductionDefects,
   addProductionDefect,
+  syncProductionDefectsFromServer,
 } from '@/lib/db/production-defects-store';
 import { BuyerOrder } from '@/lib/types/modules';
 import {
@@ -69,6 +71,7 @@ import {
   normalizeSectionKey,
   getDefaultSectionTargets,
 } from '@/lib/utils/section-target-utils';
+import { filterActiveOrdersForEntry } from '@/lib/utils/order-lifecycle-utils';
 
 export interface MobileProductionEntryPageProps {
   orders: ProductionOrder[];
@@ -305,6 +308,7 @@ export function MobileProductionEntryPage({
       setManagedLines(l);
     };
     loadManagedData();
+    syncProductionManagementFromServer().then(loadManagedData).catch(() => {});
     window.addEventListener('erp_production_management_updated', loadManagedData);
     window.addEventListener('erp_production_floors_updated', loadManagedData);
     return () => {
@@ -477,20 +481,77 @@ export function MobileProductionEntryPage({
       setAvailableDefects(getProductionDefects());
     };
     loadDefects();
+    syncProductionDefectsFromServer()
+      .then((fresh) => {
+        if (Array.isArray(fresh)) setAvailableDefects(fresh);
+      })
+      .catch(() => {});
     window.addEventListener('erp_production_defects_updated', loadDefects);
     return () => window.removeEventListener('erp_production_defects_updated', loadDefects);
   }, []);
+
+  // Category tabs covering all ProductionDefectCategory values + any custom categories
+  const defectCategories = useMemo(() => {
+    const base = ['ALL', 'Sewing', 'Fabric', 'Cutting', 'Finishing', 'Trims', 'Packaging'];
+    const extras = availableDefects
+      .map((d) => d.category)
+      .filter((c) => c && !base.includes(c));
+    return Array.from(new Set([...base, ...extras]));
+  }, [availableDefects]);
 
   // Filtered defects for the mobile pad
   const filteredDefects = useMemo(() => {
     return availableDefects.filter((d) => {
       const q = defectSearchQuery.toLowerCase().trim();
       const matchesSearch =
-        !q || d.name.toLowerCase().includes(q) || d.code.toLowerCase().includes(q);
+        !q ||
+        d.name.toLowerCase().includes(q) ||
+        d.code.toLowerCase().includes(q) ||
+        (d.category || '').toLowerCase().includes(q);
       const matchesCat = defectCategoryFilter === 'ALL' || d.category === defectCategoryFilter;
       return matchesSearch && matchesCat;
     });
   }, [availableDefects, defectSearchQuery, defectCategoryFilter]);
+
+  // 1-tap quick defect entry (matches existing defect or creates & logs +1 immediately)
+  const handleQuickLogDefectName = (rawName: string) => {
+    const clean = rawName.trim();
+    if (!clean) return;
+    const existing = availableDefects.find(
+      (d) => d.name.toLowerCase() === clean.toLowerCase() || d.code.toLowerCase() === clean.toLowerCase()
+    );
+    if (existing) {
+      handleDefectTap(existing.name, 1);
+      setDefectSearchQuery('');
+      showToast(`Logged +1 "${existing.name}"`);
+      return;
+    }
+    const validCategories: ProductionDefectCategory[] = [
+      'Sewing',
+      'Fabric',
+      'Cutting',
+      'Finishing',
+      'Trims',
+      'Packaging',
+    ];
+    const targetCategory: ProductionDefectCategory = validCategories.includes(
+      defectCategoryFilter as ProductionDefectCategory
+    )
+      ? (defectCategoryFilter as ProductionDefectCategory)
+      : 'Sewing';
+    const created = addProductionDefect({
+      name: clean,
+      category: targetCategory,
+      severity: 'MAJOR',
+      isCommon: true,
+      description: 'Quick logged from mobile live floor entry',
+    });
+    setAvailableDefects(getProductionDefects());
+    handleDefectTap(created.name, 1);
+    setDefectSearchQuery('');
+    setDefectCategoryFilter('ALL');
+    showToast(`Added & logged +1 "${created.name}"`);
+  };
 
   // Create inline defect
   const handleCreateNewDefect = () => {
@@ -505,12 +566,14 @@ export function MobileProductionEntryPage({
     setAvailableDefects(getProductionDefects());
     handleDefectTap(created.name, 1);
     setNewDefName('');
+    setDefectSearchQuery('');
+    setDefectCategoryFilter('ALL');
     setIsNewDefectModalOpen(false);
-    showToast(`Added defect "${created.name}" to Master Defect Library`);
+    showToast(`Added defect "${created.name}" & logged +1`);
   };
 
   // ==========================================
-  // 4. PO AUTO-SUGGEST & BUYER ORDERS (strictly from live Order module)
+  // 4. PO AUTO-SUGGEST & BUYER ORDERS (strictly from live Order module, excludes Final-Audit-Passed / Shipped POs)
   // ==========================================
   const [isPoDropdownOpen, setIsPoDropdownOpen] = useState(false);
   const [availableBuyerOrders, setAvailableBuyerOrders] = useState<BuyerOrder[]>(() => {
@@ -522,14 +585,18 @@ export function MobileProductionEntryPage({
           localStorage.getItem('erp_buyer_orders');
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed)) return parsed;
+          if (Array.isArray(parsed)) {
+            return filterActiveOrdersForEntry(parsed, {
+              keepPoNumber: initialOrder?.orderNumber,
+            });
+          }
         }
       } catch {}
     }
     return [];
   });
 
-  // Keep live orders updated immediately across modules
+  // Keep live orders updated immediately across modules (including when Final Inspection passes)
   useEffect(() => {
     const handleSync = () => {
       try {
@@ -543,7 +610,11 @@ export function MobileProductionEntryPage({
         if (stored) {
           const parsed = JSON.parse(stored);
           if (Array.isArray(parsed)) {
-            setAvailableBuyerOrders(parsed);
+            setAvailableBuyerOrders(
+              filterActiveOrdersForEntry(parsed, {
+                keepPoNumber: initialOrder?.orderNumber,
+              })
+            );
             return;
           }
         }
@@ -553,12 +624,16 @@ export function MobileProductionEntryPage({
       }
     };
     window.addEventListener('erp_buyer_orders_updated', handleSync);
+    window.addEventListener('erp_inspections_updated', handleSync);
+    window.addEventListener('erp_inspection_records_updated', handleSync);
     window.addEventListener('erp_system_reset_blank', handleSync);
     return () => {
       window.removeEventListener('erp_buyer_orders_updated', handleSync);
+      window.removeEventListener('erp_inspections_updated', handleSync);
+      window.removeEventListener('erp_inspection_records_updated', handleSync);
       window.removeEventListener('erp_system_reset_blank', handleSync);
     };
-  }, []);
+  }, [initialOrder?.orderNumber]);
 
   const filteredBuyerOrders = useMemo(() => {
     if (!orderNumber.trim()) return availableBuyerOrders.slice(0, 8);
@@ -1025,7 +1100,7 @@ export function MobileProductionEntryPage({
   // 7. LIGHT THEME RENDER TREE
   // ==========================================
   const terminalInner = (
-    <div className="w-full h-full flex flex-col overflow-hidden bg-slate-100 text-slate-800 font-sans select-none">
+    <div className="w-full h-full flex flex-col overflow-hidden bg-slate-100 text-slate-800 font-sans">
       {/* 1. TOP MOBILE HEADER: Light theme, pristine contrast */}
       <header className="bg-white border-b border-slate-200 px-3.5 pt-3 pb-2.5 flex items-center justify-between shrink-0 shadow-2xs z-20">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -1342,10 +1417,48 @@ export function MobileProductionEntryPage({
                 </div>
               </div>
 
-              {/* Category tabs & Search bar */}
+              {/* Logged Defects Summary for Active Hour */}
+              {(currentHour.defectBreakdown || []).length > 0 && (
+                <div className="p-2 rounded-xl bg-amber-50/80 border border-amber-200 space-y-1.5">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-amber-800">
+                    Logged This Hour ({currentHour.defectQty})
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(currentHour.defectBreakdown || []).map((entry) => (
+                      <div
+                        key={entry.defectType}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-amber-300 text-[11px] font-bold text-slate-800 shadow-2xs"
+                      >
+                        <span className="truncate max-w-[140px]">{entry.defectType}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleDefectTap(entry.defectType, -1)}
+                          className="w-5 h-5 rounded bg-slate-100 active:bg-slate-200 text-slate-700 font-bold flex items-center justify-center cursor-pointer"
+                          aria-label={`Decrease ${entry.defectType}`}
+                        >
+                          -
+                        </button>
+                        <span className="font-mono text-amber-700 min-w-[16px] text-center">
+                          {entry.count}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleDefectTap(entry.defectType, 1)}
+                          className="w-5 h-5 rounded bg-amber-500 active:bg-amber-600 text-white font-bold flex items-center justify-center cursor-pointer"
+                          aria-label={`Increase ${entry.defectType}`}
+                        >
+                          +
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Category tabs & Search / Quick Defect Entry bar */}
               <div className="space-y-2">
                 <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5">
-                  {['ALL', 'Sewing', 'Fabric', 'Cutting', 'Finishing', 'Washing'].map((cat) => (
+                  {defectCategories.map((cat) => (
                     <button
                       key={cat}
                       type="button"
@@ -1361,7 +1474,10 @@ export function MobileProductionEntryPage({
                   ))}
                   <button
                     type="button"
-                    onClick={() => setIsNewDefectModalOpen(true)}
+                    onClick={() => {
+                      if (defectSearchQuery.trim()) setNewDefName(defectSearchQuery.trim());
+                      setIsNewDefectModalOpen(true);
+                    }}
                     className="px-2 py-1 rounded-lg text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200 shrink-0 flex items-center gap-0.5 cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
@@ -1369,86 +1485,162 @@ export function MobileProductionEntryPage({
                   </button>
                 </div>
 
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
-                  <input
-                    type="text"
-                    value={defectSearchQuery}
-                    onChange={(e) => setDefectSearchQuery(e.target.value)}
-                    placeholder="Search defects from module management..."
-                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl bg-slate-50 border border-slate-200 text-slate-800 placeholder:text-slate-400 outline-none focus:border-blue-500 focus:bg-white"
-                  />
+                <div className="flex items-center gap-1.5">
+                  <div className="relative flex-1">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={defectSearchQuery}
+                      onChange={(e) => setDefectSearchQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && defectSearchQuery.trim()) {
+                          e.preventDefault();
+                          handleQuickLogDefectName(defectSearchQuery);
+                        }
+                      }}
+                      placeholder="Search or type defect name to quick log..."
+                      className="w-full pl-8 pr-7 py-2 text-xs rounded-xl bg-slate-50 border border-slate-200 text-slate-800 placeholder:text-slate-400 outline-none focus:border-blue-500 focus:bg-white select-text"
+                    />
+                    {defectSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setDefectSearchQuery('')}
+                        className="absolute right-2 top-2 p-0.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                        aria-label="Clear defect search"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  {defectSearchQuery.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => handleQuickLogDefectName(defectSearchQuery)}
+                      className="px-3 py-2 rounded-xl bg-amber-500 active:bg-amber-600 text-white text-[11px] font-bold shrink-0 shadow-xs cursor-pointer flex items-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Log +1</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
               {/* DEFECT TILES MATRIX */}
-              <div className="grid grid-cols-2 gap-2 max-h-80 overflow-y-auto pr-0.5">
-                {filteredDefects.map((def) => {
-                  const match = (currentHour.defectBreakdown || []).find(
-                    (d) => d.defectType === def.name
-                  );
-                  const count = match?.count || 0;
+              {filteredDefects.length === 0 ? (
+                <div className="py-6 px-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 text-center space-y-2">
+                  <p className="text-xs font-semibold text-slate-600">
+                    {availableDefects.length === 0
+                      ? 'No master defects loaded yet.'
+                      : `No defects match "${defectSearchQuery || defectCategoryFilter}".`}
+                  </p>
+                  <div className="flex items-center justify-center gap-2 flex-wrap">
+                    {defectSearchQuery.trim() ? (
+                      <button
+                        type="button"
+                        onClick={() => handleQuickLogDefectName(defectSearchQuery)}
+                        className="px-3 py-1.5 rounded-xl bg-amber-500 text-white text-xs font-bold shadow-xs cursor-pointer inline-flex items-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add &amp; Log &ldquo;{defectSearchQuery.trim()}&rdquo; (+1)</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setIsNewDefectModalOpen(true)}
+                        className="px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-bold shadow-xs cursor-pointer inline-flex items-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add New Defect &amp; Log +1</span>
+                      </button>
+                    )}
+                    {defectCategoryFilter !== 'ALL' && (
+                      <button
+                        type="button"
+                        onClick={() => setDefectCategoryFilter('ALL')}
+                        className="px-3 py-1.5 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-semibold cursor-pointer"
+                      >
+                        Show All Categories
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2 max-h-80 overflow-y-auto pr-0.5">
+                  {filteredDefects.map((def) => {
+                    const match = (currentHour.defectBreakdown || []).find(
+                      (d) => d.defectType === def.name
+                    );
+                    const count = match?.count || 0;
 
-                  return (
-                    <div
-                      key={def.id}
-                      onClick={() => handleDefectTap(def.name, 1)}
-                      className={`p-2.5 rounded-xl border transition-all active:scale-95 cursor-pointer flex items-center justify-between ${
-                        count > 0
-                          ? 'bg-amber-50 border-amber-300 ring-2 ring-amber-300 shadow-xs'
-                          : 'bg-slate-50 border-slate-200 hover:border-slate-300'
-                      }`}
-                    >
-                      <div className="min-w-0 pr-1">
-                        <div className="text-[11px] font-bold text-slate-900 truncate">
-                          {def.name}
+                    return (
+                      <div
+                        key={def.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => handleDefectTap(def.name, 1)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleDefectTap(def.name, 1);
+                          }
+                        }}
+                        className={`p-2.5 rounded-xl border transition-all active:scale-95 cursor-pointer flex items-center justify-between touch-manipulation select-none ${
+                          count > 0
+                            ? 'bg-amber-50 border-amber-300 ring-2 ring-amber-300 shadow-xs'
+                            : 'bg-slate-50 border-slate-200 hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="min-w-0 pr-1">
+                          <div className="text-[11px] font-bold text-slate-900 truncate">
+                            {def.name}
+                          </div>
+                          <div className="flex items-center gap-1 mt-0.5">
+                            <span className="text-[9px] font-mono text-slate-500">
+                              {def.code}
+                            </span>
+                            <span
+                              className={`text-[8px] font-bold px-1 rounded-sm uppercase ${
+                                def.severity === 'CRITICAL'
+                                  ? 'bg-rose-100 text-rose-700'
+                                  : def.severity === 'MAJOR'
+                                  ? 'bg-amber-100 text-amber-700'
+                                  : 'bg-blue-100 text-blue-700'
+                              }`}
+                            >
+                              {def.severity}
+                            </span>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-1 mt-0.5">
-                          <span className="text-[9px] font-mono text-slate-500">
-                            {def.code}
-                          </span>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          {count > 0 && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDefectTap(def.name, -1);
+                              }}
+                              className="w-6 h-6 rounded-md bg-white border border-slate-300 active:bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center cursor-pointer"
+                              title="Minus 1"
+                            >
+                              -
+                            </button>
+                          )}
                           <span
-                            className={`text-[8px] font-bold px-1 rounded-sm uppercase ${
-                              def.severity === 'CRITICAL'
-                                ? 'bg-rose-100 text-rose-700'
-                                : def.severity === 'MAJOR'
-                                ? 'bg-amber-100 text-amber-700'
-                                : 'bg-blue-100 text-blue-700'
+                            className={`w-6 h-6 rounded-lg font-mono font-bold text-xs flex items-center justify-center ${
+                              count > 0
+                                ? 'bg-amber-500 text-white font-black shadow-xs'
+                                : 'bg-slate-200 text-slate-600'
                             }`}
                           >
-                            {def.severity}
+                            {count}
                           </span>
                         </div>
                       </div>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        {count > 0 && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDefectTap(def.name, -1);
-                            }}
-                            className="w-5 h-5 rounded-md bg-white border border-slate-300 active:bg-slate-200 text-slate-700 text-[10px] font-bold flex items-center justify-center cursor-pointer"
-                            title="Minus 1"
-                          >
-                            -
-                          </button>
-                        )}
-                        <span
-                          className={`w-6 h-6 rounded-lg font-mono font-bold text-xs flex items-center justify-center ${
-                            count > 0
-                              ? 'bg-amber-500 text-white font-black shadow-xs'
-                              : 'bg-slate-200 text-slate-600'
-                          }`}
-                        >
-                          {count}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
 
               {/* SCRAP REJECTS ROW */}
               <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-xs">
@@ -2112,13 +2304,19 @@ export function MobileProductionEntryPage({
       {/* MODAL: ADD NEW DEFECT INLINE */}
       {isNewDefectModalOpen && (
         <div className="fixed inset-0 z-[1000000] bg-black/60 backdrop-blur-2xs flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-4 space-y-3 shadow-2xl">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleCreateNewDefect();
+            }}
+            className="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-4 space-y-3 shadow-2xl"
+          >
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <h3 className="text-sm font-bold text-slate-900">Add Defect to Master List</h3>
               <button
                 type="button"
                 onClick={() => setIsNewDefectModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-600"
+                className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2129,10 +2327,11 @@ export function MobileProductionEntryPage({
                 <label className="text-xs font-bold text-slate-700">Defect Name</label>
                 <input
                   type="text"
+                  autoFocus
                   value={newDefName}
                   onChange={(e) => setNewDefName(e.target.value)}
                   placeholder="e.g. Broken Needle Hole"
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 border border-slate-300 text-slate-900 outline-none focus:border-blue-600 focus:bg-white"
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 border border-slate-300 text-slate-900 outline-none focus:border-blue-600 focus:bg-white select-text"
                 />
               </div>
 
@@ -2142,13 +2341,14 @@ export function MobileProductionEntryPage({
                   <select
                     value={newDefCategory}
                     onChange={(e) => setNewDefCategory(e.target.value as ProductionDefectCategory)}
-                    className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 border border-slate-300 text-slate-900 outline-none focus:border-blue-600"
+                    className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 border border-slate-300 text-slate-900 outline-none focus:border-blue-600 select-text"
                   >
                     <option value="Sewing">Sewing</option>
                     <option value="Fabric">Fabric</option>
                     <option value="Cutting">Cutting</option>
                     <option value="Finishing">Finishing</option>
-                    <option value="Washing">Washing</option>
+                    <option value="Trims">Trims</option>
+                    <option value="Packaging">Packaging</option>
                   </select>
                 </div>
 
@@ -2157,7 +2357,7 @@ export function MobileProductionEntryPage({
                   <select
                     value={newDefSeverity}
                     onChange={(e) => setNewDefSeverity(e.target.value as ProductionDefectSeverity)}
-                    className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 border border-slate-300 text-slate-900 outline-none focus:border-blue-600"
+                    className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 border border-slate-300 text-slate-900 outline-none focus:border-blue-600 select-text"
                   >
                     <option value="CRITICAL">CRITICAL</option>
                     <option value="MAJOR">MAJOR</option>
@@ -2176,14 +2376,14 @@ export function MobileProductionEntryPage({
                 Cancel
               </button>
               <button
-                type="button"
-                onClick={handleCreateNewDefect}
-                className="py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer"
+                type="submit"
+                disabled={!newDefName.trim()}
+                className="py-2 rounded-xl bg-blue-600 disabled:bg-blue-300 text-white text-xs font-bold cursor-pointer"
               >
                 Add &amp; Log +1
               </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
 
@@ -2356,7 +2556,7 @@ export function MobileProductionEntryPage({
   // 100% Full Page on Mobile (Edge-to-Edge, Light Clean Theme)
   if (isMobileBrowser || forceDesktopFullscreen) {
     return createPortal(
-      <div className="fixed inset-0 z-[999999] w-screen h-[100dvh] bg-slate-100 text-slate-800 flex flex-col overflow-hidden select-none touch-manipulation pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]">
+      <div className="fixed inset-0 z-[999999] w-screen h-[100dvh] bg-slate-100 text-slate-800 flex flex-col overflow-hidden touch-manipulation pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]">
         {terminalInner}
       </div>,
       document.body
@@ -2365,7 +2565,7 @@ export function MobileProductionEntryPage({
 
   // Desktop Browser: Centered Clean Handheld Preview
   return createPortal(
-    <div className="fixed inset-0 z-[999999] bg-slate-900/60 backdrop-blur-sm flex flex-col items-center justify-center p-3 sm:p-6 overflow-hidden select-none">
+    <div className="fixed inset-0 z-[999999] bg-slate-900/60 backdrop-blur-sm flex flex-col items-center justify-center p-3 sm:p-6 overflow-hidden">
       {/* Desktop Mode Advisory Bar */}
       <div className="w-full max-w-md mb-2.5 flex items-center justify-between px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs shadow-md shrink-0">
         <div className="flex items-center gap-2 min-w-0">

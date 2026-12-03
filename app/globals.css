@@ -185,16 +185,21 @@ html.dark body {
   color: #f9fafb !important;
 }
 
-html.dark:not([data-sidebar-style="brand"]):not([data-sidebar-style="glass"]) #erp-main-sidebar {
+html.dark:not([data-sidebar-style="brand"]):not([data-sidebar-style="glass"]):not([data-sidebar-custom-bg="true"]) #erp-main-sidebar {
   background-color: #0b0f19 !important;
   border-color: #1f2937 !important;
   color: #e5e7eb !important;
 }
 
-html.dark:not([data-topbar-style="colored"]):not([data-topbar-style="minimal"]) header {
+html.dark:not([data-topbar-style="colored"]):not([data-topbar-style="minimal"]):not([data-topbar-custom-bg="true"]) header#erp-main-topbar {
   background-color: #0b0f19 !important;
   border-color: #1f2937 !important;
   color: #f9fafb !important;
+}
+
+/* Custom Workspace / Module Page Background (applies across all 30 ERP modules) */
+html[data-page-custom-bg="true"] #erp-main-workspace {
+  background: var(--erp-page-bg) !important;
 }
 
 html.dark .bg-white {
@@ -809,4 +814,49 @@ select {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* ========================================================
+   6. DASHBOARD LIVE HOURLY BAR ANIMATIONS
+   ======================================================== */
+
+@keyframes hourlyBarRise {
+  0% {
+    transform: scaleY(0);
+    opacity: 0.35;
+  }
+  70% {
+    transform: scaleY(1.03);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes hourlyBarSheen {
+  0% {
+    transform: translateY(120%);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.45;
+  }
+  65% {
+    opacity: 0.18;
+  }
+  100% {
+    transform: translateY(-130%);
+    opacity: 0;
+  }
+}
+
+.animate-hourly-bar-rise {
+  transform-origin: bottom center;
+  animation: hourlyBarRise 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-hourly-bar-sheen {
+  animation: hourlyBarSheen 3.8s ease-in-out infinite;
 }

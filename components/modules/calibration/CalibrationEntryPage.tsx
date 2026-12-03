@@ -127,6 +127,8 @@ export function CalibrationEntryPage({
 }: CalibrationEntryPageProps) {
   const isEdit = Boolean(initialDevice);
   const certFileInputRef = useRef<HTMLInputElement>(null);
+  const equipmentImgInputRef = useRef<HTMLInputElement>(null);
+  const [equipmentImgName, setEquipmentImgName] = useState<string>('');
   const [isPreviewCertOpen, setIsPreviewCertOpen] = useState(false);
 
   // Helper date function
@@ -209,10 +211,65 @@ export function CalibrationEntryPage({
   // Handle Preset Equipment Click
   const handleSelectPreset = (preset: typeof PRESET_EQUIPMENT_IMAGES[0]) => {
     setEquipmentImage(preset.url);
+    setEquipmentImgName(preset.label);
     if (!deviceName) setDeviceName(preset.label);
     if (!brandName) setBrandName(preset.brand);
     if (!standardBasis) setStandardBasis(preset.standard);
     if (!accuracyTolerance) setAccuracyTolerance(preset.tolerance);
+  };
+
+  // Handle Equipment Image Upload (JPG, PNG, WEBP)
+  const handleEquipmentImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      showToast('Please select a valid image file (JPG, PNG, WEBP).');
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('Image is too large. Please upload an image under 5 MB.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result as string;
+      // Resize large images lightly via canvas so MySQL/localStorage stays fast
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 960;
+        if (img.width <= maxDim && img.height <= maxDim && file.size <= 600 * 1024) {
+          setEquipmentImage(dataUrl);
+          setEquipmentImgName(file.name);
+          showToast(`Equipment image uploaded: ${file.name}`);
+          return;
+        }
+        const scale = Math.min(maxDim / img.width, maxDim / img.height, 1);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const compressed = canvas.toDataURL('image/jpeg', 0.82);
+          setEquipmentImage(compressed);
+        } else {
+          setEquipmentImage(dataUrl);
+        }
+        setEquipmentImgName(file.name);
+        showToast(`Equipment image uploaded: ${file.name}`);
+      };
+      img.onerror = () => {
+        setEquipmentImage(dataUrl);
+        setEquipmentImgName(file.name);
+        showToast(`Equipment image uploaded: ${file.name}`);
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
   // Handle Certificate File Upload (PDF or Image)
@@ -507,34 +564,107 @@ export function CalibrationEntryPage({
             </div>
           </div>
 
-          {/* Equipment Image Presets (Compact) */}
-          <div className="pt-1 flex flex-col sm:flex-row items-center gap-2">
-            <div className="w-10 h-8 rounded-lg border border-slate-200 overflow-hidden bg-slate-100 shrink-0">
-              {equipmentImage ? (
-                <img src={equipmentImage} alt="Thumbnail" className="w-full h-full object-cover" />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-slate-400">
-                  <ImageIcon className="w-3.5 h-3.5" />
+          {/* Equipment Image Upload & Presets */}
+          <div className="pt-2 border-t border-slate-100 space-y-2">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+              {/* Preview Thumbnail */}
+              <div
+                onClick={() => equipmentImgInputRef.current?.click()}
+                className="relative w-24 h-20 rounded-xl border-2 border-dashed border-slate-300 hover:border-blue-500 overflow-hidden bg-white shrink-0 cursor-pointer group transition-colors"
+                title="Click to upload equipment photo"
+              >
+                {equipmentImage ? (
+                  <>
+                    <img
+                      src={equipmentImage}
+                      alt="Equipment Preview"
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-slate-900/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                      <UploadCloud className="w-5 h-5 text-white" />
+                    </div>
+                  </>
+                ) : (
+                  <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-1">
+                    <ImageIcon className="w-5 h-5" />
+                    <span className="text-[9px] font-semibold">No Photo</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Upload Controls */}
+              <div className="flex-1 min-w-0 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <ImageIcon className="w-3.5 h-3.5 text-blue-600" />
+                      <span>Equipment Photo / Image</span>
+                    </div>
+                    <p className="text-[10.5px] text-slate-500">
+                      Upload a real equipment photo (JPG, PNG, WEBP up to 5 MB) or pick a quick preset below.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      ref={equipmentImgInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleEquipmentImageUpload}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => equipmentImgInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shadow-2xs transition-colors cursor-pointer"
+                    >
+                      <UploadCloud className="w-3.5 h-3.5" />
+                      <span>Upload Image</span>
+                    </button>
+                    {equipmentImage && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEquipmentImage('');
+                          setEquipmentImgName('');
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 hover:border-rose-200 text-[11px] font-semibold transition-colors cursor-pointer"
+                        title="Remove equipment image"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span>Remove</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
-              )}
-            </div>
-            <div className="flex-1 flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px] w-full">
-              <span className="text-slate-400 text-[10px] shrink-0 font-medium">Quick Equipment:</span>
-              {PRESET_EQUIPMENT_IMAGES.slice(0, 5).map((preset, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => handleSelectPreset(preset)}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-left shrink-0 transition-colors cursor-pointer text-[10px] font-medium ${
-                    equipmentImage === preset.url
-                      ? 'border-blue-500 bg-blue-50 text-blue-800 font-bold'
-                      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
-                  }`}
-                >
-                  <img src={preset.url} alt={preset.label} className="w-3.5 h-3.5 rounded object-cover" />
-                  <span>{preset.label.split(' ')[0]}</span>
-                </button>
-              ))}
+
+                {equipmentImgName && (
+                  <div className="text-[10.5px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md inline-flex items-center gap-1">
+                    <Check className="w-3 h-3" />
+                    <span className="truncate max-w-[260px]">{equipmentImgName}</span>
+                  </div>
+                )}
+
+                {/* Quick Presets */}
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px] w-full">
+                  <span className="text-slate-400 text-[10px] shrink-0 font-medium">Quick Presets:</span>
+                  {PRESET_EQUIPMENT_IMAGES.slice(0, 5).map((preset, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => handleSelectPreset(preset)}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-left shrink-0 transition-colors cursor-pointer text-[10px] font-medium ${
+                        equipmentImage === preset.url
+                          ? 'border-blue-500 bg-blue-50 text-blue-800 font-bold'
+                          : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                      }`}
+                    >
+                      <img src={preset.url} alt={preset.label} className="w-3.5 h-3.5 rounded object-cover" />
+                      <span>{preset.label.split(' ')[0]}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
         </div>

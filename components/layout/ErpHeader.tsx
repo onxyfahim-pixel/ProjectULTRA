@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useAppearance } from '@/hooks/use-appearance';
+import { useAppearance, isDarkBackgroundColor } from '@/hooks/use-appearance';
 import {
   ShieldCheck,
   Shield,
@@ -51,7 +51,7 @@ export const SEARCHABLE_MODULES = [
   { id: 'kpi_management', label: 'KPI Management & DHU Analysis', category: 'MAIN' },
   { id: 'quality_goals', label: 'Quality Goal & Achieve', category: 'MAIN' },
   { id: 'report_analysis', label: 'Report And Analysis', category: 'MAIN' },
-  { id: 'ppm_meeting', label: 'PPM Meeting Management (Pre-Production Quality Sign-off)', category: 'QUALITY' },
+  { id: 'ppm_meeting', label: 'Pre-Production Meeting (PPM) — Quality Sign-off', category: 'QUALITY' },
   { id: 'inspections', label: 'In-line & Final Inspections (AQL 2.5)', category: 'QUALITY' },
   { id: 'defects_library', label: 'Defect Library & Fixes', category: 'QUALITY' },
   { id: 'capa', label: 'CAPA (8D Corrective Actions)', category: 'QUALITY' },
@@ -299,14 +299,51 @@ export function ErpHeader({
 
   const { appearance, updateAppearance } = useAppearance();
 
+  // Live clock for Topbar Date & Time card (hydrated client-side to avoid SSR mismatch)
+  const [clockNow, setClockNow] = useState<Date | null>(null);
+  useEffect(() => {
+    setClockNow(new Date());
+    const timer = setInterval(() => setClockNow(new Date()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const firstName = React.useMemo(() => {
+    const raw = (user?.name || 'Admin').trim();
+    return raw.split(/\s+/)[0] || 'Admin';
+  }, [user?.name]);
+
+  const formattedDate = clockNow
+    ? clockNow.toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    })
+    : '';
+  const formattedTime = clockNow
+    ? clockNow.toLocaleTimeString('en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+    : '';
+
   const activeModuleTitle = React.useMemo(() => {
     const found = SEARCHABLE_MODULES.find((m) => m.id === activeTab);
     if (!found) return 'QMS ERP';
     return found.label.split('—')[0].split('(')[0].trim();
   }, [activeTab]);
 
+  const hasCustomTopbarBg = Boolean(appearance.topbarBgColor && appearance.topbarBgColor.trim());
+  const isDarkTopbar = hasCustomTopbarBg
+    ? isDarkBackgroundColor(appearance.topbarBgColor)
+    : appearance.topbarStyle === 'dark_contrast';
+
   let headerBg = 'bg-white text-slate-800 border-b border-slate-200/80 sticky top-0 z-30 shadow-2xs transition-colors shrink-0 pt-[env(safe-area-inset-top)]';
-  if (appearance.topbarStyle === 'glassmorphic') {
+  if (hasCustomTopbarBg) {
+    headerBg = isDarkTopbar
+      ? 'text-white border-b border-white/15 sticky top-0 z-30 shadow-md transition-colors shrink-0 pt-[env(safe-area-inset-top)]'
+      : 'text-slate-800 border-b border-slate-200/80 sticky top-0 z-30 shadow-2xs transition-colors shrink-0 pt-[env(safe-area-inset-top)]';
+  } else if (appearance.topbarStyle === 'glassmorphic') {
     headerBg = 'bg-white/85 dark:bg-slate-900/85 backdrop-blur-xl text-slate-800 dark:text-slate-100 border-b border-white/40 dark:border-slate-800/60 sticky top-0 z-30 shadow-xs transition-colors shrink-0 pt-[env(safe-area-inset-top)]';
   } else if (appearance.topbarStyle === 'dark_contrast') {
     headerBg = 'bg-slate-950 text-white border-b border-slate-800 sticky top-0 z-30 shadow-md transition-colors shrink-0 pt-[env(safe-area-inset-top)]';
@@ -316,8 +353,20 @@ export function ErpHeader({
     headerBg = 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border-b border-slate-200/80 dark:border-slate-800 sticky top-0 z-30 shadow-2xs transition-colors shrink-0 pt-[env(safe-area-inset-top)]';
   }
 
+  const topbarBtnClass = isDarkTopbar
+    ? 'text-white/80 hover:text-white hover:bg-white/10 border-white/15 bg-white/5'
+    : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100/80 dark:hover:bg-slate-800 dark:text-slate-400 dark:hover:text-slate-200 border-slate-200/80 dark:border-slate-700';
+
+  const topbarSearchClass = isDarkTopbar
+    ? 'bg-white/10 hover:bg-white/15 text-white/80 border-white/15 hover:border-white/30'
+    : 'bg-slate-50/80 hover:bg-white dark:bg-slate-800/80 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:border-blue-400 dark:hover:border-blue-500/60';
+
   return (
-    <header className={headerBg}>
+    <header
+      id="erp-main-topbar"
+      className={headerBg}
+      style={hasCustomTopbarBg ? { background: appearance.topbarBgColor } : undefined}
+    >
       <div className="w-full max-w-[1920px] mx-auto px-2.5 sm:px-6 py-2 sm:py-2.5 flex items-center justify-between gap-1.5 sm:gap-4">
         {isMobileSearchOpen ? (
           /* Mobile Full-Width Interactive Search Bar */
@@ -390,7 +439,7 @@ export function ErpHeader({
                 onClick={onToggleSidebar}
                 aria-label="Toggle navigation drawer"
                 title="Open navigation menu"
-                className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 dark:text-slate-400 dark:hover:text-slate-200 lg:hidden transition-colors cursor-pointer border border-slate-200 dark:border-slate-700 shadow-2xs shrink-0"
+                className={`p-2 rounded-xl lg:hidden transition-colors cursor-pointer border shadow-2xs shrink-0 ${topbarBtnClass}`}
               >
                 {isSidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
               </button>
@@ -402,11 +451,30 @@ export function ErpHeader({
                   onClick={onToggleCollapse}
                   aria-label="Toggle sidebar collapse (Ctrl+B)"
                   title={isCollapsed ? 'Expand sidebar (Ctrl+B)' : 'Collapse sidebar (Ctrl+B)'}
-                  className="hidden lg:flex p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition-colors cursor-pointer border border-slate-200 dark:border-slate-700 shadow-2xs shrink-0"
+                  className={`hidden lg:flex p-2 rounded-xl transition-colors cursor-pointer border shadow-2xs shrink-0 ${topbarBtnClass}`}
                 >
                   <Menu className="w-4 h-4" />
                 </button>
               )}
+
+              {/* Welcome Greeting in Topbar */}
+              <div className="hidden md:flex flex-col leading-tight shrink-0 pr-1">
+                <div
+                  className={`text-sm font-extrabold tracking-tight flex items-center gap-1.5 whitespace-nowrap ${isDarkTopbar ? 'text-white' : 'text-slate-900 dark:text-white'
+                    }`}
+                >
+                  <span>Welcome, {firstName}</span>
+                  <span role="img" aria-label="wave">
+                    👋
+                  </span>
+                </div>
+                <div
+                  className={`hidden xl:block text-[11px] font-medium whitespace-nowrap ${isDarkTopbar ? 'text-white/70' : 'text-slate-500 dark:text-slate-400'
+                    }`}
+                >
+                  Here&apos;s what&apos;s happening at your factory today.
+                </div>
+              </div>
 
               {/* Mobile Search Icon Trigger Button (Shown only on mobile < sm) */}
               <button
@@ -415,17 +483,17 @@ export function ErpHeader({
                 onClick={() => openGlobalCommandPalette()}
                 title="Search permitted modules & records (Ctrl+K)"
                 aria-label="Open command palette search"
-                className="sm:hidden p-2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition-colors cursor-pointer border border-slate-200 dark:border-slate-700 shadow-2xs shrink-0"
+                className={`sm:hidden p-2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl transition-colors cursor-pointer border shadow-2xs shrink-0 ${topbarBtnClass}`}
               >
                 <Search className="w-4 h-4" />
               </button>
 
               {/* Mobile Active Module Context Label */}
               <div className="sm:hidden min-w-0 flex-1 px-0.5">
-                <div className="text-[9px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 leading-none">
+                <div className={`text-[9px] font-bold uppercase tracking-wider leading-none ${isDarkTopbar ? 'text-sky-300' : 'text-blue-600 dark:text-blue-400'}`}>
                   QMS ERP
                 </div>
-                <div className="text-xs font-bold text-slate-900 dark:text-white truncate leading-tight mt-0.5">
+                <div className={`text-xs font-bold truncate leading-tight mt-0.5 ${isDarkTopbar ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
                   {activeModuleTitle}
                 </div>
               </div>
@@ -434,10 +502,10 @@ export function ErpHeader({
               <button
                 type="button"
                 onClick={() => openGlobalCommandPalette()}
-                className="hidden sm:flex items-center justify-between gap-3 flex-1 max-w-md lg:max-w-xl bg-slate-50/70 hover:bg-white dark:bg-slate-800/80 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 text-xs px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-blue-400 dark:hover:border-blue-500/60 transition-all shadow-2xs cursor-pointer group"
+                className={`hidden sm:flex items-center justify-between gap-3 flex-1 max-w-xs lg:max-w-sm xl:max-w-md text-xs px-3.5 py-2 rounded-xl border transition-all shadow-2xs cursor-pointer group ${topbarSearchClass}`}
               >
                 <span className="flex items-center gap-2.5 min-w-0 truncate">
-                  <Search className="w-4 h-4 text-slate-400 group-hover:text-blue-500 transition-colors shrink-0" />
+                  <Search className={`w-4 h-4 transition-colors shrink-0 ${isDarkTopbar ? 'text-white/60 group-hover:text-white' : 'text-slate-400 group-hover:text-blue-500'}`} />
                   <span className="truncate">
                     {(() => {
                       const items: string[] = [];
@@ -449,14 +517,38 @@ export function ErpHeader({
                     })()}
                   </span>
                 </span>
-                <kbd className="hidden md:inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-mono font-semibold text-slate-500 dark:text-slate-300 shrink-0 shadow-2xs">
+                <kbd className={`hidden md:inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md border text-[10px] font-mono font-semibold shrink-0 shadow-2xs ${isDarkTopbar ? 'bg-white/10 border-white/20 text-white/80' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-300'}`}>
                   Ctrl K
                 </kbd>
               </button>
             </div>
 
-            {/* Right Section: Notification, Fullscreen, Theme, User Profile */}
+            {/* Right Section: Date & Time, Notification, Fullscreen, Theme, User Profile */}
             <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+              {/* Live Date & Time Card */}
+              {clockNow && (
+                <div
+                  className={`hidden lg:flex items-center gap-2 px-3 py-1 rounded-xl border shrink-0 transition-colors ${isDarkTopbar
+                      ? 'bg-white/10 border-white/15 text-white'
+                      : 'bg-slate-50/90 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700/80 text-slate-800 dark:text-slate-100'
+                    }`}
+                >
+                  <Calendar
+                    className={`w-3.5 h-3.5 shrink-0 ${isDarkTopbar ? 'text-sky-300' : 'text-blue-600 dark:text-blue-400'
+                      }`}
+                  />
+                  <div className="leading-tight">
+                    <div className="text-[11px] font-bold whitespace-nowrap">{formattedDate}</div>
+                    <div
+                      className={`text-[10px] font-mono whitespace-nowrap ${isDarkTopbar ? 'text-white/70' : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                    >
+                      {formattedTime}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Notifications Button & Dropdown with Role-Aware Filtering */}
               <div className="relative">
                 <button
@@ -468,7 +560,7 @@ export function ErpHeader({
                   }}
                   title="Quality & Plant Alerts"
                   aria-label="Quality & Plant Alerts"
-                  className="relative p-2 rounded-xl text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer shadow-2xs shrink-0"
+                  className={`relative p-2 rounded-xl border transition-colors cursor-pointer shadow-2xs shrink-0 ${topbarBtnClass}`}
                 >
                   <Bell className="w-4 h-4" />
                   {unreadCount > 0 && (
@@ -676,11 +768,13 @@ export function ErpHeader({
                 title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen (F11)'}
                 aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
                 className={`hidden md:flex p-2 rounded-xl transition-all cursor-pointer shadow-2xs border shrink-0 ${isFullscreen
-                  ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800'
-                  : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700'
+                  ? isDarkTopbar
+                    ? 'bg-white/20 text-white border-white/30'
+                    : 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800'
+                  : topbarBtnClass
                   }`}
               >
-                {isFullscreen ? <Minimize className="w-4 h-4 text-blue-600 dark:text-blue-400" /> : <Maximize className="w-4 h-4" />}
+                {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
               </button>
 
               {/* Theme Mode Toggle synchronized with Appearance */}
@@ -691,7 +785,7 @@ export function ErpHeader({
                   updateAppearance({ theme: next });
                 }}
                 title="Toggle Light/Dark Theme"
-                className="p-2 rounded-xl text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer shadow-2xs shrink-0"
+                className={`p-2 rounded-xl border transition-colors cursor-pointer shadow-2xs shrink-0 ${topbarBtnClass}`}
               >
                 {appearance.theme === 'dark' ? <Moon className="w-4 h-4 text-indigo-400" /> : <Sun className="w-4 h-4 text-amber-500" />}
               </button>
@@ -704,13 +798,16 @@ export function ErpHeader({
                     setIsUserMenuOpen(!isUserMenuOpen);
                     setIsNotificationOpen(false);
                   }}
-                  className="flex items-center gap-2 p-1 md:pl-2 md:pr-3 md:py-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-all text-left text-xs cursor-pointer border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
+                  className={`flex items-center gap-2 p-1 md:pl-2 md:pr-3 md:py-1 rounded-xl transition-all text-left text-xs cursor-pointer border border-transparent ${isDarkTopbar
+                      ? 'hover:bg-white/10 hover:border-white/15'
+                      : 'hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-200 dark:hover:border-slate-700'
+                    }`}
                 >
                   {user.avatarUrl ? (
                     <img
                       src={user.avatarUrl}
                       alt={user.name}
-                      className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                      className={`w-8 h-8 rounded-full object-cover border shrink-0 ${isDarkTopbar ? 'border-white/25' : 'border-slate-200 dark:border-slate-700'}`}
                     />
                   ) : (
                     <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-xs font-bold text-white shrink-0 shadow-2xs">
@@ -718,14 +815,14 @@ export function ErpHeader({
                     </div>
                   )}
                   <div className="hidden md:block text-left">
-                    <div className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-tight">
+                    <div className={`text-xs font-bold leading-tight ${isDarkTopbar ? 'text-white' : 'text-slate-900 dark:text-slate-100'}`}>
                       {user.name || 'Fahim'}
                     </div>
-                    <div className="text-[10px] text-slate-400 font-medium leading-tight truncate max-w-[120px]">
+                    <div className={`text-[10px] font-medium leading-tight truncate max-w-[120px] ${isDarkTopbar ? 'text-white/70' : 'text-slate-400'}`}>
                       {user.designation || (user.role === 'ADMIN' ? 'QMS Executive' : (user.role as string).replace('_', ' '))}
                     </div>
                   </div>
-                  <ChevronDown className={`hidden md:block w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${isUserMenuOpen ? 'rotate-180 text-blue-600' : ''}`} />
+                  <ChevronDown className={`hidden md:block w-3.5 h-3.5 transition-transform duration-200 ${isDarkTopbar ? 'text-white/70' : 'text-slate-400'} ${isUserMenuOpen ? 'rotate-180 text-blue-500' : ''}`} />
                 </button>
 
                 {/* User Dropdown Menu */}
@@ -767,6 +864,7 @@ export function ErpHeader({
                         id="header-user-profile-btn"
                         onClick={() => {
                           if (typeof window !== 'undefined') {
+                            sessionStorage.setItem('settings_pending_subtab', 'user_profile');
                             localStorage.setItem('settings_active_tab', 'user_profile');
                             window.dispatchEvent(new CustomEvent('navigate-settings-subtab', { detail: 'user_profile' }));
                           }
@@ -794,6 +892,7 @@ export function ErpHeader({
                         id="header-appearance-btn"
                         onClick={() => {
                           if (typeof window !== 'undefined') {
+                            sessionStorage.setItem('settings_pending_subtab', 'appearance');
                             localStorage.setItem('settings_active_tab', 'appearance');
                             window.dispatchEvent(new CustomEvent('navigate-settings-subtab', { detail: 'appearance' }));
                           }
@@ -822,6 +921,7 @@ export function ErpHeader({
                           type="button"
                           onClick={() => {
                             if (typeof window !== 'undefined') {
+                              sessionStorage.setItem('settings_pending_subtab', 'database_backup');
                               localStorage.setItem('settings_active_tab', 'database_backup');
                               window.dispatchEvent(new CustomEvent('navigate-settings-subtab', { detail: 'database_backup' }));
                             }
@@ -879,6 +979,7 @@ export function ErpHeader({
                           id="header-users-rbac-btn"
                           onClick={() => {
                             if (typeof window !== 'undefined') {
+                              sessionStorage.setItem('settings_pending_subtab', 'users_rbac');
                               localStorage.setItem('settings_active_tab', 'users_rbac');
                               window.dispatchEvent(new CustomEvent('navigate-settings-subtab', { detail: 'users_rbac' }));
                             }

@@ -1,7 +1,109 @@
-import { InspectionSizeBreakdownItem } from '@/lib/types/erp';
+import { InspectionRecord, InspectionSizeBreakdownItem } from '@/lib/types/erp';
 import { BuyerOrder } from '@/lib/types/modules';
 
 export const STANDARD_INSPECTION_SIZES = ['XS', 'S', 'M', 'L', 'XL', '2XL'];
+
+/**
+ * Collect all normalized PO numbers linked to an InspectionRecord (single or combined).
+ */
+export function collectInspectionPoNumbers(
+  record?: Partial<InspectionRecord> | null
+): string[] {
+  if (!record) return [];
+  const set = new Set<string>();
+  const add = (raw?: string | null) => {
+    if (!raw) return;
+    raw
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .forEach((p) => set.add(p));
+  };
+  add(record.orderNumber);
+  if (Array.isArray(record.poNumbers)) {
+    record.poNumbers.forEach((p) => add(p));
+  }
+  if (Array.isArray(record.combinedOrders)) {
+    record.combinedOrders.forEach((co) => add(co.poNumber));
+  }
+  return Array.from(set);
+}
+
+/**
+ * Check whether a BuyerOrder matches a given InspectionRecord (by ID or PO number, including combined lots).
+ */
+export function doesOrderMatchInspection(
+  order: BuyerOrder,
+  record?: Partial<InspectionRecord> | null
+): boolean {
+  if (!order || !record) return false;
+  if (record.buyerOrderId && record.buyerOrderId === order.id) return true;
+  const ordPo = (order.orderNumber || '').trim().toLowerCase();
+  if (!ordPo) return false;
+  const inspPos = collectInspectionPoNumbers(record).map((p) => p.toLowerCase());
+  return inspPos.includes(ordPo);
+}
+
+/**
+ * Returns true if a BuyerOrder has already passed inspection (or is already marked SHIPPED)
+ * and therefore should be excluded from creating new inspection records.
+ */
+export function isOrderAlreadyPassedOrShipped(
+  order: BuyerOrder,
+  inspections: InspectionRecord[] = [],
+  excludeInspectionId?: string
+): boolean {
+  if (!order) return false;
+  if (order.status === 'FINAL_AUDIT_PASS' || order.status === 'SHIPPED') return true;
+  if (
+    order.productionTracking?.currentStage === 'FINAL_AUDIT_PASS' ||
+    order.productionTracking?.currentStage === 'SHIPPED'
+  ) {
+    return true;
+  }
+  return inspections.some((insp) => {
+    if (!insp) return false;
+    if (excludeInspectionId && insp.id === excludeInspectionId) return false;
+    if (insp.status !== 'PASSED') return false;
+    return doesOrderMatchInspection(order, insp);
+  });
+}
+
+/**
+ * Find all BuyerOrders matched to an InspectionRecord (supports both single and combined POs).
+ */
+export function findMatchedOrdersForInspection(
+  record: Partial<InspectionRecord> | null | undefined,
+  orders: BuyerOrder[] = []
+): BuyerOrder[] {
+  if (!record || !orders || orders.length === 0) return [];
+  const matched: BuyerOrder[] = [];
+  const seen = new Set<string>();
+
+  // 1. Check explicit combinedOrders / poNumbers / comma-separated orderNumber in order
+  const poList = collectInspectionPoNumbers(record);
+  for (const po of poList) {
+    const poLower = po.toLowerCase();
+    const found = orders.find(
+      (o) => (o.orderNumber || '').trim().toLowerCase() === poLower
+    );
+    if (found && !seen.has(found.id)) {
+      seen.add(found.id);
+      matched.push(found);
+    }
+  }
+
+  // 2. Fallback to direct buyerOrderId match
+  if (record.buyerOrderId) {
+    const byId = orders.find((o) => o.id === record.buyerOrderId);
+    if (byId && !seen.has(byId.id)) {
+      seen.add(byId.id);
+      matched.push(byId);
+    }
+  }
+
+  return matched;
+}
 
 /**
  * Proportional Hamilton / Largest Remainder algorithm for calculating sample pickups per size.
@@ -21,7 +123,7 @@ export function calculateSizeSamplePickups(
   if (totalInspected === 0) {
     // Distribute evenly if all inspected quantities are 0
     const basePerSize = Math.floor(totalSampleSize / sizes.length);
-    let remainder = totalSampleSize - basePerSize * sizes.length;
+    const remainder = totalSampleSize - basePerSize * sizes.length;
     return sizes.map((s, idx) => ({
       ...s,
       samplePickupQuantity: basePerSize + (idx < remainder ? 1 : 0),
@@ -42,7 +144,7 @@ export function calculateSizeSamplePickups(
   });
 
   const sumBase = computed.reduce((acc, c) => acc + c.base, 0);
-  let remainder = Math.max(0, totalSampleSize - sumBase);
+  const remainder = Math.max(0, totalSampleSize - sumBase);
 
   // Distribute remaining units to items with largest fractional parts
   const sortedByFraction = [...computed].sort((a, b) => b.fraction - a.fraction);
@@ -63,44 +165,124 @@ export function calculateSizeSamplePickups(
 }
 
 /**
- * Derive size breakdown items from a linked BuyerOrder or default distribution.
+ * Derive & aggregate color + size breakdown items from ONE or MULTIPLE BuyerOrders
+ * (handles both Single PO and Combined Multi-PO inspections accurately).
  */
-export function deriveSizeBreakdownFromBuyerOrder(
-  order?: BuyerOrder | null,
-  fallbackLotQty = 10000,
+export function deriveSizeBreakdownFromOrders(
+  ordersList: BuyerOrder[] = [],
+  fallbackLotQty = 0,
   targetSampleSize = 315
 ): InspectionSizeBreakdownItem[] {
-  // If order has colorSizeBreakdown populated, create entries by color and size
-  if (order?.colorSizeBreakdown && order.colorSizeBreakdown.length > 0) {
-    const items: InspectionSizeBreakdownItem[] = [];
+  const validOrders = (ordersList || []).filter(Boolean);
+  const merged = new Map<
+    string,
+    {
+      size: string;
+      colorName: string;
+      orderQuantity: number;
+    }
+  >();
 
-    for (const color of order.colorSizeBreakdown) {
+  let matchedAnyColorBreakdown = false;
+
+  for (const order of validOrders) {
+    const colors = Array.isArray(order.colorSizeBreakdown) ? order.colorSizeBreakdown : [];
+    let orderAddedRows = 0;
+
+    for (const color of colors) {
       const cName = (color.colorName || (color as any).color || '').trim() || 'Standard Color';
-      if (color.sizeBreakdown && color.sizeBreakdown.length > 0) {
-        for (const sb of color.sizeBreakdown) {
-          const sName = sb.size.trim();
-          const qty = Number(sb.quantity) || 0;
-          items.push({
-            id: `sz-${items.length + 1}-${cName.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${sName.toLowerCase()}`,
+      const sizes = Array.isArray(color.sizeBreakdown) ? color.sizeBreakdown : [];
+      let colorAddedSizes = 0;
+
+      for (const sb of sizes) {
+        const sName = String(sb.size || '').trim();
+        const qty = Number(sb.quantity) || 0;
+        if (!sName || qty <= 0) continue;
+        const key = `${cName.toLowerCase()}__${sName.toLowerCase()}`;
+        const existing = merged.get(key);
+        if (existing) {
+          existing.orderQuantity += qty;
+        } else {
+          merged.set(key, {
             size: sName,
             colorName: cName,
             orderQuantity: qty,
-            inspectedQuantity: qty,
-            samplePickupQuantity: 0,
-            defectCount: 0,
-            status: 'PASS',
           });
         }
+        colorAddedSizes++;
+        orderAddedRows++;
+        matchedAnyColorBreakdown = true;
+      }
+
+      // If colorway had totalQuantity without individual size ratios
+      if (colorAddedSizes === 0 && (Number(color.totalQuantity) || 0) > 0) {
+        const key = `${cName.toLowerCase()}__assorted`;
+        const qty = Number(color.totalQuantity) || 0;
+        const existing = merged.get(key);
+        if (existing) {
+          existing.orderQuantity += qty;
+        } else {
+          merged.set(key, {
+            size: 'Assorted',
+            colorName: cName,
+            orderQuantity: qty,
+          });
+        }
+        orderAddedRows++;
+        matchedAnyColorBreakdown = true;
       }
     }
 
-    if (items.length > 0) {
-      return calculateSizeSamplePickups(items, targetSampleSize);
+    // If this order in a combined lot has no colorSizeBreakdown, still include its qty proportionally so combined totals match
+    if (orderAddedRows === 0 && (Number(order.orderQuantity) || 0) > 0 && validOrders.length > 1) {
+      const cName = order.orderNumber || 'Standard Color';
+      const totalQty = Number(order.orderQuantity) || 0;
+      const ratioMap: Record<string, number> = {
+        XS: 0.1,
+        S: 0.2,
+        M: 0.3,
+        L: 0.25,
+        XL: 0.1,
+        '2XL': 0.05,
+      };
+      let allocated = 0;
+      STANDARD_INSPECTION_SIZES.forEach((sz, idx) => {
+        const ratio = ratioMap[sz] || 1 / STANDARD_INSPECTION_SIZES.length;
+        let qty = Math.round(totalQty * ratio);
+        if (idx === STANDARD_INSPECTION_SIZES.length - 1) {
+          qty = Math.max(0, totalQty - allocated);
+        } else {
+          allocated += qty;
+        }
+        if (qty <= 0) return;
+        const key = `${cName.toLowerCase()}__${sz.toLowerCase()}`;
+        const existing = merged.get(key);
+        if (existing) {
+          existing.orderQuantity += qty;
+        } else {
+          merged.set(key, { size: sz, colorName: cName, orderQuantity: qty });
+        }
+      });
     }
   }
 
-  // Standard ratio curves (XS: 10%, S: 20%, M: 30%, L: 25%, XL: 10%, 2XL: 5%)
-  const totalQty = order?.orderQuantity || fallbackLotQty || 10000;
+  if (merged.size > 0 && (matchedAnyColorBreakdown || validOrders.length > 1)) {
+    const items: InspectionSizeBreakdownItem[] = Array.from(merged.values()).map((entry, idx) => ({
+      id: `sz-${idx + 1}-${entry.colorName.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${entry.size.toLowerCase().replace(/[^a-z0-9]/g, '-')}`,
+      size: entry.size,
+      colorName: entry.colorName,
+      orderQuantity: entry.orderQuantity,
+      inspectedQuantity: entry.orderQuantity,
+      samplePickupQuantity: 0,
+      defectCount: 0,
+      status: 'PASS',
+    }));
+    return calculateSizeSamplePickups(items, targetSampleSize);
+  }
+
+  // Fallback standard ratio curve if no colorSizeBreakdown exists on linked order(s)
+  const ordersSum = validOrders.reduce((s, o) => s + (Number(o.orderQuantity) || 0), 0);
+  const totalQty = ordersSum || fallbackLotQty || 10000;
   const ratioMap: Record<string, number> = {
     XS: 0.1,
     S: 0.2,
@@ -131,6 +313,17 @@ export function deriveSizeBreakdownFromBuyerOrder(
   });
 
   return calculateSizeSamplePickups(items, targetSampleSize);
+}
+
+/**
+ * Derive size breakdown items from a single linked BuyerOrder or default distribution.
+ */
+export function deriveSizeBreakdownFromBuyerOrder(
+  order?: BuyerOrder | null,
+  fallbackLotQty = 10000,
+  targetSampleSize = 315
+): InspectionSizeBreakdownItem[] {
+  return deriveSizeBreakdownFromOrders(order ? [order] : [], fallbackLotQty, targetSampleSize);
 }
 
 /**
