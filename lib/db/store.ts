@@ -11,6 +11,7 @@ import {
 import { BuyerOrder } from '../types/modules';
 import { CentralStorageManager, CentralErpData } from './central-storage';
 import { mysqlManager } from './mysql-client';
+import { firebaseSyncManager } from './firebase-sync-manager';
 import { MOCK_BUYER_ORDERS } from './modules-mock-data';
 import { INITIAL_INVENTORY, INITIAL_INSPECTIONS, INITIAL_PRODUCTION_ORDERS } from './mock-data';
 import { buildFullDemoDataset } from './demo-seed-bundle';
@@ -609,6 +610,7 @@ class ErpDataStore {
       mysqlManager.upsertInventoryItem(created).catch((err) => {
         console.error('[MySQL Error] Failed upserting inventory item:', err);
       });
+      firebaseSyncManager.scheduleAutoSyncRecords('inventory_items', [created]);
       this.broadcast({
         type: 'STOCK_UPDATED',
         item: created,
@@ -628,6 +630,7 @@ class ErpDataStore {
 
     this.inventory[index] = updated;
     this.persistToDisk();
+    firebaseSyncManager.scheduleAutoSyncRecords('inventory_items', [updated]);
 
     // Async commit to MySQL
     mysqlManager.upsertInventoryItem(updated).catch((err) => {
@@ -766,6 +769,7 @@ class ErpDataStore {
       details: `Inward stock registered for SKU ${newItem.sku} (${newItem.quantityMeters} ${newItem.unit || 'Meters'})`,
       changes: diffRecordFields(null, newItem).slice(0, 20),
     });
+    firebaseSyncManager.scheduleAutoSyncRecords('inventory_items', [newItem]);
 
     this.broadcast({
       type: 'STOCK_UPDATED',
@@ -786,6 +790,7 @@ class ErpDataStore {
     mysqlManager.deleteInventoryItem(id).catch((err) => {
       console.error('[MySQL Error] Failed deleting inventory item from MySQL:', err);
     });
+    firebaseSyncManager.scheduleAutoSyncRecords('inventory_items', [], [id]);
 
     this.addAuditLog({
       action: 'DELETE',
@@ -871,6 +876,7 @@ class ErpDataStore {
     mysqlManager.insertInspection(newRecord).catch((err) => {
       console.error('[MySQL Error] Failed inserting inspection to MySQL:', err);
     });
+    firebaseSyncManager.scheduleAutoSyncRecords('qms_inspections', [newRecord]);
 
     this.addAuditLog({
       action: 'CREATE',
@@ -963,6 +969,7 @@ class ErpDataStore {
       user: user.name,
       timestamp: new Date().toISOString(),
     });
+    firebaseSyncManager.scheduleAutoSyncRecords('qms_inspections', [updated]);
 
     if (updated.status === 'PASSED' && isFinalInspectionRecord(updated)) {
       this.syncPassedInspectionOrdersStatus(updated, user);
@@ -982,6 +989,7 @@ class ErpDataStore {
     mysqlManager.deleteInspection(id).catch((err) => {
       console.error('[MySQL Error] Failed deleting inspection from MySQL:', err);
     });
+    firebaseSyncManager.scheduleAutoSyncRecords('qms_inspections', [], [id]);
 
     this.addAuditLog({
       action: 'DELETE',
@@ -1062,6 +1070,7 @@ class ErpDataStore {
 
     if (Array.isArray(data)) {
       const { upserts, deletes } = computeArrayDiff(prevArr, data);
+      firebaseSyncManager.scheduleAutoSyncRecords(moduleKey, upserts, deletes);
       if (upserts.length > 0) {
         mysqlManager.upsertModuleRecords(moduleKey, upserts).catch((err) => {
           console.error(`[MySQL Error] Failed upserting module_records for "${moduleKey}":`, err);
@@ -1263,6 +1272,7 @@ class ErpDataStore {
 
     // 3. Commit merged array atomically in memory & schedule disk persistence
     this.modulesData[moduleKey] = merged;
+    firebaseSyncManager.scheduleAutoSyncRecords(moduleKey, upserts, deletes);
     if ((this.modulesData._is_zero_state || this.modulesData.system_zero_state) && moduleKey !== 'system_zero_state') {
       delete this.modulesData._is_zero_state;
       delete this.modulesData.system_zero_state;
@@ -1684,6 +1694,93 @@ class ErpDataStore {
       storageFile: this.getStorageFilePath(),
       lastSync: new Date().toISOString(),
     };
+  }
+
+  public getOperationalSnapshotForCloudSync() {
+    const buyerOrders =
+      Array.isArray(this.modulesData.buyer_orders) && this.modulesData.buyer_orders.length > 0
+        ? this.modulesData.buyer_orders
+        : this.buyerOrders;
+    const productionRecords =
+      Array.isArray(this.modulesData.production_records) && this.modulesData.production_records.length > 0
+        ? this.modulesData.production_records
+        : this.productionRecords;
+
+    return {
+      buyerOrders: [...buyerOrders],
+      inventory: [...this.inventory],
+      inspections: [...this.inspections],
+      productionRecords: [...productionRecords],
+      modulesData: { ...this.modulesData },
+    };
+  }
+
+  public async applyCloudPullSnapshot(
+    pulled: {
+      buyerOrders: any[];
+      inventory: any[];
+      inspections: any[];
+      productionRecords: any[];
+      modulesData: Record<string, any>;
+    },
+    user?: UserSession
+  ): Promise<void> {
+    if (Array.isArray(pulled.buyerOrders) && pulled.buyerOrders.length > 0) {
+      this.buyerOrders = pulled.buyerOrders;
+      this.modulesData.buyer_orders = pulled.buyerOrders;
+    }
+    if (Array.isArray(pulled.inventory) && pulled.inventory.length > 0) {
+      this.inventory = pulled.inventory;
+    }
+    if (Array.isArray(pulled.inspections) && pulled.inspections.length > 0) {
+      this.inspections = pulled.inspections;
+    }
+    if (Array.isArray(pulled.productionRecords) && pulled.productionRecords.length > 0) {
+      this.productionRecords = pulled.productionRecords;
+      this.productionOrders = pulled.productionRecords;
+      this.modulesData.production_records = pulled.productionRecords;
+    }
+
+    for (const [k, v] of Object.entries(pulled.modulesData || {})) {
+      if (Array.isArray(v) && v.length > 0) {
+        this.modulesData[k] = v;
+      }
+    }
+
+    delete this.modulesData._is_zero_state;
+    delete this.modulesData.system_zero_state;
+    this.persistToDisk(true);
+
+    if (this.isMysqlActive()) {
+      try {
+        for (const bo of this.buyerOrders) {
+          await mysqlManager.upsertBuyerOrder(bo);
+        }
+        for (const item of this.inventory) {
+          await mysqlManager.upsertInventoryItem(item);
+        }
+        for (const insp of this.inspections) {
+          await mysqlManager.insertInspection(insp);
+        }
+        for (const pr of this.productionRecords) {
+          await mysqlManager.upsertProductionRecord(pr);
+        }
+        for (const [k, v] of Object.entries(pulled.modulesData || {})) {
+          if (Array.isArray(v) && v.length > 0) {
+            await mysqlManager.saveModuleData(k, v);
+          }
+        }
+      } catch (err) {
+        console.warn('[MySQL Warning] Partial mirror after Firebase pull:', err);
+      }
+    }
+
+    this.broadcast({
+      type: 'SYSTEM_RESET',
+      mode: 'defaults',
+      user: user?.name || 'Firebase Cloud Sync',
+      timestamp: new Date().toISOString(),
+    });
   }
 
   public async resetDatabase(

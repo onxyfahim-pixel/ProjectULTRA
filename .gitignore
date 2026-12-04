@@ -9,3 +9,4 @@ coverage/
 .vercel/
 data/.jwt-secret
 data/erp-central-store.json
+data/.firebase-sync-config.json
