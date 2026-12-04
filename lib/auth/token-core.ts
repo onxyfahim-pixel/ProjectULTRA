@@ -15,10 +15,25 @@ declare global {
   var __erpJwtSecret: string | undefined;
 }
 
+function getDeterministicServerlessSecret(): string {
+  const siteSeed =
+    process.env.VERCEL_PROJECT_ID ||
+    process.env.SITE_ID ||
+    process.env.VERCEL_PROJECT_PRODUCTION_URL ||
+    process.env.URL ||
+    'garments-qms-erp-universal-serverless-site';
+  return crypto
+    .createHash('sha256')
+    .update(`garments-qms-erp-jwt-v1:${siteSeed}`)
+    .digest('hex');
+}
+
 /**
  * Resolves a cryptographically strong JWT signing secret.
- * Uses process.env.JWT_SECRET when configured with a real secret,
- * otherwise generates and persists a 48-byte random hex secret in data/.jwt-secret.
+ * - Uses process.env.JWT_SECRET when configured with a real secret.
+ * - On serverless platforms (Vercel / Netlify / AWS Lambda), derives a deterministic
+ *   site-scoped secret so all Lambda instances verify each other's JWT tokens cleanly.
+ * - On PC hosting, generates and persists a 48-byte random hex secret in data/.jwt-secret.
  */
 export function getJwtSecret(): string {
   const envSecret = (process.env.JWT_SECRET || '').trim();
@@ -28,6 +43,15 @@ export function getJwtSecret(): string {
 
   if (globalThis.__erpJwtSecret) {
     return globalThis.__erpJwtSecret;
+  }
+
+  const isServerless = Boolean(
+    process.env.NETLIFY || process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME
+  );
+  if (isServerless) {
+    const derived = getDeterministicServerlessSecret();
+    globalThis.__erpJwtSecret = derived;
+    return derived;
   }
 
   const secretDir = path.join(process.cwd(), 'data');
@@ -51,9 +75,9 @@ export function getJwtSecret(): string {
     globalThis.__erpJwtSecret = generated;
     return generated;
   } catch {
-    const ephemeral = crypto.randomBytes(48).toString('hex');
-    globalThis.__erpJwtSecret = ephemeral;
-    return ephemeral;
+    const fallback = getDeterministicServerlessSecret();
+    globalThis.__erpJwtSecret = fallback;
+    return fallback;
   }
 }
 
