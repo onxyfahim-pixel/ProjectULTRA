@@ -242,6 +242,41 @@ class ErpDataStore {
         // Sync back to disk for local backup
         this.persistToDisk();
         console.log('[ERP Host MySQL] Live sync complete. Host PC MySQL Database is ACTIVE.');
+      } else if (firebaseSyncManager.isConfigured() && !this.modulesData._is_zero_state) {
+        // Cloud / Netlify serverless cold start: auto-hydrate live records from Firebase Firestore!
+        try {
+          const pulled = await firebaseSyncManager.pullFullSnapshot();
+          if (pulled.ok && pulled.recordsLoaded > 0) {
+            if (pulled.buyerOrders.length > 0) {
+              this.buyerOrders = pulled.buyerOrders;
+              this.modulesData.buyer_orders = pulled.buyerOrders;
+            }
+            if (pulled.inventory.length > 0) {
+              this.inventory = pulled.inventory;
+            }
+            if (pulled.inspections.length > 0) {
+              this.inspections = pulled.inspections;
+            }
+            if (pulled.productionRecords.length > 0) {
+              this.productionRecords = pulled.productionRecords;
+              this.productionOrders = pulled.productionRecords;
+              this.modulesData.production_records = pulled.productionRecords;
+            }
+            for (const [k, v] of Object.entries(pulled.modulesData || {})) {
+              if (Array.isArray(v) && v.length > 0) {
+                this.modulesData[k] = v;
+              }
+            }
+            delete this.modulesData._is_zero_state;
+            delete this.modulesData.system_zero_state;
+            this.persistToDisk();
+            console.log(
+              `[ERP Host Firebase] Auto-hydrated ${pulled.recordsLoaded} records across ${pulled.modulesLoaded} modules from Firestore.`
+            );
+          }
+        } catch (fbErr: any) {
+          console.warn('[ERP Host Firebase] Startup hydration skipped:', fbErr?.message || fbErr);
+        }
       }
     } catch (err: any) {
       this.mysqlConnected = false;
@@ -1874,7 +1909,31 @@ class ErpDataStore {
         message: 'ERP completely cleared to 0 records clean slate across all modules! Ready for authentic live factory operations.',
       };
     } else {
-      const demo = buildFullDemoDataset();
+      let demo = buildFullDemoDataset();
+      // If Firebase Firestore is configured (e.g., Netlify customer presentation), pull latest live cloud records first!
+      if (firebaseSyncManager.isConfigured()) {
+        try {
+          const pulled = await firebaseSyncManager.pullFullSnapshot();
+          if (pulled.ok && pulled.recordsLoaded > 0) {
+            demo = {
+              buyerOrders: pulled.buyerOrders.length > 0 ? pulled.buyerOrders : demo.buyerOrders,
+              inventory: pulled.inventory.length > 0 ? pulled.inventory : demo.inventory,
+              inspections: pulled.inspections.length > 0 ? pulled.inspections : demo.inspections,
+              productionOrders:
+                pulled.productionRecords.length > 0 ? pulled.productionRecords : demo.productionOrders,
+              productionRecords:
+                pulled.productionRecords.length > 0 ? pulled.productionRecords : demo.productionRecords,
+              auditLogs: [],
+              modulesData: {
+                ...demo.modulesData,
+                ...pulled.modulesData,
+              },
+            };
+          }
+        } catch (fbErr: any) {
+          console.warn('[ERP Host Firebase] Demo pull fallback to local snapshot:', fbErr?.message || fbErr);
+        }
+      }
       this.buyerOrders = demo.buyerOrders;
       this.inventory = demo.inventory;
       this.inspections = demo.inspections;

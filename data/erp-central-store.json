@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "lastSavedAt": "2026-12-04T15:13:04.744Z",
+  "lastSavedAt": "2026-12-04T15:17:19.780Z",
   "hostSystem": "Garments QMS ERP Host Center (MySQL Dual-Engine)",
   "inventory": [
     {
@@ -35149,7 +35149,7 @@
         "isActive": true,
         "isSuperAdmin": true,
         "createdAt": "2026-01-01T00:00:00.000Z",
-        "lastActiveAt": "2026-12-04T15:13:04.744Z",
+        "lastActiveAt": "2026-12-04T15:17:19.780Z",
         "lastLoginAt": "2026-12-04T14:52:03.002Z",
         "profileUpdatedAt": "2026-12-03T16:32:34.344Z"
       },

@@ -9,6 +9,7 @@ export async function GET(req: NextRequest) {
   try {
     const auth = requireAuth(req);
     if (auth.errorResponse) return auth.errorResponse;
+    await erpStore.waitForReady();
     if (erpStore.isZeroState()) {
       return NextResponse.json({
         success: true,

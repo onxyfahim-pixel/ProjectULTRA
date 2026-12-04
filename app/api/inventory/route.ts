@@ -6,6 +6,7 @@ import { requireAuth } from '@/lib/auth/server-auth';
 export async function GET(req: NextRequest) {
   const auth = requireAuth(req);
   if (auth.errorResponse) return auth.errorResponse;
+  await erpStore.waitForReady();
   const items = erpStore.getInventory();
   return NextResponse.json({ success: true, items });
 }

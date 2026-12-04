@@ -29,6 +29,7 @@ export async function GET(
     const auth = requireAuth(req);
     if (auth.errorResponse) return auth.errorResponse;
     const user = auth.user;
+    await erpStore.waitForReady();
 
     const { key } = await params;
     if (RESTRICTED_ADMIN_MODULE_KEYS.has(key) && !isAdminRole(user.role) && !user.isSuperAdmin) {
