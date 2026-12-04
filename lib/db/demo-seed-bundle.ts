@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import {
   InventoryItem,
   InspectionRecord,
@@ -5,7 +7,28 @@ import {
   AuditLog,
 } from '@/lib/types/erp';
 import { BuyerOrder } from '@/lib/types/modules';
-import demoSnapshot from './demo-seed-snapshot.json';
+
+let cachedDemoSnapshotRaw: string | null = null;
+
+function loadDemoSnapshot(): Partial<FullDemoDataset> {
+  if (cachedDemoSnapshotRaw === null) {
+    try {
+      const snapshotPath = path.join(process.cwd(), 'lib', 'db', 'demo-seed-snapshot.json');
+      if (fs.existsSync(snapshotPath)) {
+        cachedDemoSnapshotRaw = fs.readFileSync(snapshotPath, 'utf8');
+      } else {
+        cachedDemoSnapshotRaw = '{}';
+      }
+    } catch {
+      cachedDemoSnapshotRaw = '{}';
+    }
+  }
+  try {
+    return JSON.parse(cachedDemoSnapshotRaw) as Partial<FullDemoDataset>;
+  } catch {
+    return {};
+  }
+}
 
 export interface FullDemoDataset {
   buyerOrders: BuyerOrder[];
@@ -70,7 +93,7 @@ const EMPTY_MODULES_TEMPLATE: Record<string, any> = {
  * All records are standard operational entries — fully editable and deletable by users.
  */
 export function buildFullDemoDataset(): FullDemoDataset {
-  const cloned = JSON.parse(JSON.stringify(demoSnapshot)) as Partial<FullDemoDataset>;
+  const cloned = loadDemoSnapshot();
   const mergedModulesData: Record<string, any> = {
     ...JSON.parse(JSON.stringify(EMPTY_MODULES_TEMPLATE)),
     ...(cloned.modulesData || {}),
