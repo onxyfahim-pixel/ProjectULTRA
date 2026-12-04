@@ -1,39 +1,9 @@
 import type { Metadata, Viewport } from 'next';
-import {
-  Inter,
-  Roboto,
-  Outfit,
-  Plus_Jakarta_Sans,
-  Poppins,
-  DM_Sans,
-  Space_Grotesk,
-  JetBrains_Mono,
-  Hind_Siliguri,
-} from 'next/font/google';
 import './globals.css'; // Global styles
 import { ErpFeedbackProvider } from '@/components/ui/ErpFeedbackProvider';
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
-const roboto = Roboto({ subsets: ['latin'], weight: ['400', '500', '700'], variable: '--font-roboto', display: 'swap' });
-const outfit = Outfit({ subsets: ['latin'], variable: '--font-outfit', display: 'swap' });
-const jakarta = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-jakarta', display: 'swap' });
-const poppins = Poppins({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'], variable: '--font-poppins', display: 'swap' });
-const dmSans = DM_Sans({ subsets: ['latin'], variable: '--font-dm-sans', display: 'swap' });
-const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], variable: '--font-space-grotesk', display: 'swap' });
-const jetbrainsMono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-jetbrains-mono', display: 'swap' });
-const hindSiliguri = Hind_Siliguri({ subsets: ['bengali', 'latin'], weight: ['400', '500', '600', '700'], variable: '--font-hind-siliguri', display: 'swap' });
-
-const fontVariables = [
-  inter.variable,
-  roboto.variable,
-  outfit.variable,
-  jakarta.variable,
-  poppins.variable,
-  dmSans.variable,
-  spaceGrotesk.variable,
-  jetbrainsMono.variable,
-  hindSiliguri.variable,
-].join(' ');
+const GOOGLE_FONTS_STYLESHEET =
+  'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700;800&family=Roboto:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap';
 
 export const viewport: Viewport = {
   themeColor: [
@@ -71,7 +41,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={fontVariables} data-ui-size="roomy" data-font="inter" suppressHydrationWarning>
+    <html lang="en" data-ui-size="roomy" data-font="inter" suppressHydrationWarning>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link rel="stylesheet" href={GOOGLE_FONTS_STYLESHEET} />
+      </head>
       <body className="bg-slate-50 text-slate-900 antialiased" suppressHydrationWarning>
         <ErpFeedbackProvider>
           {children}

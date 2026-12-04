@@ -67,6 +67,15 @@
    ======================================================== */
 
 :root {
+  --font-inter: 'Inter';
+  --font-roboto: 'Roboto';
+  --font-outfit: 'Outfit';
+  --font-jakarta: 'Plus Jakarta Sans';
+  --font-poppins: 'Poppins';
+  --font-dm-sans: 'DM Sans';
+  --font-space-grotesk: 'Space Grotesk';
+  --font-jetbrains-mono: 'JetBrains Mono';
+  --font-hind-siliguri: 'Hind Siliguri';
   --erp-accent: #2563eb;
   --erp-accent-hover: #1d4ed8;
   --erp-accent-light: #eff6ff;
