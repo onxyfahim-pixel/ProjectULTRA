@@ -21,7 +21,7 @@ const nextConfig: NextConfig = {
   },
   output: (process.env.NETLIFY || process.env.VERCEL) ? undefined : (process.env.NODE_ENV === 'production' ? 'standalone' : undefined),
   outputFileTracingIncludes: {
-    '/api/**': ['./lib/db/demo-seed-snapshot.json'],
+    '/**': ['./lib/db/demo-seed-snapshot.json'],
   },
   transpilePackages: ['motion'],
   webpack: (config, {dev}) => {

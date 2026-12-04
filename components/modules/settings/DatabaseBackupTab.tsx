@@ -38,7 +38,6 @@ import { useErpAuth } from '@/hooks/use-erp-auth';
 import { getClientAuthHeaders } from '@/lib/auth/client-auth';
 import { useErpFeedback } from '@/components/ui/ErpFeedbackProvider';
 import { clearBrowserErpDataCaches } from '@/lib/db/client-reset-utils';
-import { FirebaseSyncPanel } from './FirebaseSyncPanel';
 
 interface BackupFile {
   fileName: string;
@@ -664,9 +663,6 @@ export function DatabaseBackupTab() {
           </button>
         </div>
       )}
-
-      {/* Firebase Firestore Cloud Database Sync (Per-Record Sync for Netlify & Multi-Device) */}
-      <FirebaseSyncPanel onAfterPull={fetchDatabaseStatus} />
 
       {/* Main 2-Column Section: Left = Easy Setup Configuration, Right = Live Telemetry & Table Health */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

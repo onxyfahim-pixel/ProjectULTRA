@@ -27,8 +27,13 @@ export interface CentralErpData {
   attachments?: AttachmentRecord[];
 }
 
-// Data directory on the host PC
-const DATA_DIR = path.join(process.cwd(), 'data');
+// Data directory: local host PC `data/` folder, or writable `/tmp` on serverless (Netlify/Vercel/Lambda)
+const IS_SERVERLESS = Boolean(
+  process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.VERCEL
+);
+const DATA_DIR = IS_SERVERLESS
+  ? path.join('/tmp', 'garments-erp-data')
+  : path.join(process.cwd(), 'data');
 const DATA_FILE = path.join(DATA_DIR, 'erp-central-store.json');
 
 export class CentralStorageManager {

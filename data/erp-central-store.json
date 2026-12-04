@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "lastSavedAt": "2026-12-04T15:48:28.886Z",
+  "lastSavedAt": "2026-12-04T16:10:45.908Z",
   "hostSystem": "Garments QMS ERP Host Center (MySQL Dual-Engine)",
   "inventory": [
     {
@@ -35149,8 +35149,8 @@
         "isActive": true,
         "isSuperAdmin": true,
         "createdAt": "2026-01-01T00:00:00.000Z",
-        "lastActiveAt": "2026-12-04T15:48:28.885Z",
-        "lastLoginAt": "2026-12-04T14:52:03.002Z",
+        "lastActiveAt": "2026-12-04T16:10:45.904Z",
+        "lastLoginAt": "2026-12-04T16:10:45.904Z",
         "profileUpdatedAt": "2026-12-03T16:32:34.344Z"
       },
       {
@@ -39734,6 +39734,20 @@
       "version": 1
     },
     "erp_active_sessions": [
+      {
+        "id": "ef8fd400-2581-469e-a2e2-00ebe46475ac",
+        "userId": "usr_admin",
+        "username": "admin",
+        "userName": "Mohammad Fahim",
+        "role": "Super Admin",
+        "device": "Windows Workstation",
+        "deviceType": "desktop",
+        "ipAddress": "127.0.0.1",
+        "location": "Host PC Console",
+        "loginTime": "2026-12-04T16:10:45.908Z",
+        "lastActiveAt": "2026-12-04T16:10:45.908Z",
+        "revoked": false
+      },
       {
         "id": "aff442f5-f01d-40d1-9e34-057c65219250",
         "userId": "usr_admin",

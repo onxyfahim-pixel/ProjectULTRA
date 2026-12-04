@@ -13,9 +13,20 @@ let cachedDemoSnapshotRaw: string | null = null;
 function loadDemoSnapshot(): Partial<FullDemoDataset> {
   if (cachedDemoSnapshotRaw === null) {
     try {
-      const snapshotPath = path.join(process.cwd(), 'lib', 'db', 'demo-seed-snapshot.json');
-      if (fs.existsSync(snapshotPath)) {
-        cachedDemoSnapshotRaw = fs.readFileSync(snapshotPath, 'utf8');
+      const candidates = [
+        path.join(process.cwd(), 'lib', 'db', 'demo-seed-snapshot.json'),
+        path.resolve(__dirname, 'demo-seed-snapshot.json'),
+        path.join(process.cwd(), '.next', 'server', 'lib', 'db', 'demo-seed-snapshot.json'),
+      ];
+      const found = candidates.find((p) => {
+        try {
+          return fs.existsSync(p);
+        } catch {
+          return false;
+        }
+      });
+      if (found) {
+        cachedDemoSnapshotRaw = fs.readFileSync(found, 'utf8');
       } else {
         cachedDemoSnapshotRaw = '{}';
       }
