@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { SopItem } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
@@ -77,6 +78,7 @@ export function exportSopRegisterPdf(
     signatureMode?: PdfSignatureMode;
   }
 ): void {
+  sops = guardLargePdfExport(sops, 'Sop', 'sop');
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
     erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
@@ -341,7 +343,7 @@ export function exportSopRegisterPdf(
 
         <!-- Footer Strip -->
         <div class="footer-strip">
-          <div>Doc Code: <strong>${docCode}</strong> • Standard: ISO 9001:2015 Clause 7.5.3 Control of Documented Information</div>
+          <div>Doc Code: <strong>${docCode}</strong> • Standard: ISO 9001:2026 Clause 7.5.3 Control of Documented Information</div>
           <div>Printed: ${new Date().toLocaleString()} • Page 1 of 1</div>
         </div>
 
@@ -365,6 +367,7 @@ export function exportSopRegisterPdf(
  * Export Global SOPs Excel (.xls)
  */
 export function exportSopRegisterExcel(sops: SopItem[]): void {
+  if (guardLargeExcelExport(sops, 'Sop', 'sop')) return;
   const pdfSettings = loadPdfHeaderSettings();
   const docCode = `${pdfSettings.docCodePrefix || 'VAL'}-${pdfSettings.recordDocCodes?.sopRegister || 'SOP-REG'}`;
   const fileName = `SOP_Master_Register_${new Date().toISOString().slice(0, 10)}.xls`;
@@ -430,7 +433,7 @@ export function exportSopRegisterExcel(sops: SopItem[]): void {
           </tr>
           <tr>
             <td colspan="15" style="font-size: 9pt; color: #64748b;">
-              Doc Code: ${docCode} | Export Date: ${new Date().toISOString().slice(0, 10)} | Standard: ISO 9001:2015 Clause 7.5
+              Doc Code: ${docCode} | Export Date: ${new Date().toISOString().slice(0, 10)} | Standard: ISO 9001:2026 Clause 7.5
             </td>
           </tr>
           <tr><td colspan="15"></td></tr>

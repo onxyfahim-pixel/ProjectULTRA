@@ -265,7 +265,7 @@ export function DocumentControlDetailsPage({
               </span>
             </div>
             <div>
-              <span className="text-[11px] text-slate-500 block">ISO 9001:2015 Clause</span>
+              <span className="text-[11px] text-slate-500 block">ISO 9001:2026 Clause</span>
               <span className="font-mono text-slate-700 mt-0.5 block">
                 {doc.isoClause || 'Clause 7.5.3 (Control of Documented Information)'}
               </span>
@@ -358,7 +358,7 @@ export function DocumentControlDetailsPage({
                 Quality Objective &amp; Purpose
               </span>
               <p className="mt-1 text-slate-700 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-100">
-                {doc.purpose || 'Establishes documented procedures and operational quality guidelines in full compliance with ISO 9001:2015 Clause 7.5.'}
+                {doc.purpose || 'Establishes documented procedures and operational quality guidelines in full compliance with ISO 9001:2026 Clause 7.5.'}
               </p>
             </div>
             <div>

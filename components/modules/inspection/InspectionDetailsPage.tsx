@@ -798,8 +798,8 @@ export function InspectionDetailsPage({
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
                       <div className="text-[10px] text-slate-400 font-semibold uppercase">Inspection Location</div>
-                      <div className="font-bold text-slate-800 mt-0.5">{record.factoryUnit || 'Unit 01 (Dhaka Complex)'}</div>
-                      <div className="text-[10px] text-slate-500 mt-0.5">{record.sewingLine || 'Main Assembly Line'}</div>
+                      <div className="font-bold text-slate-800 mt-0.5">{record.factoryUnit || '—'}</div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">{record.sewingLine || '—'}</div>
                     </div>
 
                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
@@ -1813,7 +1813,7 @@ export function InspectionDetailsPage({
                     <div className="text-sm font-bold text-slate-900">
                       {record.representativeName || 'Factory Representative'}
                     </div>
-                    <div className="text-xs text-slate-500">Factory: {record.factoryUnit || 'Unit 01 Production Floor'}</div>
+                    <div className="text-xs text-slate-500">Factory: {record.factoryUnit || 'Not Specified'}</div>
                     <div className="text-[11px] text-slate-400">Date: {new Date(record.createdAt).toLocaleDateString()}</div>
                   </div>
                 </div>

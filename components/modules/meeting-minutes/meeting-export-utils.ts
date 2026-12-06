@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { MeetingMinutesItem, MeetingStatus } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
@@ -84,6 +85,7 @@ export function exportMeetingRegisterPdf(
   meetings: MeetingMinutesItem[],
   scopeLabel: string = 'All Meetings'
 ): void {
+  meetings = guardLargePdfExport(meetings, 'Meeting Minutes', 'meeting_minutes');
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
     erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
@@ -348,7 +350,7 @@ export function exportMeetingRegisterPdf(
 
         <!-- Footer Strip -->
         <div class="footer-strip">
-          <div>Doc Code: <strong>${docCode}</strong> • ISO 9001:2015 Clause 9.3 Management Review Records</div>
+          <div>Doc Code: <strong>${docCode}</strong> • ISO 9001:2026 Clause 9.3 Management Review Records</div>
           <div>Printed: ${new Date().toLocaleString()} • Page 1 of 1</div>
         </div>
 
@@ -372,6 +374,7 @@ export function exportMeetingRegisterPdf(
  * Export Global Meeting Minutes Excel (.xls)
  */
 export function exportMeetingRegisterExcel(meetings: MeetingMinutesItem[]): void {
+  if (guardLargeExcelExport(meetings, 'Meeting Minutes', 'meeting_minutes')) return;
   const pdfSettings = loadPdfHeaderSettings();
   const docCode = `${pdfSettings.docCodePrefix || 'VAL'}-${pdfSettings.recordDocCodes?.meetingMinutesRegister || 'MOM-REG'}`;
   const fileName = `MOM_Master_Register_${new Date().toISOString().slice(0, 10)}.xls`;
@@ -438,7 +441,7 @@ export function exportMeetingRegisterExcel(meetings: MeetingMinutesItem[]): void
           </tr>
           <tr>
             <td colspan="16" style="font-size: 9pt; color: #64748b;">
-              Doc Code: ${docCode} | Export Date: ${new Date().toISOString().slice(0, 10)} | Standard: ISO 9001:2015 Clause 9.3
+              Doc Code: ${docCode} | Export Date: ${new Date().toISOString().slice(0, 10)} | Standard: ISO 9001:2026 Clause 9.3
             </td>
           </tr>
           <tr><td colspan="16"></td></tr>

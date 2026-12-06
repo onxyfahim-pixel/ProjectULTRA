@@ -546,7 +546,7 @@ export function TrainingEvaluationPage({
             className="mt-0.5 rounded text-blue-600 focus:ring-0"
           />
           <div className="text-xs text-blue-950">
-            <span className="font-bold block">ISO 9001:2015 Clause 7.2 Competency Sign-Off</span>
+            <span className="font-bold block">ISO 9001:2026 Clause 7.2 Competency Sign-Off</span>
             <p className="text-blue-900 text-[11px] leading-relaxed mt-0.5">
               I formally certify that the above personnel have completed the mandatory curriculum, achieved passing scores in theoretical and practical assessments, and are authorized to execute their designated quality roles on active export manufacturing lines.
             </p>

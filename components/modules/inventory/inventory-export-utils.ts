@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { InventoryItem, ReceiveRecord, IssueRecord } from '@/lib/types/erp';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
@@ -120,6 +121,7 @@ export function exportStockSummaryPdf(
   scopeLabel: string = 'All Records',
   options?: ExportPdfOptions
 ): void {
+  items = guardLargePdfExport(items, 'Inventory', 'inventory');
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
@@ -296,6 +298,7 @@ export function exportStockSummaryExcel(
   fileName: string = 'Stock_Ledger_Export',
   scopeLabel: string = 'All Records'
 ): void {
+  if (guardLargeExcelExport(items, 'Inventory', 'inventory')) return;
   try {
     const pdfSettings = loadPdfHeaderSettings();
     const company = pdfSettings.companyName || 'Valiant Garments Manufacturing Ltd.';
@@ -790,6 +793,7 @@ export function exportReceiveSummaryPdf(
   scopeLabel: string = 'All Records',
   options?: ExportPdfOptions
 ): void {
+  records = guardLargePdfExport(records, 'Inventory', 'inventory');
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
@@ -972,6 +976,7 @@ export function exportReceiveSummaryExcel(
   fileName: string = 'GRN_Receive_Register_Export',
   scopeLabel: string = 'All Records'
 ): void {
+  if (guardLargeExcelExport(records, 'Inventory', 'inventory')) return;
   try {
     const pdfSettings = loadPdfHeaderSettings();
     const company = pdfSettings.companyName || 'Valiant Garments Manufacturing Ltd.';
@@ -1413,6 +1418,7 @@ export function exportIssueSummaryPdf(
   scopeLabel: string = 'All Records',
   options?: ExportPdfOptions
 ): void {
+  records = guardLargePdfExport(records, 'Inventory', 'inventory');
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
@@ -1585,6 +1591,7 @@ export function exportIssueSummaryExcel(
   fileName: string = 'SIV_Issue_Register_Export',
   scopeLabel: string = 'All Records'
 ): void {
+  if (guardLargeExcelExport(records, 'Inventory', 'inventory')) return;
   try {
     const pdfSettings = loadPdfHeaderSettings();
     const company = pdfSettings.companyName || 'Valiant Garments Manufacturing Ltd.';

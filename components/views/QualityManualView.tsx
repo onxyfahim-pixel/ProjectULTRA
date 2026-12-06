@@ -270,7 +270,11 @@ export function QualityManualView() {
             {item.clauseReference}
           </span>
           <div className="flex items-center gap-1.5 text-[10px] font-mono">
-            {item.isoStandard && <span className="text-slate-400">{item.isoStandard}</span>}
+            {item.isoStandard && (
+              <span className="text-slate-400">
+                {String(item.isoStandard).replace(/9001:2015/g, '9001:2026')}
+              </span>
+            )}
             {(item.subClauses?.length || 0) > 0 && (
               <span className="px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 border border-blue-200 font-bold">
                 {item.subClauses?.length} Sub-Clause{(item.subClauses?.length || 0) > 1 ? 's' : ''}

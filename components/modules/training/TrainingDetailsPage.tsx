@@ -306,7 +306,7 @@ export function TrainingDetailsPage({
             </p>
           </div>
           <span className="font-mono text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200 self-start sm:self-auto">
-            {course.isoClause || 'ISO 9001:2015 Clause 7.2'}
+            {course.isoClause || 'ISO 9001:2026 Clause 7.2'}
           </span>
         </div>
 

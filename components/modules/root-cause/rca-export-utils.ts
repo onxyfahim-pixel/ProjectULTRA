@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { RootCauseCase } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
@@ -76,6 +77,7 @@ export function exportRcaRegisterPdf(
     signatureMode?: PdfSignatureMode;
   }
 ): void {
+  cases = guardLargePdfExport(cases, 'Root Cause', 'root_cause');
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
     erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
@@ -357,6 +359,7 @@ export function exportRcaRegisterExcel(
   cases: RootCauseCase[],
   scopeLabel: string = 'All RCA Cases'
 ): void {
+  if (guardLargeExcelExport(cases, 'Root Cause', 'root_cause')) return;
   const kpis = computeRcaKpis(cases);
   const pdfSettings = loadPdfHeaderSettings();
   const docCode = `${pdfSettings.docCodePrefix || 'VAL'}-${pdfSettings.recordDocCodes?.rcaRegister || 'RCA-REG'}`;

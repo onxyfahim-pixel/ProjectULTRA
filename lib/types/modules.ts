@@ -744,7 +744,7 @@ export interface QualityAudit {
   | '5S'
   | string;
   auditCategory?: AuditCategory;
-  standard: string; // e.g. ISO 9001:2015, HIGG FEM, WRAP, SMETA 4-PILLAR, Buyer QMS
+  standard: string; // e.g. ISO 9001:2026, HIGG FEM, WRAP, SMETA 4-PILLAR, Buyer QMS
   auditorName: string;
   auditorOrganization?: string;
   auditeeDepartment?: string;
@@ -1357,7 +1357,7 @@ export interface QualityManualSection {
   id: string;
   chapterNumber: string;
   title: string;
-  clauseReference: string; // e.g. ISO 9001:2015 Clause 5.2
+  clauseReference: string; // e.g. ISO 9001:2026 Clause 5.2
   subClauses?: QualityManualSubClause[];
   summary: string;
   responsibleDepartment: string;
@@ -1947,15 +1947,29 @@ export interface TexpediaImage {
   highlightDefect?: boolean;
 }
 
+export interface TexpediaViewerRecord {
+  userId: string;
+  name: string;
+  role: string;
+  department?: string;
+  viewedAt: string;
+}
+
 export interface TexpediaComment {
   id: string;
+  authorId?: string;
   authorName: string;
   authorRole: string;
+  authorEmail?: string;
   authorAvatar?: string;
   department: string;
   timestamp: string;
+  editedAt?: string;
   content: string;
+  parentId?: string;
   likesCount?: number;
+  likedByUserIds?: string[];
+  isAcceptedAnswer?: boolean;
 }
 
 export interface TexpediaPost {
@@ -1967,20 +1981,30 @@ export interface TexpediaPost {
   content: string;
   summary?: string;
   author: {
+    userId?: string;
     name: string;
+    email?: string;
     role: string;
+    designation?: string;
     department: string;
     avatarUrl?: string;
     badges?: string[];
   };
   images: TexpediaImage[];
   upvotesCount: number;
+  upvotedByUserIds?: string[];
   hasUpvoted?: boolean;
+  bookmarkedByUserIds?: string[];
   isBookmarked?: boolean;
   isVerifiedSolution?: boolean;
+  verifiedBy?: string;
+  verifiedAt?: string;
+  isPinned?: boolean;
   viewsCount: number;
+  viewedByUsers?: TexpediaViewerRecord[];
   createdAt: string;
   updatedAt?: string;
+  editedBy?: string;
   comments: TexpediaComment[];
 }
 

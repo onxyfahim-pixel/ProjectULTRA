@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { KpiMetric } from '@/lib/types/modules';
 import {
   loadPdfHeaderSettings,
@@ -65,6 +66,7 @@ export function exportKpiSummaryPdf(
   scopeLabel: string = 'All Records',
   options?: ExportPdfOptions
 ): void {
+  kpis = guardLargePdfExport(kpis, 'Kpi Management', 'kpi_management');
   try {
     const pdfSettings = loadPdfHeaderSettings();
     const metrics = computeKpiReportKpis(kpis);
@@ -388,6 +390,7 @@ export function exportKpiSummaryPdf(
 }
 
 export function exportKpiSummaryExcel(kpis: KpiMetric[], scopeLabel: string = 'All Records'): void {
+  if (guardLargeExcelExport(kpis, 'Kpi Management', 'kpi_management')) return;
   try {
     const dateStr = new Date().toISOString().split('T')[0];
 

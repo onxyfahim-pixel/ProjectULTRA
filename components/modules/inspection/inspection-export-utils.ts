@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { InspectionRecord } from '@/lib/types/erp';
 import {
   loadPdfHeaderSettings,
@@ -130,6 +131,7 @@ export function exportInspectionSummaryPdf(
   scopeLabel: string = 'All Records',
   options?: ExportPdfOptions
 ): void {
+  records = guardLargePdfExport(records, 'Inspection', 'inspection');
   try {
     const pdfSettings = loadPdfHeaderSettings();
     const config = getModuleExportConfig(pdfSettings, 'inspection', 'register');
@@ -370,6 +372,7 @@ export function exportInspectionSummaryExcel(
   records: InspectionRecord[],
   scopeLabel: string = 'All Records'
 ): void {
+  if (guardLargeExcelExport(records, 'Inspection', 'inspection')) return;
   try {
     const kpis = computeInspectionKpis(records);
     const dateStr = new Date().toISOString().split('T')[0];

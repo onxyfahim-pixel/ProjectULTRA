@@ -115,7 +115,7 @@ export function CommunicationExportModal({
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
-                Generate official ISO 9001:2015 Clause 7.4 internal communication records
+                Generate official ISO 9001:2026 Clause 7.4 internal communication records
               </p>
             </div>
           </div>

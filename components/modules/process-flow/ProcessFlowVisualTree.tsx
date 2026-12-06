@@ -731,7 +731,7 @@ export function ProcessFlowVisualTree({
                 isDark ? 'text-slate-400' : 'text-slate-500'
               }`}
             >
-              Doc Ref: {activeFlow.flowCode} • Quality Standard: ISO 9001:2015 Clause 8.1 / 8.5
+              Doc Ref: {activeFlow.flowCode} • Quality Standard: ISO 9001:2026 Clause 8.1 / 8.5
             </div>
           </div>
 

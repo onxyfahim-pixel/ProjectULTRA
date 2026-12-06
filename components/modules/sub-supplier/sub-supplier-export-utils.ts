@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { SubSupplier } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
@@ -96,6 +97,7 @@ export function exportSubSupplierSummaryPdf(
     signatureMode?: PdfSignatureMode;
   }
 ): void {
+  suppliers = guardLargePdfExport(suppliers, 'Sub Supplier', 'sub_supplier');
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
@@ -355,6 +357,7 @@ export function exportSubSupplierSummaryExcel(
   suppliers: SubSupplier[],
   fileName: string = 'Sub_Supplier_Master_Register'
 ): void {
+  if (guardLargeExcelExport(suppliers, 'Sub Supplier', 'sub_supplier')) return;
   try {
     const pdfSettings = loadPdfHeaderSettings();
     const docCode = `${pdfSettings.docCodePrefix || 'VAL'}-${pdfSettings.recordDocCodes?.supplierRegister || 'SUP-REG'}`;
@@ -743,7 +746,7 @@ export function exportSingleSupplierPdf(
         <div class="chips-container">
           ${(supplier.certifications && supplier.certifications.length > 0
             ? supplier.certifications
-            : ['OEKO-TEX Standard 100', 'GOTS Organic', 'ISO 9001:2015', 'ZDHC Level 3', 'GRS Global Recycled']
+            : ['OEKO-TEX Standard 100', 'GOTS Organic', 'ISO 9001:2026', 'ZDHC Level 3', 'GRS Global Recycled']
           )
             .map((cert) => `<div class="chip">✓ ${cert}</div>`)
             .join('')}

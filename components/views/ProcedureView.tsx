@@ -456,7 +456,7 @@ export function ProcedureView() {
                 />
                 <StatCard
                   title="Approval Governance"
-                  value="ISO 9001:2015"
+                  value="ISO 9001:2026"
                   subtitle="MD & QMS Executed"
                   icon={CheckCircle2}
                   tone="emerald"

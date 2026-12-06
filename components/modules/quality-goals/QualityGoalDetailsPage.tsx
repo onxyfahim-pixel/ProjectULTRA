@@ -809,7 +809,7 @@ export function QualityGoalDetailsPage({
 
             <div className="p-3 bg-blue-50/50 rounded-xl border border-blue-100 space-y-1.5 text-xs text-blue-900">
               <span className="font-bold flex items-center gap-1">
-                <ShieldCheck className="w-4 h-4 text-blue-600" /> ISO 9001:2015 Clause 6.2 Compliance
+                <ShieldCheck className="w-4 h-4 text-blue-600" /> ISO 9001:2026 Clause 6.2 Compliance
               </span>
               <p className="text-[11px] text-blue-800 leading-snug">
                 Quality objectives must be consistent with the Quality Policy, measurable, monitored, communicated, and updated as appropriate.

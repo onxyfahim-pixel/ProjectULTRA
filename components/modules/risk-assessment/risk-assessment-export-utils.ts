@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { RiskFmeaItem, RiskSectionItem, RiskSectionType } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
@@ -252,6 +253,7 @@ export function exportRiskSummaryPdf(
     signatureMode?: PdfSignatureMode;
   }
 ): void {
+  records = guardLargePdfExport(records, 'Risk Assessment', 'risk_assessment');
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
@@ -504,6 +506,7 @@ export function exportRiskSummaryExcel(
   records: RiskFmeaItem[],
   fileName: string = 'Risk_Assessment_FMEA_Register'
 ): void {
+  if (guardLargeExcelExport(records, 'Risk Assessment', 'risk_assessment')) return;
   try {
     const pdfSettings = loadPdfHeaderSettings();
     const docCode = `${pdfSettings.docCodePrefix || 'VAL'}-${pdfSettings.recordDocCodes?.riskRegister || 'RSK-REG'}`;
@@ -1243,7 +1246,7 @@ export function exportSingleRiskExcel(
           </tr>
           <tr>
             <td colspan="6" style="font-size: 11px; color: #475569; padding-bottom: 12px;">
-              Doc Code: ${docCode} | FMEA Ref: ${record.fmeaCode} | Date: ${record.assessmentDate || new Date().toLocaleDateString()} | ISO 9001:2015 & AIAG / VDA Standard
+              Doc Code: ${docCode} | FMEA Ref: ${record.fmeaCode} | Date: ${record.assessmentDate || new Date().toLocaleDateString()} | ISO 9001:2026 & AIAG / VDA Standard
             </td>
           </tr>
 

@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { AnnualTrainingScheduleItem } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
@@ -69,6 +70,7 @@ export function exportTrainingCalendarPdf(
   allScheduleItems: AnnualTrainingScheduleItem[],
   options?: TrainingCalendarExportOptions
 ): void {
+  allScheduleItems = guardLargePdfExport(allScheduleItems, 'Training', 'training');
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
     erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
@@ -612,6 +614,7 @@ export function exportTrainingCalendarExcel(
   allScheduleItems: AnnualTrainingScheduleItem[],
   options?: TrainingCalendarExportOptions
 ): void {
+  if (guardLargeExcelExport(allScheduleItems, 'Training', 'training')) return;
   const filteredItems = filterScheduleForExport(allScheduleItems, options);
   const year = options?.year || 2026;
 

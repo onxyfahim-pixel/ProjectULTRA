@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { QualityAudit, AuditChecklistItem } from '@/lib/types/modules';
 import {
   loadPdfHeaderSettings,
@@ -115,6 +116,7 @@ export function exportAuditSummaryPdf(
   scopeLabel: string = 'All Records',
   options?: ExportPdfOptions
 ): void {
+  audits = guardLargePdfExport(audits, 'Audit', 'audit');
   try {
     const pdfSettings = loadPdfHeaderSettings();
     const exportConfig = getModuleExportConfig(pdfSettings, 'audit', 'register');
@@ -404,6 +406,7 @@ export function exportAuditSummaryExcel(
   audits: QualityAudit[],
   scopeLabel: string = 'All Records'
 ): void {
+  if (guardLargeExcelExport(audits, 'Audit', 'audit')) return;
   try {
     const kpis = computeAuditKpis(audits);
     const dateStr = new Date().toISOString().split('T')[0];

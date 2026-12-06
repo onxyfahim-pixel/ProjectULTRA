@@ -19,6 +19,7 @@ import {
   RotateCcw,
   ChevronDown,
   Sliders,
+  BarChart3,
 } from 'lucide-react';
 import {
   useAppearance,
@@ -32,6 +33,10 @@ import {
   FontFamily,
   FontSizeOption,
   ThemeMode,
+  DashboardTemplate,
+  DashboardCardStyle,
+  DashboardChartStyle,
+  DASHBOARD_TEMPLATE_PRESETS,
   UI_SIZE_PRESETS,
   FONT_FAMILY_STACKS,
   FONT_SIZE_PRESETS,
@@ -40,8 +45,13 @@ import {
   PAGE_BG_PRESETS,
   isDarkBackgroundColor,
 } from '@/hooks/use-appearance';
+import {
+  getDashboardDesignTheme,
+  STRIPE_OVERLAY_STYLE,
+} from '@/lib/utils/dashboard-design-presets';
 
 type AppearanceSectionId =
+  | 'dashboard_templates'
   | 'theme_colors'
   | 'backgrounds'
   | 'ui_style'
@@ -186,7 +196,42 @@ export function AppearanceTab() {
     { id: 'mono', name: 'JetBrains Mono', sample: 'Tabular monospace for barcodes & lots', specimen: 'LOT-2026-0918 [OK]' },
   ];
 
+  const dashboardCardStyleOptions: {
+    id: DashboardCardStyle;
+    name: string;
+    description: string;
+  }[] = [
+    { id: 'pastel_tint', name: 'Soft Pastel Tint', description: 'Gentle color-washed KPI tiles (Default)' },
+    { id: 'white_top_accent', name: 'Top Accent Bar', description: 'Crisp white cards with 3px colored top rule' },
+    { id: 'white_left_stripe', name: 'Left Color Stripe', description: 'Industrial 4px left stripe + mono figures' },
+    { id: 'solid_gradient', name: 'Vivid Full Gradient', description: 'Rich full-color gradient cards & white text' },
+    { id: 'outline_minimal', name: 'Minimal Outline', description: 'Ultra-clean hairline borders & soft icon chips' },
+  ];
+
+  const dashboardChartStyleOptions: {
+    id: DashboardChartStyle;
+    name: string;
+    description: string;
+  }[] = [
+    { id: 'gradient_rounded', name: 'Smooth Gradient Bars', description: 'Rounded top bars with animated light sheen' },
+    { id: 'pill_capsule', name: 'Pill Capsule Bars', description: 'Full curved pill bars with vibrant gradients' },
+    { id: 'sharp_striped', name: 'Industrial Striped', description: 'Sharp flat-top bars with diagonal engineering hatch' },
+    { id: 'neon_glow', name: 'Neon Telemetry Glow', description: 'High-contrast luminous glow bars & vivid lines' },
+    { id: 'minimal_monochrome', name: 'Minimal Monochrome', description: 'Editorial slate & single-accent flat bars' },
+  ];
+
   // Live summary labels for collapsed cards
+  const activeDashboardTemplateName =
+    DASHBOARD_TEMPLATE_PRESETS.find((t) => t.id === appearance.dashboardTemplate)?.name || 'Classic Executive';
+  const activeDashboardCardName =
+    dashboardCardStyleOptions.find((c) => c.id === appearance.dashboardCardStyle)?.name || 'Soft Pastel Tint';
+  const activeDashboardChartName =
+    dashboardChartStyleOptions.find((c) => c.id === appearance.dashboardChartStyle)?.name || 'Smooth Gradient';
+  const liveDashPreview = getDashboardDesignTheme(
+    appearance.dashboardTemplate,
+    appearance.dashboardCardStyle,
+    appearance.dashboardChartStyle
+  );
   const activeAccentName = accents.find((a) => a.id === appearance.accentColor)?.name || 'Blue';
   const activeStyleName = overallStyles.find((s) => s.id === appearance.overallStyle)?.name || 'Clean';
   const activeScalePct = appearance.customScalePercent ?? UI_SIZE_PRESETS[appearance.overallSize]?.percent ?? 108;
@@ -311,8 +356,285 @@ export function AppearanceTab() {
         </div>
       </div>
 
-      {/* 6 ORGANIZED COLLAPSIBLE APPEARANCE CATEGORIES */}
+      {/* ORGANIZED COLLAPSIBLE APPEARANCE CATEGORIES */}
       <div className="space-y-3">
+        {/* 0. DASHBOARD DESIGN TEMPLATES (CARDS, CHARTS & BARS — DATA UNCHANGED) */}
+        <SectionShell
+          id="dashboard_templates"
+          icon={BarChart3}
+          iconBg="bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400"
+          title="Dashboard Design Templates (Cards, Charts & Bars)"
+          subtitle="Switch overall Dashboard layout theme, KPI card style, and bar/chart design — live data stays 100% identical"
+          summaryPill={`${activeDashboardTemplateName} • ${activeDashboardChartName.split(' ')[0]}`}
+        >
+          {/* Live Miniature Preview of Current Dashboard Selection */}
+          <div className={`rounded-xl border border-slate-200 dark:border-slate-800 p-3 space-y-2.5 ${liveDashPreview.canvasBg}`}>
+            <div className="flex items-center justify-between gap-2">
+              <span className={`text-[11px] font-extrabold uppercase tracking-wider ${liveDashPreview.isDarkSurface ? 'text-cyan-300' : 'text-slate-500 dark:text-slate-400'}`}>
+                Live Dashboard Template Preview
+              </span>
+              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${liveDashPreview.isDarkSurface ? 'bg-slate-800 text-slate-200 border border-slate-700' : 'bg-white/90 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'}`}>
+                {activeDashboardTemplateName} · {activeDashboardCardName} · {activeDashboardChartName}
+              </span>
+            </div>
+
+            {/* Mini 3 KPI Cards */}
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { tone: 'blue' as const, label: 'Order Qty', val: '125,000' },
+                  { tone: 'emerald' as const, label: 'Sewing Out', val: '18,450' },
+                  { tone: 'purple' as const, label: 'Finishing', val: '16,920' },
+                ]
+              ).map((k) => {
+                const kc = liveDashPreview.getKpiCard(k.tone);
+                return (
+                  <div key={k.label} className={`${kc.card} !p-2 !gap-1 pointer-events-none`}>
+                    <div className="flex items-center gap-1.5">
+                      <span className={`${kc.iconBox} !w-5 !h-5 !rounded-md text-[9px] font-bold`}>●</span>
+                      <span className={`${kc.title} !text-[10px]`}>{k.label}</span>
+                    </div>
+                    <div className={`${kc.value} !text-xs`}>{k.val}</div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Mini Bar Chart + Defect Progress Bars */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className={`${liveDashPreview.panelClass} p-2.5 space-y-1.5`}>
+                <div className={`text-[10px] font-extrabold ${liveDashPreview.panelTitleClass}`}>
+                  Hourly Production Bars
+                </div>
+                <div className="h-12 flex items-end justify-between gap-2 px-1">
+                  {[
+                    [78, 62],
+                    [92, 80],
+                    [68, 55],
+                    [86, 74],
+                    [95, 82],
+                  ].map(([p, s], idx) => (
+                    <div key={idx} className="flex-1 h-full flex items-end justify-center gap-1">
+                      <div
+                        style={{ height: `${p}%` }}
+                        className={`relative flex-1 max-w-[14px] overflow-hidden ${liveDashPreview.hourlyBarRadius} ${liveDashPreview.hourlyPrimaryBarClass}`}
+                      >
+                        {liveDashPreview.hourlyShowStripes && (
+                          <div className="absolute inset-0 pointer-events-none" style={STRIPE_OVERLAY_STYLE} />
+                        )}
+                      </div>
+                      <div
+                        style={{ height: `${s}%` }}
+                        className={`relative flex-1 max-w-[14px] overflow-hidden ${liveDashPreview.hourlyBarRadius} ${liveDashPreview.hourlySecondaryBarClass}`}
+                      >
+                        {liveDashPreview.hourlyShowStripes && (
+                          <div className="absolute inset-0 pointer-events-none" style={STRIPE_OVERLAY_STYLE} />
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className={`${liveDashPreview.panelClass} p-2.5 space-y-1.5`}>
+                <div className={`text-[10px] font-extrabold ${liveDashPreview.panelTitleClass}`}>
+                  Top Defect Progress Bars
+                </div>
+                <div className="space-y-1.5 pt-0.5">
+                  {[85, 62, 40].map((w, idx) => {
+                    const pal = liveDashPreview.getDefectBarGradient(idx);
+                    return (
+                      <div key={idx} className={liveDashPreview.defectTrackClass}>
+                        <div
+                          style={{ width: `${w}%` }}
+                          className={`relative h-full ${liveDashPreview.defectBarRadius} bg-gradient-to-r ${pal.bar} ${pal.glow}`}
+                        >
+                          {liveDashPreview.defectShowStripes && (
+                            <div className="absolute inset-0 pointer-events-none" style={STRIPE_OVERLAY_STYLE} />
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 1. Overall Dashboard Templates (1-click complete preset) */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                Overall Dashboard Template (Applies Coordinated Cards + Charts + Surface)
+              </label>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {DASHBOARD_TEMPLATE_PRESETS.map((preset) => {
+                const active = appearance.dashboardTemplate === preset.id;
+                const mini = getDashboardDesignTheme(
+                  preset.id,
+                  preset.recommendedCardStyle,
+                  preset.recommendedChartStyle
+                );
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() =>
+                      triggerChange(
+                        {
+                          dashboardTemplate: preset.id,
+                          dashboardCardStyle: preset.recommendedCardStyle,
+                          dashboardChartStyle: preset.recommendedChartStyle,
+                        },
+                        `Dashboard: ${preset.name}`
+                      )
+                    }
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col gap-2 ${
+                      active
+                        ? 'border-blue-600 bg-blue-50/50 dark:bg-blue-950/30 ring-2 ring-blue-500/20'
+                        : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-900'
+                    }`}
+                  >
+                    {/* Visual Mini Thumbnail */}
+                    <div className={`w-full rounded-lg p-2 border border-slate-200/70 dark:border-slate-700/70 space-y-1.5 ${mini.canvasBg}`}>
+                      <div className="grid grid-cols-3 gap-1">
+                        {(['blue', 'emerald', 'amber'] as const).map((tone) => (
+                          <div key={tone} className={`${mini.getKpiCard(tone).card} !p-1 !gap-0.5 !rounded-md h-6`} />
+                        ))}
+                      </div>
+                      <div className={`${mini.panelClass} !rounded-md p-1.5 h-8 flex items-end gap-1`}>
+                        {[65, 90, 50, 82, 70].map((h, i) => (
+                          <div
+                            key={i}
+                            style={{ height: `${h}%` }}
+                            className={`flex-1 ${mini.hourlyBarRadius} ${i % 2 === 0 ? mini.hourlyPrimaryBarClass : mini.hourlySecondaryBarClass}`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                        {preset.name}
+                      </span>
+                      <span className="inline-flex items-center gap-1 shrink-0">
+                        <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                          {preset.badge}
+                        </span>
+                        {active && <CheckCircle2 className="w-4 h-4 text-blue-600" />}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                      {preset.description}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2. Fine-Tune KPI Card Design Independently */}
+          <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
+              KPI Card Design Style (Mix &amp; Match)
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+              {dashboardCardStyleOptions.map((opt) => {
+                const active = appearance.dashboardCardStyle === opt.id;
+                const sample = getDashboardDesignTheme(
+                  appearance.dashboardTemplate,
+                  opt.id,
+                  appearance.dashboardChartStyle
+                ).getKpiCard('blue');
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => triggerChange({ dashboardCardStyle: opt.id }, `KPI Cards: ${opt.name}`)}
+                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer space-y-2 ${
+                      active
+                        ? 'border-blue-600 bg-blue-50/50 dark:bg-blue-950/30 ring-2 ring-blue-500/20'
+                        : 'border-slate-200 dark:border-slate-800 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className={`${sample.card} !p-2 !gap-1 pointer-events-none`}>
+                      <div className="flex items-center gap-1.5">
+                        <span className={`${sample.iconBox} !w-4 !h-4 !rounded-xs`} />
+                        <span className={`${sample.title} !text-[9px]`}>Orders</span>
+                      </div>
+                      <div className={`${sample.value} !text-[11px]`}>48,200</div>
+                    </div>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[11px] font-extrabold text-slate-900 dark:text-white truncate">
+                        {opt.name}
+                      </span>
+                      {active && <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                    </div>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-tight">
+                      {opt.description}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 3. Fine-Tune Chart & Bar Design Independently */}
+          <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
+              Chart &amp; Progress Bar Design (Mix &amp; Match)
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+              {dashboardChartStyleOptions.map((opt) => {
+                const active = appearance.dashboardChartStyle === opt.id;
+                const sample = getDashboardDesignTheme(
+                  appearance.dashboardTemplate,
+                  appearance.dashboardCardStyle,
+                  opt.id
+                );
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => triggerChange({ dashboardChartStyle: opt.id }, `Charts: ${opt.name}`)}
+                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer space-y-2 ${
+                      active
+                        ? 'border-blue-600 bg-blue-50/50 dark:bg-blue-950/30 ring-2 ring-blue-500/20'
+                        : 'border-slate-200 dark:border-slate-800 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className={`h-10 rounded-lg p-1.5 flex items-end gap-1.5 border ${sample.isDarkSurface ? 'bg-slate-950 border-slate-800' : 'bg-slate-50 dark:bg-slate-900 border-slate-200/70 dark:border-slate-800'}`}>
+                      {[55, 85, 65, 95, 72].map((h, i) => (
+                        <div
+                          key={i}
+                          style={{ height: `${h}%` }}
+                          className={`relative flex-1 overflow-hidden ${sample.hourlyBarRadius} ${
+                            i % 2 === 0 ? sample.hourlyPrimaryBarClass : sample.hourlySecondaryBarClass
+                          }`}
+                        >
+                          {sample.hourlyShowStripes && (
+                            <div className="absolute inset-0" style={STRIPE_OVERLAY_STYLE} />
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[11px] font-extrabold text-slate-900 dark:text-white truncate">
+                        {opt.name}
+                      </span>
+                      {active && <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                    </div>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-tight">
+                      {opt.description}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </SectionShell>
+
         {/* 1. THEME & BRAND COLORS */}
         <SectionShell
           id="theme_colors"

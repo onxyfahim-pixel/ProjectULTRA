@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { OrganogramNode } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
@@ -69,6 +70,7 @@ export function exportOrganogramRegisterPdf(
   nodes: OrganogramNode[],
   scopeLabel: string = 'All Organization Roles'
 ): void {
+  nodes = guardLargePdfExport(nodes, 'Organogram', 'organogram');
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
     erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
@@ -296,7 +298,7 @@ export function exportOrganogramRegisterPdf(
           </div>
           <div class="sign-box">
             <div class="sign-title">QMS Management Rep</div>
-            <div class="sign-sub">ISO 9001:2015 Clause 5.3 Audit</div>
+            <div class="sign-sub">ISO 9001:2026 Clause 5.3 Audit</div>
           </div>
           <div class="sign-box">
             <div class="sign-title">Chief Operating Officer</div>
@@ -309,7 +311,7 @@ export function exportOrganogramRegisterPdf(
         </div>
 
         <div class="footer-strip">
-          <span>Document Code: <strong>${docCode}</strong> • Ref: ISO 9001:2015 Clause 5.3</span>
+          <span>Document Code: <strong>${docCode}</strong> • Ref: ISO 9001:2026 Clause 5.3</span>
           <span>Printed On: ${new Date().toLocaleString()}</span>
           <span>Security Classification: INTERNAL ORGANIZATIONAL GOVERNANCE</span>
         </div>
@@ -328,6 +330,7 @@ export function exportOrganogramRegisterExcel(
   nodes: OrganogramNode[],
   scopeLabel: string = 'All Organization Roles'
 ): void {
+  if (guardLargeExcelExport(nodes, 'Organogram', 'organogram')) return;
   const pdfSettings = loadPdfHeaderSettings();
   const docCode = `${pdfSettings.docCodePrefix || 'VAL'}-${pdfSettings.recordDocCodes?.organogramRegister || 'ORG-REG'}`;
   const fileName = `Organogram_Register_${new Date().toISOString().slice(0, 10)}.xls`;
@@ -746,7 +749,7 @@ export function exportOrganogramSinglePdf(
         </div>
 
         <div class="footer-strip">
-          <span>Dossier Reference: <strong>${docCode}</strong> • ISO 9001:2015 Clause 5.3</span>
+          <span>Dossier Reference: <strong>${docCode}</strong> • ISO 9001:2026 Clause 5.3</span>
           <span>Security Classification: INTERNAL GOVERNANCE ONLY</span>
           <span>Printed: ${new Date().toLocaleDateString()}</span>
         </div>

@@ -116,7 +116,7 @@ export function ProcessFlowExportModal({
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
-                Generate official ISO 9001:2015 Clause 8.1 process architecture &amp; stage maps
+                Generate official ISO 9001:2026 Clause 8.1 process architecture &amp; stage maps
               </p>
             </div>
           </div>

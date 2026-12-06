@@ -18,6 +18,12 @@ import {
   renderPdfFooterSignaturesHtml,
 } from '@/lib/pdf/pdf-header-store';
 import {
+  exportRecordsToFastCsv,
+  MAX_SAFE_PDF_ROWS,
+  MAX_SAFE_HTML_EXCEL_ROWS,
+} from '@/lib/utils/large-export-guard';
+import { erpToast } from '@/components/ui/ErpFeedbackProvider';
+import {
   collectPoNumbersFromInspection,
   isFinalInspectionRecord,
 } from '@/lib/utils/order-lifecycle-utils';
@@ -932,6 +938,20 @@ export function exportGenericReportPdf(params: {
   rows: (string | number)[][];
 }): void {
   if (typeof window === 'undefined') return;
+  let safeRows = params.rows;
+  if (params.rows.length > MAX_SAFE_PDF_ROWS) {
+    const csvCols = params.columns.map((c, idx) => ({
+      header: c.label,
+      getValue: (r: (string | number)[]) => r[idx] ?? '',
+    }));
+    exportRecordsToFastCsv(params.rows as unknown as Record<string, any>[], `${params.docCode}_Full_Report`, csvCols);
+    erpToast(
+      `${params.rows.length.toLocaleString()} report rows detected. Downloaded ALL rows as Fast CSV and rendering first ${MAX_SAFE_PDF_ROWS} rows in PDF.`,
+      'warning',
+      'Large Report Export Guard'
+    );
+    safeRows = params.rows.slice(0, MAX_SAFE_PDF_ROWS);
+  }
   const pdfSettings = loadPdfHeaderSettings();
   const dateStr = new Date().toISOString().split('T')[0];
   const headerHtml = renderPdfHeaderHtml(
@@ -964,7 +984,7 @@ export function exportGenericReportPdf(params: {
     )
     .join('');
 
-  const bodyRows = params.rows
+  const bodyRows = safeRows
     .map(
       (row, rIdx) => `
       <tr style="${rIdx % 2 === 1 ? 'background:#f8fafc;' : ''}">
@@ -1030,6 +1050,19 @@ export function exportGenericReportExcel(params: {
   rows: (string | number)[][];
 }): void {
   if (typeof window === 'undefined') return;
+  if (params.rows.length > MAX_SAFE_HTML_EXCEL_ROWS) {
+    const csvCols = params.columns.map((label, idx) => ({
+      header: label,
+      getValue: (r: (string | number)[]) => r[idx] ?? '',
+    }));
+    exportRecordsToFastCsv(params.rows as unknown as Record<string, any>[], `${params.fileName}_Fast`, csvCols);
+    erpToast(
+      `Exported all ${params.rows.length.toLocaleString()} report rows as Fast Excel CSV (.csv).`,
+      'success',
+      'Fast Large-Dataset Export'
+    );
+    return;
+  }
   const dateStr = new Date().toISOString().split('T')[0];
   const headHtml = params.columns.map((c) => `<th>${c}</th>`).join('');
   const bodyHtml = params.rows

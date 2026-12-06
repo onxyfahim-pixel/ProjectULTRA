@@ -168,7 +168,7 @@ export function SubSupplierSingleExportModal({
                   {pdfSettings.companyName}
                 </span>
                 <span className="text-[10px] text-blue-700 font-medium">
-                  {pdfSettings.isoStandardBadge || 'ISO 9001:2015 & Sourcing Compliance Verified'}
+                  {pdfSettings.isoStandardBadge || 'ISO 9001:2026 & Sourcing Compliance Verified'}
                 </span>
               </div>
             </div>

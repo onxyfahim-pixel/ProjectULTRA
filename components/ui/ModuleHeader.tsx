@@ -68,12 +68,12 @@ export function ModuleHeader({
 
   if (isStacked) {
     return (
-      <div id={id} className={`bg-white dark:bg-slate-900 rounded-xl border border-[#e6e8ec] dark:border-slate-800 p-4 shadow-2xs space-y-3 ${className}`}>
-        {/* Top: Title, Subtitle, Badges & Action Buttons */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-1 min-w-0">
+      <div id={id} className={`bg-white dark:bg-slate-900 rounded-xl border border-[#e6e8ec] dark:border-slate-800 p-3 sm:p-4 shadow-2xs space-y-2.5 sm:space-y-3 ${className}`}>
+        {/* Top: Title, Subtitle, Badges & Action Buttons (Side-by-side on mobile when space allows) */}
+        <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3">
+          <div className="space-y-0.5 sm:space-y-1 min-w-[140px] flex-1">
             {(moduleCode || badge) && (
-              <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                 {moduleCode && (
                   <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 shrink-0">
                     {moduleCode}
@@ -86,18 +86,18 @@ export function ModuleHeader({
                 )}
               </div>
             )}
-            <h2 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
+            <h2 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate sm:whitespace-normal">
               {title}
             </h2>
             {subtitle && (
-              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-3xl leading-relaxed">
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-3xl leading-relaxed line-clamp-2 sm:line-clamp-none">
                 {subtitle}
               </p>
             )}
           </div>
 
           {actions && (
-            <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+            <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 shrink-0">
               {actions}
             </div>
           )}
@@ -107,7 +107,7 @@ export function ModuleHeader({
         <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
           <div
             id={`${id}-tabs`}
-            className="flex items-center p-1 bg-slate-100/90 dark:bg-slate-800/90 rounded-xl border border-slate-200/80 dark:border-slate-700/80 shadow-2xs gap-1 overflow-x-auto no-scrollbar"
+            className="flex items-center p-1 pr-2 sm:pr-1 bg-slate-100/90 dark:bg-slate-800/90 rounded-xl border border-slate-200/80 dark:border-slate-700/80 shadow-2xs gap-1 overflow-x-auto no-scrollbar scroll-px-2"
             role="tablist"
           >
             {tabsToRender.map((tab) => {
@@ -121,7 +121,7 @@ export function ModuleHeader({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => onViewChange(tab.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 cursor-pointer shrink-0 whitespace-nowrap ${isActive
+                  className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all duration-150 cursor-pointer shrink-0 whitespace-nowrap ${isActive
                       ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-xs border border-slate-200/80 dark:border-slate-700 font-bold'
                       : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-700/60'
                     }`}
@@ -148,12 +148,12 @@ export function ModuleHeader({
   }
 
   return (
-    <div id={id} className={`bg-white dark:bg-slate-900 rounded-xl border border-[#e6e8ec] dark:border-slate-800 p-3.5 sm:p-4 shadow-2xs ${className}`}>
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
-        {/* Left: Title & Metadata */}
-        <div className={`min-w-0 flex-1 ${subtitle || moduleCode || badge ? 'space-y-1' : ''}`}>
+    <div id={id} className={`bg-white dark:bg-slate-900 rounded-xl border border-[#e6e8ec] dark:border-slate-800 p-3 sm:p-4 shadow-2xs ${className}`}>
+      <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-2.5 gap-y-2.5 lg:gap-4">
+        {/* 1. Title & Metadata (Mobile: Row 1 Left | Desktop: Left flex-1) */}
+        <div className={`min-w-[140px] flex-1 order-1 ${subtitle || moduleCode || badge ? 'space-y-0.5 sm:space-y-1' : ''}`}>
           {(moduleCode || badge) && (
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
               {moduleCode && (
                 <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 shrink-0">
                   {moduleCode}
@@ -170,18 +170,24 @@ export function ModuleHeader({
             {title}
           </h2>
           {subtitle && (
-            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xl leading-relaxed">
+            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xl leading-relaxed line-clamp-2 sm:line-clamp-none">
               {subtitle}
             </p>
           )}
         </div>
 
-        {/* Right: Summary / List / Custom Tabs & Actions */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 w-full lg:w-auto justify-between lg:justify-end">
-          {/* Segmented Top View Toggle Buttons */}
+        {/* 2. Actions (Mobile: Row 1 Right beside Title | Desktop: Far Right after Tabs) */}
+        {actions && (
+          <div className="order-2 lg:order-3 flex items-center flex-wrap gap-1.5 sm:gap-2 shrink-0 justify-end">
+            {actions}
+          </div>
+        )}
+
+        {/* 3. Segmented Top View Toggle Tabs (Mobile: Full-width scrollable Row 2 | Desktop: Inline right before Actions) */}
+        <div className="order-3 lg:order-2 w-full lg:w-auto min-w-0">
           <div
             id={`${id}-tabs`}
-            className="flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-2xs gap-1 overflow-x-auto no-scrollbar max-w-full"
+            className="flex items-center p-1 pr-2 sm:pr-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-2xs gap-1 overflow-x-auto no-scrollbar scroll-px-2 max-w-full"
             role="tablist"
           >
             {tabsToRender.map((tab) => {
@@ -195,7 +201,7 @@ export function ModuleHeader({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => onViewChange(tab.id)}
-                  className={`inline-flex items-center gap-2 px-3 py-1.5 sm:px-3.5 rounded-lg text-xs font-semibold transition-all duration-150 cursor-pointer shrink-0 whitespace-nowrap ${isActive
+                  className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all duration-150 cursor-pointer shrink-0 whitespace-nowrap ${isActive
                       ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-xs border border-slate-200/80 dark:border-slate-700 font-bold'
                       : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-700/60'
                     }`}
@@ -216,8 +222,6 @@ export function ModuleHeader({
               );
             })}
           </div>
-
-          {actions && <div className="flex items-center flex-wrap gap-2 w-full sm:w-auto justify-start sm:justify-end">{actions}</div>}
         </div>
       </div>
     </div>

@@ -36,13 +36,13 @@ interface QualityManualEntryPageProps {
 }
 
 const ISO_CLAUSE_PRESETS = [
-  'ISO 9001:2015 Clause 4.1 - 4.4 (Context of Organization)',
-  'ISO 9001:2015 Clause 5.1 - 5.3 (Leadership & Policy)',
-  'ISO 9001:2015 Clause 6.1 - 6.3 (Planning & Risk Actions)',
-  'ISO 9001:2015 Clause 7.1 - 7.5 (Support & Resources)',
-  'ISO 9001:2015 Clause 8.1 - 8.7 (Operational Control)',
-  'ISO 9001:2015 Clause 9.1 - 9.3 (Performance Evaluation)',
-  'ISO 9001:2015 Clause 10.1 - 10.3 (Improvement & CAPA)',
+  'ISO 9001:2026 Clause 4.1 - 4.4 (Context of Organization)',
+  'ISO 9001:2026 Clause 5.1 - 5.3 (Leadership & Policy)',
+  'ISO 9001:2026 Clause 6.1 - 6.3 (Planning & Risk Actions)',
+  'ISO 9001:2026 Clause 7.1 - 7.5 (Support & Resources)',
+  'ISO 9001:2026 Clause 8.1 - 8.7 (Operational Control)',
+  'ISO 9001:2026 Clause 9.1 - 9.3 (Performance Evaluation)',
+  'ISO 9001:2026 Clause 10.1 - 10.3 (Improvement & CAPA)',
   'ISO 14001:2015 / ZDHC MRSL v3.1 (Chemical & Environmental)',
 ];
 
@@ -90,7 +90,7 @@ export function QualityManualEntryPage({
       author: 'QA Director',
       reviewedBy: 'General Manager Operations',
       scope: 'Applies to factory cutting, sewing, finishing lines, and certified quality controllers.',
-      isoStandard: 'ISO 9001:2015',
+      isoStandard: 'ISO 9001:2026',
       confidentiality: 'GENERAL_FACILITY',
       policyCommitments: [
         'Mandatory compliance with buyer approved technical packs and AQL 1.5 standard specifications.',
@@ -425,7 +425,7 @@ export function QualityManualEntryPage({
                 type="text"
                 value={formData.clauseReference}
                 onChange={(e) => setFormData({ ...formData, clauseReference: e.target.value })}
-                placeholder="e.g. ISO 9001:2015 Clause 8.5 - Production & Service Provision"
+                placeholder="e.g. ISO 9001:2026 Clause 8.5 - Production & Service Provision"
                 className={`w-full px-3 py-2 text-xs rounded-lg border ${
                   errors.clauseReference ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200 bg-slate-50'
                 } focus:outline-hidden focus:ring-2 focus:ring-blue-500 font-mono font-semibold text-slate-800`}

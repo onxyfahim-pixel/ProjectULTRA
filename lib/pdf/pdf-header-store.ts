@@ -237,7 +237,7 @@ export const DEFAULT_MODULE_HEADER_CONFIGS: ModuleHeaderDefinition[] = [
     name: 'Quality Manual (ISO 9001)',
     category: 'Quality Management',
     department: 'Executive Quality Assurance & ISO Governance',
-    defaultRegisterTitle: 'ISO 9001:2015 QUALITY MANUAL MASTER REGISTER',
+    defaultRegisterTitle: 'ISO 9001:2026 QUALITY MANUAL MASTER REGISTER',
     defaultRegisterDocCode: 'QM-REG',
     defaultSingleTitle: 'QUALITY MANUAL SECTION & POLICY SPECIFICATION',
     defaultSingleDocCode: 'QM-MANUAL',
@@ -524,7 +524,7 @@ export const DEFAULT_PDF_HEADER_SETTINGS: PdfHeaderSettings = {
   headerBorderBottom: 'solid',
 
   showIsoCertification: true,
-  isoStandardBadge: 'ISO 9001:2015 • WRAP • OEKO-TEX Standard 100 Certified',
+  isoStandardBadge: 'ISO 9001:2026 • WRAP • OEKO-TEX Standard 100 Certified',
   showDocumentMetadata: true,
   docCodePrefix: 'VAL-QMS',
   defaultOrientation: 'landscape',

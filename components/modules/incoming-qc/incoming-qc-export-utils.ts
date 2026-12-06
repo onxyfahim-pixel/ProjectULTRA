@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { IncomingQCLot } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
@@ -75,6 +76,7 @@ export function exportIncomingQcSummaryPdf(
   lots: IncomingQCLot[],
   scopeLabel: string = 'All Active Inward Lots'
 ): void {
+  lots = guardLargePdfExport(lots, 'Incoming Qc', 'incoming_qc');
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
@@ -216,6 +218,7 @@ export function exportIncomingQcSummaryExcel(
   lots: IncomingQCLot[],
   scopeLabel: string = 'All Active Inward Lots'
 ): void {
+  if (guardLargeExcelExport(lots, 'Incoming Qc', 'incoming_qc')) return;
   try {
     const pdfSettings = loadPdfHeaderSettings();
     const kpis = computeIncomingQcKpis(lots);

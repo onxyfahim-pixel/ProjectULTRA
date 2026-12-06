@@ -92,7 +92,7 @@ export function QualityGoalEntryPage({
   );
   const [description, setDescription] = useState(
     initialGoal?.description ||
-      'Strategic quality objective established under ISO 9001:2015 Clause 6.2 to minimize rework and improve customer delivery compliance.'
+      'Strategic quality objective established under ISO 9001:2026 Clause 6.2 to minimize rework and improve customer delivery compliance.'
   );
 
   // Milestones Builder

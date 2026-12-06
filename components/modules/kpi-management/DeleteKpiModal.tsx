@@ -101,7 +101,7 @@ export function DeleteKpiModal({
           <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <p className="text-[11px] text-amber-800 leading-snug">
-              <strong>Quality Governance Notice:</strong> ISO 9001:2015 Clause 9.1.3 (Analysis and Evaluation) requires unbroken historical performance data for annual management audits.
+              <strong>Quality Governance Notice:</strong> ISO 9001:2026 Clause 9.1.3 (Analysis and Evaluation) requires unbroken historical performance data for annual management audits.
             </p>
           </div>
         </div>

@@ -209,7 +209,7 @@ export function RiskAssessmentExportModal({
                   {pdfSettings.companyName}
                 </span>
                 <span className="text-[10px] text-blue-700 font-medium">
-                  {pdfSettings.isoStandardBadge || 'ISO 9001:2015 & Pre-Production FMEA Protocol'}
+                  {pdfSettings.isoStandardBadge || 'ISO 9001:2026 & Pre-Production FMEA Protocol'}
                 </span>
               </div>
             </div>

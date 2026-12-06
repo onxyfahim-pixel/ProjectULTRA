@@ -154,7 +154,43 @@ export function requireRole(allowedRoles: Role[]) {
 
 app.prepare().then(() => {
   const server = express();
-  server.use(express.json({ limit: '10mb' }));
+  const expressJsonParser = express.json({ limit: '25mb' });
+
+  // Only run express.json() for API paths actually handled by Express in server.ts.
+  // Next.js App Router API routes (e.g., /api/texpedia/engage, /api/database/save-location,
+  // /api/cloud/*) MUST receive an unconsumed request stream so `await req.json()` succeeds.
+  const isExpressHandledJsonRoute = (reqPath: string): boolean => {
+    if (!reqPath.startsWith('/api/')) return false;
+    if (
+      reqPath.startsWith('/api/auth/') ||
+      reqPath === '/api/inventory' ||
+      reqPath.startsWith('/api/inventory/') ||
+      reqPath === '/api/qms/inspections' ||
+      reqPath.startsWith('/api/modules/') ||
+      reqPath === '/api/buyer-orders' ||
+      reqPath === '/api/production-records' ||
+      reqPath === '/api/audit-logs' ||
+      reqPath === '/api/attachments' ||
+      reqPath.startsWith('/api/attachments/') ||
+      reqPath.startsWith('/api/setup/')
+    ) {
+      return true;
+    }
+    return (
+      reqPath === '/api/database/test-connection' ||
+      reqPath === '/api/database/setup' ||
+      reqPath === '/api/database/migrate' ||
+      reqPath === '/api/database/reset' ||
+      reqPath === '/api/database/restore'
+    );
+  };
+
+  server.use((req: Request, res: Response, next: NextFunction) => {
+    if (!isExpressHandledJsonRoute(req.path || '')) {
+      return next();
+    }
+    return expressJsonParser(req, res, next);
+  });
   server.use(cookieParser());
 
   const sslCertPath = process.env.SSL_CERT_PATH || path.join(process.cwd(), 'certs', 'cert.pem');
@@ -1370,7 +1406,32 @@ app.prepare().then(() => {
       if (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY') {
         return res.status(403).json({ success: false, error: 'Forbidden: Read-only role cannot modify orders.' });
       }
-      const body = req.body;
+      const body = req.body || {};
+
+      // Batch Bulk Import Mode: { orders: BuyerOrder[], duplicateMode?: 'skip' | 'update' }
+      if (Array.isArray(body.orders)) {
+        if (body.orders.length === 0) {
+          return res.status(400).json({
+            success: false,
+            error: 'At least one valid purchase order is required for bulk import.',
+          });
+        }
+        if (body.orders.length > 2000) {
+          return res.status(400).json({
+            success: false,
+            error: 'Maximum 2,000 POs per batch upload.',
+          });
+        }
+        const duplicateMode: 'skip' | 'update' =
+          body.duplicateMode === 'update' ? 'update' : 'skip';
+        const result = erpStore.upsertBuyerOrdersBatch(body.orders, req.user, duplicateMode);
+        return res.json({
+          success: true,
+          ...result,
+          isMysqlConnected: mysqlManager.getConnectedStatus(),
+        });
+      }
+
       const orderData = body.order || body;
       const saved = erpStore.upsertBuyerOrder(orderData, req.user);
       return res.json({

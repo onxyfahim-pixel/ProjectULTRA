@@ -11,6 +11,12 @@ import {
 } from '../lib/utils/order-lifecycle-utils';
 import { BuyerOrder, PpmMeetingItem } from '../lib/types/modules';
 import { InspectionRecord } from '../lib/types/erp';
+import {
+  parsePastedSpreadsheetText,
+  autoMapColumns,
+  buildValidatedBulkRows,
+  convertBulkRowToBuyerOrder,
+} from '../components/modules/buyer-order/bulk-po-import-utils';
 
 const sampleOrder: BuyerOrder = {
   id: 'bo_test_1',
@@ -93,4 +99,52 @@ test('Combined PPM Gate Pass matches all included POs and filters them out of ne
   });
   assert.equal(eligible.length, 1);
   assert.equal(eligible[0].orderNumber, 'PO-TEST-1003');
+});
+
+test('Bulk PO import parses pasted Excel TSV with size breakdown, flags duplicates/errors, and builds WIP-ready BuyerOrder', () => {
+  const tsv = [
+    'PO#\tBuyer\tStyle No\tDescription\tFOB\tEx-Factory\tColor\tS\tM\tL\tXL',
+    'PO-NEW-9001\tH&M\tSTY-HM-901\tCotton Tee\t$5.25\t2027-08-10\tNavy\t1000\t2000\t1500\t500',
+    'PO-TEST-1001\tH&M\tSTY-HM-902\tDuplicate PO\t6.00\t15/08/2027\tBlack\t500\t500\t500\t500',
+    '\tH&M\tSTY-HM-903\tMissing PO Row\t4.50\t2027-09-01\tWhite\t100\t100\t100\t100',
+  ].join('\n');
+
+  const sheet = parsePastedSpreadsheetText(tsv);
+  assert.equal(sheet.rows.length, 3);
+
+  const mapping = autoMapColumns(sheet.headers);
+  assert.equal(mapping.orderNumber, 0);
+  assert.equal(mapping.buyerName, 1);
+  assert.equal(mapping.styleNumber, 2);
+  assert.equal(mapping.shipDate, 5);
+
+  const validated = buildValidatedBulkRows(
+    sheet.headers,
+    sheet.rows,
+    mapping,
+    [sampleOrder],
+    [],
+    'Test Merch'
+  );
+
+  // Row 1: Valid, qty auto-summed from S/M/L/XL = 5000
+  assert.equal(validated[0].validationStatus, 'VALID');
+  assert.equal(validated[0].orderQuantity, 5000);
+  assert.equal(validated[0].fobPrice, 5.25);
+  assert.equal(validated[0].sizeQuantities.length, 4);
+
+  // Row 2: Duplicate of existing PO-TEST-1001, DD/MM/YYYY normalized cleanly
+  assert.equal(validated[1].validationStatus, 'DUPLICATE');
+  assert.equal(validated[1].shipDate, '2027-08-15');
+  assert.equal(validated[1].orderQuantity, 2000);
+
+  // Row 3: Missing PO# => ERROR
+  assert.equal(validated[2].validationStatus, 'ERROR');
+  assert.equal(validated[2].included, false);
+
+  const built = convertBulkRowToBuyerOrder(validated[0], [], 'Test Merch', 0);
+  assert.equal(built.orderNumber, 'PO-NEW-9001');
+  assert.equal(built.orderQuantity, 5000);
+  assert.ok(built.wipRecord, 'Expected 9-stage WIP record to be initialized');
+  assert.equal(built.colorSizeBreakdown?.[0]?.totalQuantity, 5000);
 });

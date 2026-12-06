@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { ProductionOrder, HourlyReportEntry } from '@/lib/types/erp';
 import {
   loadPdfHeaderSettings,
@@ -141,6 +142,7 @@ export function exportProductionSummaryPdf(
   scopeLabel: string = 'All Records',
   options?: ExportPdfOptions
 ): void {
+  orders = guardLargePdfExport(orders, 'Production', 'production');
   try {
     const pdfSettings = loadPdfHeaderSettings();
     const config = getModuleExportConfig(pdfSettings, 'production', 'register');
@@ -556,6 +558,7 @@ export function exportProductionSummaryExcel(
   orders: ProductionOrder[],
   scopeLabel: string = 'All Records'
 ): void {
+  if (guardLargeExcelExport(orders, 'Production', 'production')) return;
   try {
     const kpis = computeProductionKpis(orders);
     const dateStr = new Date().toISOString().split('T')[0];

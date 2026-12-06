@@ -752,7 +752,7 @@ export function CapaEntryPage({
               </span>
             </div>
             <p className="text-xs text-slate-500">
-              8D Problem Solving Methodology • Multi-Issue CAPA Register • ISO 9001:2015 Clause 10.2
+              8D Problem Solving Methodology • Multi-Issue CAPA Register • ISO 9001:2026 Clause 10.2
             </p>
           </div>
         </div>

@@ -420,7 +420,7 @@ export function SubSupplierDetailsPage({
               {(supplier.certifications || [
                 'OEKO-TEX Standard 100 Class I',
                 'Higg Facility Environmental Module (FEM 3.0)',
-                'ISO 9001:2015 Quality Management',
+                'ISO 9001:2026 Quality Management',
               ]).map((cert, idx) => (
                 <div
                   key={idx}

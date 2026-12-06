@@ -612,7 +612,7 @@ export function CapaDetailsPage({
                   Root Cause Investigation &amp; Scope Analysis
                 </h3>
               </div>
-              <span className="text-xs font-mono text-slate-500">ISO 9001:2015 D4</span>
+              <span className="text-xs font-mono text-slate-500">ISO 9001:2026 D4</span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">

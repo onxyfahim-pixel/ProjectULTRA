@@ -6,6 +6,13 @@ import path from 'path';
 import { buildFullDemoDataset } from '../lib/db/demo-seed-bundle';
 import { getIntervalMinutes, localBackupScheduler } from '../lib/db/local-backup-scheduler';
 import { sanitizePreviewHtml } from '../lib/utils/html-sanitize';
+import {
+  buildFastCsvContent,
+  guardLargePdfExport,
+  guardLargeExcelExport,
+  MAX_SAFE_PDF_ROWS,
+  MAX_SAFE_HTML_EXCEL_ROWS,
+} from '../lib/utils/large-export-guard';
 
 test('buildFullDemoDataset loads curated demo snapshot with zero secrets and returns independent clones', () => {
   const demoA = buildFullDemoDataset();
@@ -50,4 +57,32 @@ test('sanitizePreviewHtml strips scripts, event handlers, and javascript URIs wh
   assert.ok(!clean.includes('<script'));
   assert.ok(!clean.includes('onerror'));
   assert.ok(!clean.includes('javascript:'));
+});
+
+test('large-export-guard builds 15,000-row Fast CSV quickly, strips base64 blobs, and enforces PDF/Excel limits', () => {
+  const hugeDataset = Array.from({ length: 15000 }, (_, i) => ({
+    id: `rec-${i + 1}`,
+    orderNumber: `PO-${10000 + i}`,
+    buyerName: i % 2 === 0 ? 'H&M, Global' : 'Zara',
+    quantity: 1000 + i,
+    photoUrl: 'data:image/jpeg;base64,' + 'A'.repeat(400),
+  }));
+
+  const t0 = Date.now();
+  const csv = buildFastCsvContent(hugeDataset);
+  const elapsedMs = Date.now() - t0;
+
+  assert.ok(csv.startsWith('\uFEFF'), 'Must include UTF-8 BOM for Microsoft Excel');
+  assert.ok(!csv.includes('A'.repeat(100)), 'Must strip inline base64 image payloads from CSV');
+  assert.ok(csv.includes('"H&M, Global"'), 'Must RFC-4180 quote commas properly');
+  assert.ok(elapsedMs < 3000, `15,000-row CSV should build fast (took ${elapsedMs}ms)`);
+
+  const pdfSafe = guardLargePdfExport(hugeDataset, 'Buyer Orders', 'buyer_orders');
+  assert.equal(pdfSafe.length, MAX_SAFE_PDF_ROWS);
+
+  const excelRedirected = guardLargeExcelExport(hugeDataset, 'Buyer Orders', 'buyer_orders');
+  assert.equal(excelRedirected, true);
+
+  const smallExcel = guardLargeExcelExport(hugeDataset.slice(0, MAX_SAFE_HTML_EXCEL_ROWS), 'Buyer Orders', 'buyer_orders');
+  assert.equal(smallExcel, false);
 });

@@ -146,7 +146,7 @@ export function PpmExportModal({
               <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 Export PPM Master Register
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300">
-                  ISO 9001:2015
+                  ISO 9001:2026
                 </span>
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -287,7 +287,7 @@ export function PpmExportModal({
                 <div className="text-left">
                   <div>Print &amp; Export Official PDF Master Register</div>
                   <div className="text-[10px] text-blue-100 font-normal">
-                    Landscape formatted PDF with ISO 9001:2015 corporate header, KPIs &amp; meeting matrix.
+                    Landscape formatted PDF with ISO 9001:2026 corporate header, KPIs &amp; meeting matrix.
                   </div>
                 </div>
               </div>

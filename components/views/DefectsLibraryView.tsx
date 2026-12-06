@@ -365,22 +365,6 @@ export function DefectsLibraryView() {
       },
     },
     {
-      key: 'rootCause',
-      header: 'Root Cause & Floor Fix (CAPA)',
-      cell: (item) => (
-        <div className="text-[11px] space-y-0.5 max-w-xs">
-          <div className="truncate">
-            <span className="font-bold text-rose-700">Cause:</span>{' '}
-            <span className="text-slate-700">{item.rootCause || item.rootCauseHint || 'Mechanical tension imbalance'}</span>
-          </div>
-          <div className="truncate">
-            <span className="font-bold text-emerald-700">Fix:</span>{' '}
-            <span className="text-slate-700">{item.correctiveAction || item.correctiveActionHint || 'Calibrate machine tooling'}</span>
-          </div>
-        </div>
-      ),
-    },
-    {
       key: 'actions',
       header: 'Actions',
       align: 'center',
@@ -716,8 +700,8 @@ export function DefectsLibraryView() {
                         <option value="ZONE_C">Zone C (Interior)</option>
                       </select>
 
-                      {/* View Mode Switcher: Table vs Grid */}
-                      <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+                      {/* View Mode Switcher: Table vs Grid (Desktop only — mobile DataTable has its own Cards/Table switcher) */}
+                      <div className="hidden md:flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
                         <button
                           type="button"
                           onClick={() => setLayoutMode('table')}

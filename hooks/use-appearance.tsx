@@ -37,6 +37,106 @@ export type FontFamily =
 
 export type FontSizeOption = 'small' | 'medium' | 'large' | 'very_large';
 
+export type DashboardTemplate =
+  | 'classic_executive'
+  | 'clean_saas'
+  | 'aurora_vivid'
+  | 'executive_dark'
+  | 'soft_glass'
+  | 'industrial_pro';
+
+export type DashboardCardStyle =
+  | 'pastel_tint'
+  | 'white_top_accent'
+  | 'white_left_stripe'
+  | 'solid_gradient'
+  | 'outline_minimal';
+
+export type DashboardChartStyle =
+  | 'gradient_rounded'
+  | 'pill_capsule'
+  | 'sharp_striped'
+  | 'neon_glow'
+  | 'minimal_monochrome';
+
+export interface DashboardTemplatePresetMeta {
+  id: DashboardTemplate;
+  name: string;
+  badge: string;
+  description: string;
+  recommendedCardStyle: DashboardCardStyle;
+  recommendedChartStyle: DashboardChartStyle;
+}
+
+export const DASHBOARD_TEMPLATE_PRESETS: DashboardTemplatePresetMeta[] = [
+  {
+    id: 'classic_executive',
+    name: 'Classic Executive',
+    badge: 'Default',
+    description: 'Soft pastel KPI tiles, crisp white analytics cards, and smooth gradient charts',
+    recommendedCardStyle: 'pastel_tint',
+    recommendedChartStyle: 'gradient_rounded',
+  },
+  {
+    id: 'clean_saas',
+    name: 'Clean Modern SaaS',
+    badge: 'Minimal',
+    description: 'Pure white KPI cards with colored top accents, hairline borders, and clean flat bars',
+    recommendedCardStyle: 'white_top_accent',
+    recommendedChartStyle: 'minimal_monochrome',
+  },
+  {
+    id: 'aurora_vivid',
+    name: 'Aurora Vivid Gradient',
+    badge: 'Bold',
+    description: 'Rich full-color gradient KPI cards with crisp white text and luminous capsule bars',
+    recommendedCardStyle: 'solid_gradient',
+    recommendedChartStyle: 'pill_capsule',
+  },
+  {
+    id: 'executive_dark',
+    name: 'Command Center Dark',
+    badge: 'Control Room',
+    description: 'Deep slate command dashboard with glowing neon telemetry bars for QA monitors',
+    recommendedCardStyle: 'outline_minimal',
+    recommendedChartStyle: 'neon_glow',
+  },
+  {
+    id: 'soft_glass',
+    name: 'Frosted Soft Glass',
+    badge: 'Glass UI',
+    description: 'Translucent glassmorphic panels over an airy gradient canvas with pill bars',
+    recommendedCardStyle: 'pastel_tint',
+    recommendedChartStyle: 'pill_capsule',
+  },
+  {
+    id: 'industrial_pro',
+    name: 'Industrial Factory Pro',
+    badge: 'CAD Tech',
+    description: 'Left-accent technical KPI stripes, sharp corners, and striped engineering bars',
+    recommendedCardStyle: 'white_left_stripe',
+    recommendedChartStyle: 'sharp_striped',
+  },
+];
+
+export const VALID_DASHBOARD_TEMPLATES = new Set<DashboardTemplate>(
+  DASHBOARD_TEMPLATE_PRESETS.map((p) => p.id)
+);
+export const VALID_DASHBOARD_CARD_STYLES = new Set<DashboardCardStyle>([
+  'pastel_tint',
+  'white_top_accent',
+  'white_left_stripe',
+  'solid_gradient',
+  'outline_minimal',
+]);
+export const VALID_DASHBOARD_CHART_STYLES = new Set<DashboardChartStyle>([
+  'gradient_rounded',
+  'pill_capsule',
+  'sharp_striped',
+  'neon_glow',
+  'minimal_monochrome',
+]);
+
 export const FONT_SIZE_PRESETS: Record<
   FontSizeOption,
   { label: string; scale: number; percent: number; previewPx: number; description: string }
@@ -206,6 +306,9 @@ export interface AppearanceSettings {
   accentColor: AccentColor;
   fontFamily: FontFamily;
   fontSize: FontSizeOption;
+  dashboardTemplate: DashboardTemplate;
+  dashboardCardStyle: DashboardCardStyle;
+  dashboardChartStyle: DashboardChartStyle;
   enableAnimations: boolean;
   highContrast: boolean;
 }
@@ -225,6 +328,9 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   accentColor: 'blue',
   fontFamily: 'inter',
   fontSize: 'medium',
+  dashboardTemplate: 'classic_executive',
+  dashboardCardStyle: 'pastel_tint',
+  dashboardChartStyle: 'gradient_rounded',
   enableAnimations: true,
   highContrast: false,
 };
@@ -263,6 +369,15 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
           overallSize: UI_SIZE_PRESETS[parsed?.overallSize as OverallUiSize] ? parsed.overallSize : DEFAULT_APPEARANCE.overallSize,
           fontFamily: FONT_FAMILY_STACKS[parsed?.fontFamily as FontFamily] ? parsed.fontFamily : DEFAULT_APPEARANCE.fontFamily,
           fontSize: FONT_SIZE_PRESETS[parsed?.fontSize as FontSizeOption] ? parsed.fontSize : DEFAULT_APPEARANCE.fontSize,
+          dashboardTemplate: VALID_DASHBOARD_TEMPLATES.has(parsed?.dashboardTemplate)
+            ? parsed.dashboardTemplate
+            : DEFAULT_APPEARANCE.dashboardTemplate,
+          dashboardCardStyle: VALID_DASHBOARD_CARD_STYLES.has(parsed?.dashboardCardStyle)
+            ? parsed.dashboardCardStyle
+            : DEFAULT_APPEARANCE.dashboardCardStyle,
+          dashboardChartStyle: VALID_DASHBOARD_CHART_STYLES.has(parsed?.dashboardChartStyle)
+            ? parsed.dashboardChartStyle
+            : DEFAULT_APPEARANCE.dashboardChartStyle,
         };
         setAppearance(merged);
         applyGlobalStyles(merged);
@@ -326,6 +441,9 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
     root.dataset.buttonStyle = cfg.buttonStyle;
     root.dataset.accent = cfg.accentColor;
     root.dataset.font = cfg.fontFamily;
+    root.dataset.dashboardTemplate = cfg.dashboardTemplate;
+    root.dataset.dashboardCardStyle = cfg.dashboardCardStyle;
+    root.dataset.dashboardChartStyle = cfg.dashboardChartStyle;
 
     if (cfg.sidebarBgColor) {
       root.style.setProperty('--erp-sidebar-bg', cfg.sidebarBgColor);

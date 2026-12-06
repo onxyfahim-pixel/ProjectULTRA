@@ -70,7 +70,7 @@ export function AddSubSupplierModal({
     certifications: initialData?.certifications || [
       'OEKO-TEX Standard 100 Class I',
       'Higg Facility Environmental Module (FEM 3.0)',
-      'ISO 9001:2015 Quality Management',
+      'ISO 9001:2026 Quality Management',
     ],
     materialsSupplied: initialData?.materialsSupplied || [
       '100% Combed Cotton Single Jersey 180 GSM',

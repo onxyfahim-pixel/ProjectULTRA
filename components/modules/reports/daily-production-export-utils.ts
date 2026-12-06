@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { DailyProductionReportRecord } from './daily-production-report-types';
 import {
   loadPdfHeaderSettings,
@@ -164,6 +165,7 @@ export function exportDailyProductionExcel(
   records: DailyProductionReportRecord[],
   filenamePrefix = 'daily-production-report'
 ): void {
+  if (guardLargeExcelExport(records, 'Reports', 'reports')) return;
   const dateStr = new Date().toISOString().split('T')[0];
   const totManpower = records.reduce((s, r) => s + (r.totalManpower || 0), 0);
   const totTarget = records.reduce((s, r) => s + (r.target || 0), 0);
@@ -334,6 +336,7 @@ export function printDailyProductionReportPdf(
   records: DailyProductionReportRecord[],
   options?: DailyProductionExportOptions
 ): void {
+  records = guardLargePdfExport(records, 'Reports', 'reports');
   try {
     const pdfSettings = loadPdfHeaderSettings();
     const config = getModuleExportConfig(pdfSettings, 'report_analysis', 'register');

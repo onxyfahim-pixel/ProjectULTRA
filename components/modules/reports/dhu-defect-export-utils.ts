@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { DhuDefectReportRecord } from './dhu-defect-report-types';
 import {
   REPORT_HOUR_KEYS,
@@ -204,6 +205,7 @@ export function exportDhuDefectExcel(
   records: DhuDefectReportRecord[],
   filenamePrefix = 'dhu-defect-status-report'
 ): void {
+  if (guardLargeExcelExport(records, 'Reports', 'reports')) return;
   const tot = computeDhuExportTotals(records);
   const dateStr = new Date().toISOString().split('T')[0];
 
@@ -268,6 +270,7 @@ export function printDhuDefectReportPdf(
   records: DhuDefectReportRecord[],
   options?: DhuDefectExportOptions
 ): void {
+  records = guardLargePdfExport(records, 'Reports', 'reports');
   try {
     const pdfSettings = loadPdfHeaderSettings();
     const config = getModuleExportConfig(pdfSettings, 'report_analysis', 'register');

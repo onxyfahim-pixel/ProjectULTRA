@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { JobDescriptionItem, JobDescriptionStatus } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
@@ -72,6 +73,7 @@ export function exportJobRegisterPdf(
   jobs: JobDescriptionItem[],
   scopeLabel: string = 'All Position Profiles'
 ): void {
+  jobs = guardLargePdfExport(jobs, 'Job Description', 'job_description');
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
     erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
@@ -334,7 +336,7 @@ export function exportJobRegisterPdf(
 
         <!-- Footer Strip -->
         <div class="footer-strip">
-          <div>Doc Code: <strong>${docCode}</strong> • Standard: ISO 9001:2015 Clause 5.3 & WRAP Principle 10</div>
+          <div>Doc Code: <strong>${docCode}</strong> • Standard: ISO 9001:2026 Clause 5.3 & WRAP Principle 10</div>
           <div>Printed: ${new Date().toLocaleString()} • Page 1 of 1</div>
         </div>
 
@@ -358,6 +360,7 @@ export function exportJobRegisterPdf(
  * Export Global Job Descriptions Excel (.xls)
  */
 export function exportJobRegisterExcel(jobs: JobDescriptionItem[]): void {
+  if (guardLargeExcelExport(jobs, 'Job Description', 'job_description')) return;
   const pdfSettings = loadPdfHeaderSettings();
   const docCode = `${pdfSettings.docCodePrefix || 'VAL'}-${pdfSettings.recordDocCodes?.jobDescriptionRegister || 'JD-REG'}`;
   const fileName = `Job_Descriptions_Register_${new Date().toISOString().slice(0, 10)}.xls`;
@@ -422,7 +425,7 @@ export function exportJobRegisterExcel(jobs: JobDescriptionItem[]): void {
           </tr>
           <tr>
             <td colspan="14" style="font-size: 9pt; color: #64748b;">
-              Doc Code: ${docCode} | Export Date: ${new Date().toISOString().slice(0, 10)} | Standard: ISO 9001:2015 Clause 5.3
+              Doc Code: ${docCode} | Export Date: ${new Date().toISOString().slice(0, 10)} | Standard: ISO 9001:2026 Clause 5.3
             </td>
           </tr>
           <tr><td colspan="14"></td></tr>

@@ -55,7 +55,7 @@ export function DeleteDocumentModal({
             <div className="space-y-1">
               <p className="font-semibold">ISO 9001 Compliance Warning</p>
               <p className="text-[11px] text-amber-800 leading-relaxed">
-                Deleting active controlled documents violates ISO 9001:2015 Clause 7.5.3 traceability. Consider moving this document to &quot;OBSOLETE&quot; status instead to preserve revision audit history.
+                Deleting active controlled documents violates ISO 9001:2026 Clause 7.5.3 traceability. Consider moving this document to &quot;OBSOLETE&quot; status instead to preserve revision audit history.
               </p>
             </div>
           </div>

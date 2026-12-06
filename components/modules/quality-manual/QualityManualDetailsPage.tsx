@@ -339,7 +339,7 @@ export function QualityManualDetailsPage({
               Compliance Requirements &amp; Verification Matrix
             </h2>
             <p className="text-xs text-slate-500">
-              Audit checkpoints, evidence records, and verification frequencies mandated by ISO 9001:2015.
+              Audit checkpoints, evidence records, and verification frequencies mandated by ISO 9001:2026.
             </p>
           </div>
           <span className="font-mono text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 self-start sm:self-auto">
@@ -455,7 +455,7 @@ export function QualityManualDetailsPage({
                   revision: section.version || 'Rev 1.0',
                   changeDate: section.updatedAt,
                   changedBy: section.author || 'QA Director',
-                  description: 'Initial release and ISO 9001:2015 alignment approval.',
+                  description: 'Initial release and ISO 9001:2026 alignment approval.',
                 },
               ]
           ).map((rev, idx) => (

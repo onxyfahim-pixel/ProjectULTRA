@@ -218,7 +218,7 @@ export function ProcessFlowView() {
         <div>
           <div className="flex items-center gap-2">
             <span className="font-mono text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
-              ISO 9001:2015 Clause 8.1
+              ISO 9001:2026 Clause 8.1
             </span>
             <span className="text-xs text-slate-400">•</span>
             <span className="text-xs font-semibold text-slate-500">

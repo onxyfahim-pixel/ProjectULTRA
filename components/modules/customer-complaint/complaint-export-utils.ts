@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { CustomerComplaint } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import { loadPdfHeaderSettings, renderPdfHeaderHtml, getModuleExportConfig } from '@/lib/pdf/pdf-header-store';
@@ -73,6 +74,7 @@ export function exportComplaintSummaryPdf(
   complaints: CustomerComplaint[],
   scopeLabel: string = 'All Active Customer Claims'
 ): void {
+  complaints = guardLargePdfExport(complaints, 'Customer Complaint', 'customer_complaint');
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
@@ -224,6 +226,7 @@ export function exportComplaintSummaryExcel(
   complaints: CustomerComplaint[],
   scopeLabel: string = 'All Active Customer Claims'
 ): void {
+  if (guardLargeExcelExport(complaints, 'Customer Complaint', 'customer_complaint')) return;
   try {
     const pdfSettings = loadPdfHeaderSettings();
     const kpis = computeComplaintKpis(complaints);

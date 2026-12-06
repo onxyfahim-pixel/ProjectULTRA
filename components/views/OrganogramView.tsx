@@ -515,7 +515,7 @@ export function OrganogramView() {
                 />
                 <StatCard
                   title="Quality Line Autonomy"
-                  value="ISO 9001:2015"
+                  value="ISO 9001:2026"
                   subtitle="Direct Board Reporting Access"
                   icon={Award}
                   tone="amber"

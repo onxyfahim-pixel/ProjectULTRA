@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { TrainingMatrixItem } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
@@ -75,6 +76,7 @@ export function exportTrainingMatrixPdf(
     signatureMode?: PdfSignatureMode;
   }
 ): void {
+  courses = guardLargePdfExport(courses, 'Training', 'training');
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
     erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
@@ -339,6 +341,7 @@ export function exportTrainingMatrixExcel(
   courses: TrainingMatrixItem[],
   scopeLabel: string = 'All Courses'
 ): void {
+  if (guardLargeExcelExport(courses, 'Training', 'training')) return;
   const kpis = computeTrainingKpis(courses);
   const pdfSettings = loadPdfHeaderSettings();
   const docCode = `${pdfSettings.docCodePrefix || 'VAL'}-${pdfSettings.recordDocCodes?.trainingMatrix || 'TRN-MAT'}`;
@@ -362,7 +365,7 @@ export function exportTrainingMatrixExcel(
       <td>${c.nextScheduledDate || ''}</td>
       <td>${c.venue || ''}</td>
       <td>${c.durationHours || 0} hrs</td>
-      <td>${c.isoClause || 'ISO 9001:2015 Clause 7.2'}</td>
+      <td>${c.isoClause || 'ISO 9001:2026 Clause 7.2'}</td>
       <td style="font-weight: bold; text-align: center;">${c.status}</td>
     </tr>
   `
@@ -697,7 +700,7 @@ export function exportSingleTrainingPdf(
           </div>
           <div class="data-item">
             <span class="data-label">ISO Standard Compliance Clause:</span>
-            <span class="data-value">${course.isoClause || 'ISO 9001:2015 Clause 7.2'}</span>
+            <span class="data-value">${course.isoClause || 'ISO 9001:2026 Clause 7.2'}</span>
           </div>
           <div class="data-item">
             <span class="data-label">Evaluation Exam Paper Code:</span>
@@ -885,7 +888,7 @@ export function exportSingleTrainingExcel(course: TrainingMatrixItem): void {
           <tr><td><strong>Target Audience:</strong></td><td>${course.targetAudience}</td><td><strong>Venue:</strong></td><td>${course.venue || ''}</td></tr>
           <tr><td><strong>Duration:</strong></td><td>${course.durationHours || 4} Hours</td><td><strong>Next Date:</strong></td><td>${course.nextScheduledDate || ''}</td></tr>
           <tr><td><strong>Trained Count:</strong></td><td>${course.trainedCount || 0}</td><td><strong>Pass Rate %:</strong></td><td>${course.passRatePercent || 0}%</td></tr>
-          <tr><td><strong>ISO Standard Clause:</strong></td><td>${course.isoClause || 'ISO 9001:2015 Clause 7.2'}</td><td><strong>Status:</strong></td><td>${course.status}</td></tr>
+          <tr><td><strong>ISO Standard Clause:</strong></td><td>${course.isoClause || 'ISO 9001:2026 Clause 7.2'}</td><td><strong>Status:</strong></td><td>${course.status}</td></tr>
           <tr><td><strong>Photographic Media Attached:</strong></td><td colspan="3">${course.imageUrl ? 'Primary session banner/photo attached' : 'No primary photo'} (${course.evidenceImages?.length || 0} practical evidence photos attached)</td></tr>
           <tr><td><strong>Notes / Remarks:</strong></td><td colspan="3">${course.notes || ''}</td></tr>
         </table>

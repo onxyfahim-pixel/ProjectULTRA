@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { FactoryCertificate } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import { loadPdfHeaderSettings, renderPdfHeaderHtml, getModuleExportConfig } from '@/lib/pdf/pdf-header-store';
@@ -76,6 +77,7 @@ export function exportCertificateRegisterPdf(
   certs: FactoryCertificate[],
   scopeLabel: string = 'All Factory Certificates'
 ): void {
+  certs = guardLargePdfExport(certs, 'Certificate', 'certificate');
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
     erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
@@ -323,7 +325,7 @@ export function exportCertificateRegisterPdf(
         </div>
 
         <div class="footer-strip">
-          <span>Document Code: <strong>${docCode}</strong> • Ref: ISO 9001:2015 Clause 8.4</span>
+          <span>Document Code: <strong>${docCode}</strong> • Ref: ISO 9001:2026 Clause 8.4</span>
           <span>Printed On: ${new Date().toLocaleString()}</span>
           <span>Security Notice: CONFIDENTIAL COMPLIANCE VAULT</span>
         </div>
@@ -342,6 +344,7 @@ export function exportCertificateRegisterExcel(
   certs: FactoryCertificate[],
   scopeLabel: string = 'All Factory Certificates'
 ): void {
+  if (guardLargeExcelExport(certs, 'Certificate', 'certificate')) return;
   const pdfSettings = loadPdfHeaderSettings();
   const docCode = `${pdfSettings.docCodePrefix || 'VAL'}-${pdfSettings.recordDocCodes?.certificateRegister || 'CERT-REG'}`;
   const fileName = `Certificates_Register_${new Date().toISOString().slice(0, 10)}.xls`;

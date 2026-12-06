@@ -797,7 +797,7 @@ export function KpiDetailsPage({
             )}
 
             <div className="p-3 bg-blue-50/50 rounded-xl border border-blue-100 text-[11px] text-blue-900 leading-snug">
-              Audited in compliance with ISO 9001:2015 Clause 9.1 (Monitoring, Measurement, Analysis & Evaluation).
+              Audited in compliance with ISO 9001:2026 Clause 9.1 (Monitoring, Measurement, Analysis & Evaluation).
             </div>
           </div>
         </div>

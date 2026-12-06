@@ -3,6 +3,14 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  useProductionManagementSync,
+  filterLinesForSelection,
+  formatUnitOptionLabel,
+  formatLineOptionLabel,
+  mapSectionToInspectionStage,
+  resolveSectionForRecord,
+} from '@/hooks/use-production-management-sync';
+import {
   ArrowLeft,
   Smartphone,
   Calendar,
@@ -594,9 +602,100 @@ export function MobileInspectionEntryPage({
   const [inspectionBy, setInspectionBy] = useState<InspectionConductedBy>(
     initialRecord?.inspectionBy || 'SELF'
   );
+  const {
+    units: liveUnits,
+    sections: liveSections,
+    lines: liveLines,
+  } = useProductionManagementSync();
+
+  const [selectedSectionId, setSelectedSectionId] = useState<string>(() => {
+    const resolved = resolveSectionForRecord(
+      liveSections,
+      initialRecord?.section,
+      initialRecord?.stage || 'FINISHING_PACKING'
+    );
+    return resolved?.id || liveSections[0]?.id || 'sec-finishing';
+  });
   const [factoryUnit, setFactoryUnit] = useState<string>(
-    initialRecord?.factoryUnit || 'Unit 01 (Dhaka Complex)'
+    initialRecord?.factoryUnit || initialRecord?.unit || ''
   );
+  const [sewingLine, setSewingLine] = useState<string>(
+    initialRecord?.sewingLine || initialRecord?.lineId || ''
+  );
+
+  const mobileLineMatches = useMemo(
+    () => filterLinesForSelection(liveLines, liveUnits, factoryUnit, selectedSectionId, liveSections),
+    [liveLines, liveUnits, factoryUnit, selectedSectionId, liveSections]
+  );
+
+  const selectableMobileLines = useMemo(() => {
+    if (mobileLineMatches.exactLines.length > 0) return mobileLineMatches.exactLines;
+    if (mobileLineMatches.unitFallbackLines.length > 0) return mobileLineMatches.unitFallbackLines;
+    if (mobileLineMatches.sectionFallbackLines.length > 0) return mobileLineMatches.sectionFallbackLines;
+    return mobileLineMatches.activeLines;
+  }, [mobileLineMatches]);
+
+  useEffect(() => {
+    if (!factoryUnit && liveUnits.length > 0) {
+      setFactoryUnit(liveUnits[0].name);
+    }
+  }, [factoryUnit, liveUnits]);
+
+  useEffect(() => {
+    if (!sewingLine && selectableMobileLines.length > 0) {
+      setSewingLine(selectableMobileLines[0].name);
+    }
+  }, [sewingLine, selectableMobileLines]);
+
+  const handleMobileUnitChange = (nextUnitName: string) => {
+    setFactoryUnit(nextUnitName);
+    const nextMatches = filterLinesForSelection(
+      liveLines,
+      liveUnits,
+      nextUnitName,
+      selectedSectionId,
+      liveSections
+    );
+    const nextList =
+      nextMatches.exactLines.length > 0
+        ? nextMatches.exactLines
+        : nextMatches.unitFallbackLines.length > 0
+        ? nextMatches.unitFallbackLines
+        : nextMatches.sectionFallbackLines.length > 0
+        ? nextMatches.sectionFallbackLines
+        : nextMatches.activeLines;
+    if (nextList.length > 0 && !nextList.some((l) => l.name === sewingLine)) {
+      setSewingLine(nextList[0].name);
+    } else if (nextList.length === 0) {
+      setSewingLine('');
+    }
+  };
+
+  const handleMobileSectionChange = (nextSectionId: string) => {
+    setSelectedSectionId(nextSectionId);
+    const secObj = liveSections.find((s) => s.id === nextSectionId);
+    setInspectionStage(mapSectionToInspectionStage(secObj?.id || secObj?.name || nextSectionId));
+    const nextMatches = filterLinesForSelection(
+      liveLines,
+      liveUnits,
+      factoryUnit,
+      nextSectionId,
+      liveSections
+    );
+    const nextList =
+      nextMatches.exactLines.length > 0
+        ? nextMatches.exactLines
+        : nextMatches.unitFallbackLines.length > 0
+        ? nextMatches.unitFallbackLines
+        : nextMatches.sectionFallbackLines.length > 0
+        ? nextMatches.sectionFallbackLines
+        : nextMatches.activeLines;
+    if (nextList.length > 0 && !nextList.some((l) => l.name === sewingLine)) {
+      setSewingLine(nextList[0].name);
+    } else if (nextList.length === 0) {
+      setSewingLine('');
+    }
+  };
   const [orderQuantity, setOrderQuantity] = useState<number>(
     initialRecord?.orderQuantity || (defaultOrder?.orderQuantity || 0)
   );
@@ -1023,7 +1122,10 @@ export function MobileInspectionEntryPage({
       inspectorName,
       buyer: buyerName,
       factoryUnit,
+      sewingLine,
       unit: factoryUnit,
+      section: liveSections.find((s) => s.id === selectedSectionId)?.name || inspectionStage,
+      lineId: sewingLine,
       inspectionDate: inspectionDate || (initialRecord?.createdAt ? initialRecord.createdAt.split('T')[0] : new Date().toISOString().split('T')[0]),
       createdAt: initialRecord?.createdAt || new Date().toISOString(),
       remarks: quantityVarianceNotes || `Inspected on-site with mobile walkthrough: ${aqlVerdict.verdict}`,
@@ -1336,15 +1438,74 @@ export function MobileInspectionEntryPage({
               </div>
             </div>
 
-            {/* Factory Unit */}
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-700">Manufacturing Unit / Facility:</label>
-              <input
-                type="text"
-                value={factoryUnit}
-                onChange={(e) => setFactoryUnit(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 font-semibold text-slate-800"
-              />
+            {/* Live Synced Manufacturing Unit, Inspection Section & Line Location */}
+            <div className="p-3 bg-slate-50/90 border border-slate-200 rounded-xl space-y-2.5">
+              <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Unit, Section &amp; Line Location</span>
+                </span>
+                <span className="text-[9.5px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-full border border-emerald-200">
+                  Live Sync ({liveUnits.length}U • {liveLines.length}L)
+                </span>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-slate-700">Manufacturing Unit *</label>
+                <select
+                  value={factoryUnit}
+                  onChange={(e) => handleMobileUnitChange(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 font-semibold text-slate-800 cursor-pointer"
+                >
+                  {liveUnits.length === 0 && !factoryUnit && (
+                    <option value="">— Add Units in Production Management —</option>
+                  )}
+                  {factoryUnit && !liveUnits.some((u) => u.name === factoryUnit || formatUnitOptionLabel(u) === factoryUnit) && (
+                    <option value={factoryUnit}>{factoryUnit} (Saved)</option>
+                  )}
+                  {liveUnits.map((u) => (
+                    <option key={u.id} value={u.name}>
+                      {formatUnitOptionLabel(u)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-slate-700">Inspection Section *</label>
+                <select
+                  value={selectedSectionId}
+                  onChange={(e) => handleMobileSectionChange(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-white border border-indigo-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-semibold text-slate-800 cursor-pointer"
+                >
+                  {liveSections.map((sec) => (
+                    <option key={sec.id} value={sec.id}>
+                      {sec.name} ({sec.sectionCode})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-slate-700">Production Line / Station *</label>
+                <select
+                  value={sewingLine}
+                  onChange={(e) => setSewingLine(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-white border border-blue-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 font-bold text-slate-900 cursor-pointer"
+                >
+                  {selectableMobileLines.length === 0 && !sewingLine && (
+                    <option value="">— Add Lines in Production Management —</option>
+                  )}
+                  {sewingLine && !selectableMobileLines.some((l) => l.name === sewingLine) && (
+                    <option value={sewingLine}>{sewingLine} (Saved)</option>
+                  )}
+                  {selectableMobileLines.map((l) => (
+                    <option key={l.id} value={l.name}>
+                      {formatLineOptionLabel(l)}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
         )}

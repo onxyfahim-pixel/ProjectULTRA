@@ -47,6 +47,10 @@ import {
   getProductionRecords,
 } from '@/lib/db/production-records-store';
 import { DashboardOnboardingChecklist } from './DashboardOnboardingChecklist';
+import {
+  getDashboardDesignTheme,
+  STRIPE_OVERLAY_STYLE,
+} from '@/lib/utils/dashboard-design-presets';
 
 export type TimeRangeOption =
   | 'all'
@@ -1671,10 +1675,30 @@ export function DashboardView({
     return { total, insights, featured };
   }, [kpis]);
 
+  const dashTheme = useMemo(
+    () =>
+      getDashboardDesignTheme(
+        appearance.dashboardTemplate,
+        appearance.dashboardCardStyle,
+        appearance.dashboardChartStyle
+      ),
+    [appearance.dashboardTemplate, appearance.dashboardCardStyle, appearance.dashboardChartStyle]
+  );
+
+  const kpiBlue = dashTheme.getKpiCard('blue');
+  const kpiEmerald = dashTheme.getKpiCard('emerald');
+  const kpiPurple = dashTheme.getKpiCard('purple');
+  const kpiTeal = dashTheme.getKpiCard('teal');
+  const kpiAmber = dashTheme.getKpiCard('amber');
+  const isSolidKpi = appearance.dashboardCardStyle === 'solid_gradient';
+
   return (
     <div
-      className={`${appearance.pageBgColor ? 'bg-transparent' : 'bg-[#eff4fb] dark:bg-slate-950/70'
-        } w-full lg:h-full lg:min-h-0 flex flex-col gap-2.5 rounded-xl animate-in fade-in duration-200`}
+      data-dashboard-template={dashTheme.template}
+      data-dashboard-cards={dashTheme.cardStyle}
+      data-dashboard-charts={dashTheme.chartStyle}
+      className={`${appearance.pageBgColor ? 'bg-transparent' : dashTheme.canvasBg
+        } w-full lg:h-full lg:min-h-0 flex flex-col gap-2.5 ${dashTheme.radiusClass} animate-in fade-in duration-200`}
     >
       <DashboardOnboardingChecklist
         ordersCount={liveBuyerOrders.length}
@@ -1686,7 +1710,7 @@ export function DashboardView({
       />
 
       {/* COMPACT SINGLE-LINE DATE FILTER BAR */}
-      <div className="shrink-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-2xs px-2.5 py-1 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
+      <div className={dashTheme.filterBarClass}>
         <div className="flex items-center gap-1.5 shrink-0">
           <Calendar className="w-3.5 h-3.5 text-blue-600 shrink-0" />
           <div className="inline-flex items-center gap-1">
@@ -1712,7 +1736,7 @@ export function DashboardView({
                 }}
                 className={`px-2 py-0.5 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${datePreset === opt.id
                   ? 'bg-blue-600 text-white shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  : dashTheme.filterInactiveBtnClass
                   }`}
               >
                 {opt.label}
@@ -1731,7 +1755,7 @@ export function DashboardView({
               setCustomStartDate(e.target.value);
               setDatePreset('custom');
             }}
-            className="px-2 py-0.5 text-[11px] font-mono font-semibold rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 outline-hidden focus:border-blue-500 cursor-pointer"
+            className={dashTheme.filterInputClass}
           />
           <span className="text-[10px] font-bold text-slate-400">to</span>
           <input
@@ -1742,7 +1766,7 @@ export function DashboardView({
               setCustomEndDate(e.target.value);
               setDatePreset('custom');
             }}
-            className="px-2 py-0.5 text-[11px] font-mono font-semibold rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 outline-hidden focus:border-blue-500 cursor-pointer"
+            className={dashTheme.filterInputClass}
           />
           {datePreset !== 'all' && (
             <button
@@ -1760,76 +1784,78 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* ROW 1: 5 PASTEL-TINTED EXECUTIVE KPI CARDS */}
+      {/* ROW 1: 5 EXECUTIVE KPI CARDS (DYNAMICALLY STYLED BY APPEARANCE TEMPLATE) */}
       <div className="shrink-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
         <button
           type="button"
           onClick={() => onNavigateTab('buyer_order')}
-          className="text-left rounded-xl p-2.5 lg:p-3 bg-gradient-to-br from-[#e7f1ff] via-[#eef6ff] to-[#f8fbff] dark:from-blue-950/50 dark:via-slate-900 dark:to-slate-900 border border-blue-200/70 dark:border-blue-900/50 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col justify-between gap-2 cursor-pointer"
+          className={kpiBlue.card}
         >
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-sm shadow-blue-600/30 shrink-0">
+            <div className={kpiBlue.iconBox}>
               <ShoppingBag className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">
+              <div className={kpiBlue.title}>
                 Total Order Quantity
               </div>
-              <div className="text-lg font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">
+              <div className={kpiBlue.value}>
                 {buyerOrderMetrics.totalOrderQty.toLocaleString()}{' '}
-                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400">pcs</span>
+                <span className={kpiBlue.unit}>pcs</span>
               </div>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-1.5">
-            <div className="px-2 py-1 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-blue-200/70 dark:border-blue-900/50 flex items-center justify-between gap-1">
-              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Styles</span>
-              <span className="text-[11px] font-extrabold font-mono text-blue-700 dark:text-blue-300">
+            <div className={`px-2 py-1 rounded-lg ${kpiBlue.subTile} flex items-center justify-between gap-1`}>
+              <span className={`text-[10px] font-bold ${kpiBlue.subLabel}`}>Styles</span>
+              <span className={`text-[11px] font-extrabold font-mono ${kpiBlue.subValuePrimary}`}>
                 {buyerOrderMetrics.totalStyles.toLocaleString()}
               </span>
             </div>
-            <div className="px-2 py-1 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-blue-200/70 dark:border-blue-900/50 flex items-center justify-between gap-1">
-              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Total PO</span>
-              <span className="text-[11px] font-extrabold font-mono text-blue-700 dark:text-blue-300">
+            <div className={`px-2 py-1 rounded-lg ${kpiBlue.subTile} flex items-center justify-between gap-1`}>
+              <span className={`text-[10px] font-bold ${kpiBlue.subLabel}`}>Total PO</span>
+              <span className={`text-[11px] font-extrabold font-mono ${kpiBlue.subValuePrimary}`}>
                 {buyerOrderMetrics.totalPos.toLocaleString()}
               </span>
             </div>
           </div>
         </button>
 
-        {/* Card 2: Total Sewing Quantity, Target, Efficiency, DHU & Reject (Emerald Pastel) */}
+        {/* Card 2: Total Sewing Quantity, Target, Efficiency, DHU & Reject */}
         <button
           type="button"
           onClick={() => onNavigateTab('production')}
-          className="text-left rounded-xl p-2.5 lg:p-3 bg-gradient-to-br from-[#e3faee] via-[#eefcf4] to-[#f8fefb] dark:from-emerald-950/40 dark:via-slate-900 dark:to-slate-900 border border-emerald-200/70 dark:border-emerald-900/50 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col justify-between gap-1.5 cursor-pointer"
+          className={`${kpiEmerald.card} !gap-1.5`}
         >
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center shadow-sm shadow-emerald-600/30 shrink-0">
+            <div className={kpiEmerald.iconBox}>
               <Shirt className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">
+              <div className={kpiEmerald.title}>
                 Total Sewing Quantity
               </div>
-              <div className="text-lg font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">
+              <div className={kpiEmerald.value}>
                 {sewingSummary.totalOutput.toLocaleString()}{' '}
-                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400">pcs</span>
+                <span className={kpiEmerald.unit}>pcs</span>
               </div>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-1">
-            <div className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-emerald-200/70 dark:border-emerald-900/50 flex items-center justify-between gap-1">
-              <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-400">Target</span>
-              <span className="text-[10.5px] font-extrabold font-mono text-slate-800 dark:text-slate-100 truncate">
+            <div className={`px-2 py-0.5 rounded-lg ${kpiEmerald.subTile} flex items-center justify-between gap-1`}>
+              <span className={`text-[9.5px] font-bold ${kpiEmerald.subLabel}`}>Target</span>
+              <span className={`text-[10.5px] font-extrabold font-mono truncate ${isSolidKpi ? 'text-white' : dashTheme.isDarkSurface ? 'text-slate-100' : 'text-slate-800 dark:text-slate-100'}`}>
                 {sewingSummary.totalTarget > 0 ? sewingSummary.totalTarget.toLocaleString() : '—'}
               </span>
             </div>
-            <div className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-emerald-200/70 dark:border-emerald-900/50 flex items-center justify-between gap-1">
-              <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-400">Eff</span>
+            <div className={`px-2 py-0.5 rounded-lg ${kpiEmerald.subTile} flex items-center justify-between gap-1`}>
+              <span className={`text-[9.5px] font-bold ${kpiEmerald.subLabel}`}>Eff</span>
               <span
-                className={`text-[10.5px] font-extrabold font-mono ${sewingSummary.efficiency === null
+                className={`text-[10.5px] font-extrabold font-mono ${isSolidKpi
+                  ? 'text-white'
+                  : sewingSummary.efficiency === null
                     ? 'text-slate-500 dark:text-slate-400'
                     : sewingSummary.efficiency >= 80
                       ? 'text-emerald-700 dark:text-emerald-300'
@@ -1841,23 +1867,27 @@ export function DashboardView({
                 {sewingSummary.efficiency !== null ? `${sewingSummary.efficiency}%` : '—'}
               </span>
             </div>
-            <div className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-emerald-200/70 dark:border-emerald-900/50 flex items-center justify-between gap-1">
-              <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-400">DHU</span>
+            <div className={`px-2 py-0.5 rounded-lg ${kpiEmerald.subTile} flex items-center justify-between gap-1`}>
+              <span className={`text-[9.5px] font-bold ${kpiEmerald.subLabel}`}>DHU</span>
               <span
-                className={`text-[10.5px] font-extrabold font-mono ${sewingSummary.dhu !== null && sewingSummary.dhu > 3.0
-                  ? 'text-rose-600 dark:text-rose-400'
-                  : 'text-emerald-700 dark:text-emerald-300'
+                className={`text-[10.5px] font-extrabold font-mono ${isSolidKpi
+                  ? 'text-white'
+                  : sewingSummary.dhu !== null && sewingSummary.dhu > 3.0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-emerald-700 dark:text-emerald-300'
                   }`}
               >
                 {sewingSummary.dhu !== null ? `${sewingSummary.dhu}%` : '—'}
               </span>
             </div>
-            <div className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-emerald-200/70 dark:border-emerald-900/50 flex items-center justify-between gap-1">
-              <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-400">Reject</span>
+            <div className={`px-2 py-0.5 rounded-lg ${kpiEmerald.subTile} flex items-center justify-between gap-1`}>
+              <span className={`text-[9.5px] font-bold ${kpiEmerald.subLabel}`}>Reject</span>
               <span
-                className={`text-[10.5px] font-extrabold font-mono ${sewingSummary.totalRejects > 0
-                  ? 'text-rose-600 dark:text-rose-400'
-                  : 'text-slate-700 dark:text-slate-200'
+                className={`text-[10.5px] font-extrabold font-mono ${isSolidKpi
+                  ? 'text-white'
+                  : sewingSummary.totalRejects > 0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : dashTheme.isDarkSurface ? 'text-slate-200' : 'text-slate-700 dark:text-slate-200'
                   }`}
               >
                 {sewingSummary.totalRejects.toLocaleString()}
@@ -1866,38 +1896,40 @@ export function DashboardView({
           </div>
         </button>
 
-        {/* Card 3: Total Finishing Quantity, Target, Efficiency, DHU & Reject (Purple Pastel) */}
+        {/* Card 3: Total Finishing Quantity, Target, Efficiency, DHU & Reject */}
         <button
           type="button"
           onClick={() => onNavigateTab('production')}
-          className="text-left rounded-xl p-2.5 lg:p-3 bg-gradient-to-br from-[#f2ebff] via-[#f7f2ff] to-[#fcfaff] dark:from-purple-950/40 dark:via-slate-900 dark:to-slate-900 border border-purple-200/70 dark:border-purple-900/50 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col justify-between gap-1.5 cursor-pointer"
+          className={`${kpiPurple.card} !gap-1.5`}
         >
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-lg bg-purple-600 text-white flex items-center justify-center shadow-sm shadow-purple-600/30 shrink-0">
+            <div className={kpiPurple.iconBox}>
               <Sparkles className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">
+              <div className={kpiPurple.title}>
                 Total Finishing Quantity
               </div>
-              <div className="text-lg font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">
+              <div className={kpiPurple.value}>
                 {finishingSummary.totalOutput.toLocaleString()}{' '}
-                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400">pcs</span>
+                <span className={kpiPurple.unit}>pcs</span>
               </div>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-1">
-            <div className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-purple-200/70 dark:border-purple-900/50 flex items-center justify-between gap-1">
-              <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-400">Target</span>
-              <span className="text-[10.5px] font-extrabold font-mono text-slate-800 dark:text-slate-100 truncate">
+            <div className={`px-2 py-0.5 rounded-lg ${kpiPurple.subTile} flex items-center justify-between gap-1`}>
+              <span className={`text-[9.5px] font-bold ${kpiPurple.subLabel}`}>Target</span>
+              <span className={`text-[10.5px] font-extrabold font-mono truncate ${isSolidKpi ? 'text-white' : dashTheme.isDarkSurface ? 'text-slate-100' : 'text-slate-800 dark:text-slate-100'}`}>
                 {finishingSummary.totalTarget > 0 ? finishingSummary.totalTarget.toLocaleString() : '—'}
               </span>
             </div>
-            <div className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-purple-200/70 dark:border-purple-900/50 flex items-center justify-between gap-1">
-              <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-400">Eff</span>
+            <div className={`px-2 py-0.5 rounded-lg ${kpiPurple.subTile} flex items-center justify-between gap-1`}>
+              <span className={`text-[9.5px] font-bold ${kpiPurple.subLabel}`}>Eff</span>
               <span
-                className={`text-[10.5px] font-extrabold font-mono ${finishingSummary.efficiency === null
+                className={`text-[10.5px] font-extrabold font-mono ${isSolidKpi
+                  ? 'text-white'
+                  : finishingSummary.efficiency === null
                     ? 'text-slate-500 dark:text-slate-400'
                     : finishingSummary.efficiency >= 80
                       ? 'text-purple-700 dark:text-purple-300'
@@ -1909,23 +1941,27 @@ export function DashboardView({
                 {finishingSummary.efficiency !== null ? `${finishingSummary.efficiency}%` : '—'}
               </span>
             </div>
-            <div className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-purple-200/70 dark:border-purple-900/50 flex items-center justify-between gap-1">
-              <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-400">DHU</span>
+            <div className={`px-2 py-0.5 rounded-lg ${kpiPurple.subTile} flex items-center justify-between gap-1`}>
+              <span className={`text-[9.5px] font-bold ${kpiPurple.subLabel}`}>DHU</span>
               <span
-                className={`text-[10.5px] font-extrabold font-mono ${finishingSummary.dhu !== null && finishingSummary.dhu > 3.0
-                  ? 'text-rose-600 dark:text-rose-400'
-                  : 'text-purple-700 dark:text-purple-300'
+                className={`text-[10.5px] font-extrabold font-mono ${isSolidKpi
+                  ? 'text-white'
+                  : finishingSummary.dhu !== null && finishingSummary.dhu > 3.0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-purple-700 dark:text-purple-300'
                   }`}
               >
                 {finishingSummary.dhu !== null ? `${finishingSummary.dhu}%` : '—'}
               </span>
             </div>
-            <div className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-purple-200/70 dark:border-purple-900/50 flex items-center justify-between gap-1">
-              <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-400">Reject</span>
+            <div className={`px-2 py-0.5 rounded-lg ${kpiPurple.subTile} flex items-center justify-between gap-1`}>
+              <span className={`text-[9.5px] font-bold ${kpiPurple.subLabel}`}>Reject</span>
               <span
-                className={`text-[10.5px] font-extrabold font-mono ${finishingSummary.totalRejects > 0
-                  ? 'text-rose-600 dark:text-rose-400'
-                  : 'text-slate-700 dark:text-slate-200'
+                className={`text-[10.5px] font-extrabold font-mono ${isSolidKpi
+                  ? 'text-white'
+                  : finishingSummary.totalRejects > 0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : dashTheme.isDarkSurface ? 'text-slate-200' : 'text-slate-700 dark:text-slate-200'
                   }`}
               >
                 {finishingSummary.totalRejects.toLocaleString()}
@@ -1934,66 +1970,67 @@ export function DashboardView({
           </div>
         </button>
 
-        {/* Card 4: Final Inspection Quantity, Pass, Recheck & Fail Quantity (Teal Pastel) */}
+        {/* Card 4: Final Inspection Quantity, Pass, Recheck & Fail Quantity */}
         <button
           type="button"
           onClick={() => onNavigateTab('inspections')}
-          className="text-left rounded-xl p-2.5 lg:p-3 bg-gradient-to-br from-[#e2f8f5] via-[#eefcf9] to-[#f8fefd] dark:from-teal-950/40 dark:via-slate-900 dark:to-slate-900 border border-teal-200/70 dark:border-teal-900/50 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col justify-between gap-2 cursor-pointer"
+          className={kpiTeal.card}
         >
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-lg bg-teal-600 text-white flex items-center justify-center shadow-sm shadow-teal-600/30 shrink-0">
+            <div className={kpiTeal.iconBox}>
               <ClipboardCheck className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">
+              <div className={kpiTeal.title}>
                 Final Inspection Qty
               </div>
-              <div className="text-lg font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">
+              <div className={kpiTeal.value}>
                 {inspectionMetrics.totalQty.toLocaleString()}{' '}
-                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400">pcs</span>
+                <span className={kpiTeal.unit}>pcs</span>
               </div>
             </div>
           </div>
 
           <div className="grid grid-cols-3 gap-1.5">
-            <div className="px-1.5 py-1 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-teal-200/70 dark:border-teal-900/50 text-center">
-              <div className="text-[9px] font-bold text-slate-500 dark:text-slate-400 uppercase leading-tight">Pass</div>
-              <div className="text-[11px] font-extrabold font-mono text-emerald-700 dark:text-emerald-300 truncate">
+            <div className={`px-1.5 py-1 rounded-lg ${kpiTeal.subTile} text-center`}>
+              <div className={`text-[9px] font-bold ${kpiTeal.subLabel} uppercase leading-tight`}>Pass</div>
+              <div className={`text-[11px] font-extrabold font-mono truncate ${isSolidKpi ? 'text-white' : 'text-emerald-700 dark:text-emerald-300'}`}>
                 {inspectionMetrics.passQty.toLocaleString()}
               </div>
             </div>
-            <div className="px-1.5 py-1 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-teal-200/70 dark:border-teal-900/50 text-center">
-              <div className="text-[9px] font-bold text-slate-500 dark:text-slate-400 uppercase leading-tight">Recheck</div>
-              <div className="text-[11px] font-extrabold font-mono text-amber-600 dark:text-amber-300 truncate">
+            <div className={`px-1.5 py-1 rounded-lg ${kpiTeal.subTile} text-center`}>
+              <div className={`text-[9px] font-bold ${kpiTeal.subLabel} uppercase leading-tight`}>Recheck</div>
+              <div className={`text-[11px] font-extrabold font-mono truncate ${isSolidKpi ? 'text-amber-100' : 'text-amber-600 dark:text-amber-300'}`}>
                 {inspectionMetrics.recheckQty.toLocaleString()}
               </div>
             </div>
-            <div className="px-1.5 py-1 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-teal-200/70 dark:border-teal-900/50 text-center">
-              <div className="text-[9px] font-bold text-slate-500 dark:text-slate-400 uppercase leading-tight">Fail</div>
-              <div className="text-[11px] font-extrabold font-mono text-rose-600 dark:text-rose-400 truncate">
+            <div className={`px-1.5 py-1 rounded-lg ${kpiTeal.subTile} text-center`}>
+              <div className={`text-[9px] font-bold ${kpiTeal.subLabel} uppercase leading-tight`}>Fail</div>
+              <div className={`text-[11px] font-extrabold font-mono truncate ${isSolidKpi ? 'text-rose-100' : 'text-rose-600 dark:text-rose-400'}`}>
                 {inspectionMetrics.failQty.toLocaleString()}
               </div>
             </div>
           </div>
         </button>
 
+        {/* Card 5: Audit Pass Rate */}
         <button
           type="button"
           onClick={() => onNavigateTab('audit')}
-          className="text-left rounded-xl p-2.5 lg:p-3 pb-1.5 bg-gradient-to-br from-[#fff2e0] via-[#fff7eb] to-[#fffcf7] dark:from-amber-950/40 dark:via-slate-900 dark:to-slate-900 border border-amber-200/70 dark:border-amber-900/50 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col justify-between gap-1 cursor-pointer overflow-hidden"
+          className={`${kpiAmber.card} !pb-1.5 !gap-1 overflow-hidden`}
         >
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-lg bg-amber-500 text-white flex items-center justify-center shadow-sm shadow-amber-500/30 shrink-0">
+            <div className={kpiAmber.iconBox}>
               <ShieldCheck className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">Audit Pass Rate</div>
+              <div className={kpiAmber.title}>Audit Pass Rate</div>
               <div className="flex items-baseline gap-1.5">
-                <span className="text-lg font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">
+                <span className={kpiAmber.value}>
                   {auditMetrics.passRate !== null ? `${auditMetrics.passRate}%` : '—'}
                 </span>
                 {auditMetrics.total > 0 && (
-                  <span className="inline-flex items-center text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                  <span className={`inline-flex items-center text-[10px] font-bold ${kpiAmber.subLabel}`}>
                     <Minus className="w-2.5 h-2.5 mr-0.5" />
                     {auditMetrics.passed}/{auditMetrics.total}
                   </span>
@@ -2002,19 +2039,19 @@ export function DashboardView({
             </div>
           </div>
           <div className="-mx-2">
-            <MiniSparkline values={auditMetrics.sparkline} strokeColor="#f59e0b" fillId="spark-audit" />
+            <MiniSparkline values={auditMetrics.sparkline} strokeColor={kpiAmber.sparkStroke} fillId="spark-audit" />
           </div>
         </button>
       </div>
 
       {/* ROW 3: EXPANDED HOURLY GROUPED BAR CHART + ALERTS */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 lg:flex-[1.25] lg:min-h-0">
-        <div className="lg:col-span-9 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-3.5 flex flex-col lg:h-full lg:min-h-0">
+        <div className={`lg:col-span-9 ${dashTheme.panelClass} p-3.5 flex flex-col lg:h-full lg:min-h-0`}>
           {/* Unified Single-Line Header + Inline Filters + Legend */}
           <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 mb-2">
             <div className="flex items-center gap-2 min-w-0">
               <BarChart3 className="w-4 h-4 text-blue-600 shrink-0" />
-              <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
+              <h2 className={`text-xs sm:text-sm font-extrabold ${dashTheme.panelTitleClass} truncate`}>
                 {hourlyGroupedBars.title}
               </h2>
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/70 text-[9.5px] font-extrabold tracking-wide text-emerald-700 dark:text-emerald-300 shrink-0">
@@ -2128,10 +2165,7 @@ export function DashboardView({
                         {yTicksDesc.map((_, idx) => (
                           <div
                             key={idx}
-                            className={`w-full border-t ${idx === yTicksDesc.length - 1
-                                ? 'border-transparent'
-                                : 'border-slate-200/80 dark:border-slate-800/90 border-dashed'
-                              }`}
+                            className={idx === yTicksDesc.length - 1 ? 'w-full border-t border-transparent' : dashTheme.gridLineClass}
                           />
                         ))}
                       </div>
@@ -2170,12 +2204,12 @@ export function DashboardView({
                               )}
 
                               {/* Primary Bar (Sewing) */}
-                              <div className="flex-1 max-w-[38px] h-full flex flex-col justify-end items-center">
+                              <div className={`flex-1 ${dashTheme.hourlyBarMaxW} h-full flex flex-col justify-end items-center`}>
                                 {slot.primary > 0 && (
                                   <span
                                     className={`mb-0.5 text-[10px] font-extrabold font-mono leading-none transition-transform duration-200 ${isHovered
-                                        ? 'text-blue-700 dark:text-blue-300 -translate-y-0.5 scale-105'
-                                        : 'text-slate-700 dark:text-slate-200'
+                                        ? 'text-blue-500 -translate-y-0.5 scale-105'
+                                        : dashTheme.isDarkSurface ? 'text-slate-200' : 'text-slate-700 dark:text-slate-200'
                                       }`}
                                   >
                                     {formatCompactNumber(slot.primary)}
@@ -2186,12 +2220,12 @@ export function DashboardView({
                                     height: `${pctPrimary}%`,
                                     animationDelay: `${i * 55}ms`,
                                   }}
-                                  className={`relative w-full rounded-t-md overflow-hidden animate-hourly-bar-rise transition-[height,filter,box-shadow] duration-700 ease-out bg-gradient-to-b from-[#258eff] to-[#1565d8] ${isHovered
-                                      ? 'brightness-110 shadow-md shadow-blue-500/35'
-                                      : 'shadow-xs shadow-blue-600/15'
-                                    }`}
+                                  className={`relative w-full ${dashTheme.hourlyBarRadius} overflow-hidden animate-hourly-bar-rise transition-[height,filter,box-shadow] duration-700 ease-out ${dashTheme.hourlyPrimaryBarClass} ${isHovered ? 'brightness-110' : ''}`}
                                 >
-                                  {slot.primary > 0 && (
+                                  {dashTheme.hourlyShowStripes && slot.primary > 0 && (
+                                    <div className="absolute inset-0 pointer-events-none" style={STRIPE_OVERLAY_STYLE} />
+                                  )}
+                                  {dashTheme.hourlyShowSheen && slot.primary > 0 && (
                                     <div
                                       style={{ animationDelay: `${i * 220}ms` }}
                                       className="animate-hourly-bar-sheen absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-transparent via-white/35 to-transparent pointer-events-none"
@@ -2201,12 +2235,12 @@ export function DashboardView({
                               </div>
 
                               {/* Secondary Bar (Finishing) */}
-                              <div className="flex-1 max-w-[38px] h-full flex flex-col justify-end items-center">
+                              <div className={`flex-1 ${dashTheme.hourlyBarMaxW} h-full flex flex-col justify-end items-center`}>
                                 {slot.secondary > 0 && (
                                   <span
                                     className={`mb-0.5 text-[10px] font-extrabold font-mono leading-none transition-transform duration-200 ${isHovered
-                                        ? 'text-emerald-700 dark:text-emerald-300 -translate-y-0.5 scale-105'
-                                        : 'text-slate-700 dark:text-slate-200'
+                                        ? 'text-emerald-500 -translate-y-0.5 scale-105'
+                                        : dashTheme.isDarkSurface ? 'text-slate-200' : 'text-slate-700 dark:text-slate-200'
                                       }`}
                                   >
                                     {formatCompactNumber(slot.secondary)}
@@ -2217,12 +2251,12 @@ export function DashboardView({
                                     height: `${pctSecondary}%`,
                                     animationDelay: `${i * 55 + 90}ms`,
                                   }}
-                                  className={`relative w-full rounded-t-md overflow-hidden animate-hourly-bar-rise transition-[height,filter,box-shadow] duration-700 ease-out bg-gradient-to-b from-[#2bd473] to-[#16a34a] ${isHovered
-                                      ? 'brightness-110 shadow-md shadow-emerald-500/35'
-                                      : 'shadow-xs shadow-emerald-600/15'
-                                    }`}
+                                  className={`relative w-full ${dashTheme.hourlyBarRadius} overflow-hidden animate-hourly-bar-rise transition-[height,filter,box-shadow] duration-700 ease-out ${dashTheme.hourlySecondaryBarClass} ${isHovered ? 'brightness-110' : ''}`}
                                 >
-                                  {slot.secondary > 0 && (
+                                  {dashTheme.hourlyShowStripes && slot.secondary > 0 && (
+                                    <div className="absolute inset-0 pointer-events-none" style={STRIPE_OVERLAY_STYLE} />
+                                  )}
+                                  {dashTheme.hourlyShowSheen && slot.secondary > 0 && (
                                     <div
                                       style={{ animationDelay: `${i * 220 + 450}ms` }}
                                       className="animate-hourly-bar-sheen absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-transparent via-white/35 to-transparent pointer-events-none"
@@ -2265,11 +2299,11 @@ export function DashboardView({
           })()}
         </div>
 
-        <div className="lg:col-span-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-3.5 flex flex-col lg:h-full lg:min-h-0">
+        <div className={`lg:col-span-3 ${dashTheme.panelClass} p-3.5 flex flex-col lg:h-full lg:min-h-0`}>
           <div className="shrink-0 flex items-center justify-between gap-2 mb-2">
             <div className="flex items-center gap-2">
               <Bell className="w-4 h-4 text-rose-500" />
-              <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
+              <h2 className={`text-xs sm:text-sm font-extrabold ${dashTheme.panelTitleClass}`}>
                 Alerts &amp; Notifications
               </h2>
             </div>
@@ -2320,14 +2354,14 @@ export function DashboardView({
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
-                      <span className="text-[11.5px] font-bold text-slate-900 dark:text-white leading-snug line-clamp-1">
+                      <span className={`text-[11.5px] font-bold ${dashTheme.panelTitleClass} leading-snug line-clamp-1`}>
                         {alert.title}
                       </span>
                       <span className="text-[9.5px] text-slate-400 font-medium whitespace-nowrap shrink-0">
                         {alert.time}
                       </span>
                     </div>
-                    <p className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                    <p className={`text-[10.5px] ${dashTheme.panelMutedClass} truncate mt-0.5`}>
                       {alert.subtitle}
                     </p>
                   </div>
@@ -2340,11 +2374,11 @@ export function DashboardView({
 
       {/* ROW 4: TOP 5 DEFECTS + QUALITY TREND + AUDIT SUMMARY + QUICK ACTIONS */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-2.5 lg:flex-1 lg:min-h-0">
-        <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0 overflow-hidden">
+        <div className={`lg:col-span-4 ${dashTheme.panelClass} p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0 overflow-hidden`}>
           <div className="shrink-0 flex items-center justify-between gap-2 mb-2">
             <div className="flex items-center gap-2 min-w-0">
               <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
-              <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
+              <h2 className={`text-xs sm:text-sm font-extrabold ${dashTheme.panelTitleClass} truncate`}>
                 Top 5 Defect Chart
               </h2>
             </div>
@@ -2376,37 +2410,7 @@ export function DashboardView({
           ) : (
             <div className="flex-1 flex flex-col justify-start gap-1.5 min-h-0 overflow-y-auto no-scrollbar pr-0.5">
               {top5Defects.items.map((item, idx) => {
-                const palette = [
-                  {
-                    badge: 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300',
-                    bar: 'from-rose-500 to-red-600',
-                    glow: 'shadow-rose-500/25',
-                  },
-                  {
-                    badge: 'bg-orange-100 text-orange-700 dark:bg-orange-950/70 dark:text-orange-300',
-                    bar: 'from-orange-400 to-orange-600',
-                    glow: 'shadow-orange-500/25',
-                  },
-                  {
-                    badge: 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300',
-                    bar: 'from-amber-400 to-amber-500',
-                    glow: 'shadow-amber-500/25',
-                  },
-                  {
-                    badge: 'bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300',
-                    bar: 'from-blue-500 to-indigo-600',
-                    glow: 'shadow-blue-500/25',
-                  },
-                  {
-                    badge: 'bg-violet-100 text-violet-700 dark:bg-violet-950/70 dark:text-violet-300',
-                    bar: 'from-violet-500 to-purple-600',
-                    glow: 'shadow-violet-500/25',
-                  },
-                ][idx] || {
-                  badge: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
-                  bar: 'from-slate-500 to-slate-600',
-                  glow: 'shadow-slate-500/20',
-                };
+                const palette = dashTheme.getDefectBarGradient(idx);
 
                 return (
                   <div key={item.name} className="group">
@@ -2417,25 +2421,29 @@ export function DashboardView({
                         >
                           #{item.rank}
                         </span>
-                        <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 truncate">
+                        <span className={`text-[11px] font-bold truncate ${dashTheme.isDarkSurface ? 'text-slate-100' : 'text-slate-800 dark:text-slate-100'}`}>
                           {item.name}
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0 font-mono">
-                        <span className="text-[11px] font-extrabold text-slate-900 dark:text-white">
+                        <span className={`text-[11px] font-extrabold ${dashTheme.panelTitleClass}`}>
                           {item.count.toLocaleString()}
                         </span>
-                        <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 w-9 text-right">
+                        <span className={`text-[10px] font-bold w-9 text-right ${dashTheme.panelMutedClass}`}>
                           {item.sharePct.toFixed(1)}%
                         </span>
                       </div>
                     </div>
 
-                    <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    <div className={dashTheme.defectTrackClass}>
                       <div
                         style={{ width: `${item.barPct}%` }}
-                        className={`h-full rounded-full bg-gradient-to-r ${palette.bar} shadow-xs ${palette.glow} transition-[width,filter] duration-700 ease-out group-hover:brightness-110`}
-                      />
+                        className={`relative h-full ${dashTheme.defectBarRadius} bg-gradient-to-r ${palette.bar} shadow-xs ${palette.glow} transition-[width,filter] duration-700 ease-out group-hover:brightness-110 overflow-hidden`}
+                      >
+                        {dashTheme.defectShowStripes && (
+                          <div className="absolute inset-0 pointer-events-none" style={STRIPE_OVERLAY_STYLE} />
+                        )}
+                      </div>
                     </div>
                   </div>
                 );
@@ -2451,11 +2459,11 @@ export function DashboardView({
           </div>
         </div>
 
-        <div className="lg:col-span-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0">
+        <div className={`lg:col-span-3 ${dashTheme.panelClass} p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0`}>
           <div className="shrink-0 flex items-center justify-between gap-2 mb-1">
             <div className="flex items-center gap-1.5 min-w-0">
               <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-              <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
+              <h2 className={`text-xs sm:text-sm font-extrabold ${dashTheme.panelTitleClass} truncate`}>
                 Quality Trend
               </h2>
             </div>
@@ -2516,12 +2524,12 @@ export function DashboardView({
               <svg viewBox="0 0 280 144" className="w-full max-w-[360px] mx-auto h-[125px] lg:h-full lg:max-h-[145px] overflow-visible">
                 <defs>
                   <linearGradient id="quality-bar-grad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#3b82f6" />
-                    <stop offset="100%" stopColor="#1d4ed8" />
+                    <stop offset="0%" stopColor={dashTheme.svgRftStopTop} />
+                    <stop offset="100%" stopColor={dashTheme.svgRftStopBottom} />
                   </linearGradient>
                   <linearGradient id="quality-rej-grad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#fb7185" />
-                    <stop offset="100%" stopColor="#e11d48" />
+                    <stop offset="0%" stopColor={dashTheme.svgRejStopTop} />
+                    <stop offset="100%" stopColor={dashTheme.svgRejStopBottom} />
                   </linearGradient>
                 </defs>
 
@@ -2565,7 +2573,7 @@ export function DashboardView({
                         y={rftY}
                         width={rftBarW}
                         height={rftBarH}
-                        rx="4"
+                        rx={dashTheme.svgRftRadius}
                         fill={pt.value !== null ? 'url(#quality-bar-grad)' : '#e2e8f0'}
                       />
 
@@ -2576,7 +2584,7 @@ export function DashboardView({
                           y={rejY}
                           width={rejBarW}
                           height={rejBarH}
-                          rx="3"
+                          rx={dashTheme.svgRejRadius}
                           fill="url(#quality-rej-grad)"
                         />
                       )}
@@ -2626,8 +2634,9 @@ export function DashboardView({
                         <path
                           d={pathD}
                           fill="none"
-                          stroke="#f59e0b"
+                          stroke={dashTheme.svgDhuStroke}
                           strokeWidth="2.2"
+                          strokeDasharray={dashTheme.svgDhuDash}
                           strokeLinecap="round"
                           strokeLinejoin="round"
                         />
@@ -2638,8 +2647,8 @@ export function DashboardView({
                           cx={p.x}
                           cy={p.y}
                           r="3.2"
-                          fill="#f59e0b"
-                          stroke="#ffffff"
+                          fill={dashTheme.svgDhuStroke}
+                          stroke={dashTheme.isDarkSurface ? '#0f172a' : '#ffffff'}
                           strokeWidth="1.3"
                         />
                       ))}
@@ -2653,12 +2662,12 @@ export function DashboardView({
 
         <div
           onClick={() => onNavigateTab('audit')}
-          className="lg:col-span-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0 hover:border-blue-300 dark:hover:border-blue-800 transition-colors cursor-pointer"
+          className={`lg:col-span-3 ${dashTheme.panelClass} p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0 hover:border-blue-300 dark:hover:border-blue-800 transition-colors cursor-pointer`}
         >
           <div className="shrink-0 flex items-center justify-between gap-2 mb-1.5">
             <div className="flex items-center gap-2">
               <ClipboardCheck className="w-4 h-4 text-blue-600" />
-              <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
+              <h2 className={`text-xs sm:text-sm font-extrabold ${dashTheme.panelTitleClass}`}>
                 Audit Summary
               </h2>
             </div>
@@ -2678,7 +2687,7 @@ export function DashboardView({
                   cy={auditDonut.size / 2}
                   r={auditDonut.r}
                   fill="none"
-                  stroke="#e2e8f0"
+                  stroke={dashTheme.donutTrackStroke}
                   strokeWidth={auditDonut.stroke}
                 />
                 {auditMetrics.total > 0 && auditDonut.failFrac > 0 && (
@@ -2687,7 +2696,7 @@ export function DashboardView({
                     cy={auditDonut.size / 2}
                     r={auditDonut.r}
                     fill="none"
-                    stroke="#f59e0b"
+                    stroke={dashTheme.donutFailStroke}
                     strokeWidth={auditDonut.stroke}
                     strokeDasharray={`${auditDonut.circ * auditDonut.failFrac} ${auditDonut.circ}`}
                     strokeDashoffset={-auditDonut.circ * auditDonut.passFrac}
@@ -2699,18 +2708,18 @@ export function DashboardView({
                     cy={auditDonut.size / 2}
                     r={auditDonut.r}
                     fill="none"
-                    stroke="#16a34a"
+                    stroke={dashTheme.donutPassStroke}
                     strokeWidth={auditDonut.stroke}
                     strokeDasharray={`${auditDonut.circ * auditDonut.passFrac} ${auditDonut.circ}`}
-                    strokeLinecap="round"
+                    strokeLinecap={dashTheme.donutLinecap}
                   />
                 )}
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-base font-extrabold text-slate-900 dark:text-white leading-none">
+                <span className={`text-base font-extrabold ${dashTheme.panelTitleClass} leading-none`}>
                   {auditMetrics.passRate !== null ? `${auditMetrics.passRate}%` : '—'}
                 </span>
-                <span className="text-[9.5px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
+                <span className={`text-[9.5px] font-semibold ${dashTheme.panelMutedClass} mt-0.5`}>
                   Pass Rate
                 </span>
               </div>
@@ -2718,38 +2727,38 @@ export function DashboardView({
 
             <div className="flex-1 max-w-[165px] space-y-1.5 text-[11px]">
               <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-semibold">
+                <span className={`flex items-center gap-1.5 font-semibold ${dashTheme.isDarkSurface ? 'text-slate-300' : 'text-slate-600 dark:text-slate-300'}`}>
                   <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                   Passed
                 </span>
-                <span className="font-mono font-extrabold text-slate-900 dark:text-white">
+                <span className={`font-mono font-extrabold ${dashTheme.panelTitleClass}`}>
                   {auditMetrics.passed}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-semibold">
+                <span className={`flex items-center gap-1.5 font-semibold ${dashTheme.isDarkSurface ? 'text-slate-300' : 'text-slate-600 dark:text-slate-300'}`}>
                   <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
                   Major
                 </span>
-                <span className="font-mono font-extrabold text-slate-900 dark:text-white">
+                <span className={`font-mono font-extrabold ${dashTheme.panelTitleClass}`}>
                   {auditMetrics.major}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-semibold">
+                <span className={`flex items-center gap-1.5 font-semibold ${dashTheme.isDarkSurface ? 'text-slate-300' : 'text-slate-600 dark:text-slate-300'}`}>
                   <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0" />
                   Minor
                 </span>
-                <span className="font-mono font-extrabold text-slate-900 dark:text-white">
+                <span className={`font-mono font-extrabold ${dashTheme.panelTitleClass}`}>
                   {auditMetrics.minor}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-semibold">
+                <span className={`flex items-center gap-1.5 font-semibold ${dashTheme.isDarkSurface ? 'text-slate-300' : 'text-slate-600 dark:text-slate-300'}`}>
                   <span className="w-2 h-2 rounded-full bg-slate-300 dark:bg-slate-600 shrink-0" />
                   Pending
                 </span>
-                <span className="font-mono font-extrabold text-slate-900 dark:text-white">
+                <span className={`font-mono font-extrabold ${dashTheme.panelTitleClass}`}>
                   {auditMetrics.pending}
                 </span>
               </div>
@@ -2757,17 +2766,17 @@ export function DashboardView({
           </div>
         </div>
 
-        <div className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0 overflow-hidden">
+        <div className={`lg:col-span-2 ${dashTheme.panelClass} p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0 overflow-hidden`}>
           <div className="shrink-0 flex items-center gap-1.5 mb-2">
             <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
-            <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">Quick Actions</h2>
+            <h2 className={`text-xs sm:text-sm font-extrabold ${dashTheme.panelTitleClass}`}>Quick Actions</h2>
           </div>
 
           <div className="flex-1 flex flex-col justify-start gap-1.5 min-h-0 overflow-y-auto no-scrollbar">
             <button
               type="button"
               onClick={() => onNavigateTab('report_analysis')}
-              className="w-full px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white text-[11px] font-bold shadow-xs shadow-blue-600/20 flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-[0.98]"
+              className={`${dashTheme.quickActionBaseClass} bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white text-[11px] font-bold shadow-xs shadow-blue-600/20 flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-[0.98]`}
             >
               <BarChart3 className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">View Detailed Report</span>
@@ -2776,7 +2785,7 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onNavigateTab('audit')}
-              className="w-full px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-700 hover:to-emerald-600 text-white text-[11px] font-bold shadow-xs shadow-emerald-600/20 flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-[0.98]"
+              className={`${dashTheme.quickActionBaseClass} bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-700 hover:to-emerald-600 text-white text-[11px] font-bold shadow-xs shadow-emerald-600/20 flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-[0.98]`}
             >
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">Start Audit</span>
@@ -2785,7 +2794,7 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onNavigateTab('capa')}
-              className="w-full px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-purple-600 to-indigo-500 hover:from-purple-700 hover:to-indigo-600 text-white text-[11px] font-bold shadow-xs shadow-purple-600/20 flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-[0.98]"
+              className={`${dashTheme.quickActionBaseClass} bg-gradient-to-r from-purple-600 to-indigo-500 hover:from-purple-700 hover:to-indigo-600 text-white text-[11px] font-bold shadow-xs shadow-purple-600/20 flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-[0.98]`}
             >
               <RefreshCw className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">Manage CAPA</span>
@@ -2794,7 +2803,7 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onNavigateTab('inventory')}
-              className="w-full px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white text-[11px] font-bold shadow-xs shadow-orange-500/20 flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-[0.98]"
+              className={`${dashTheme.quickActionBaseClass} bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white text-[11px] font-bold shadow-xs shadow-orange-500/20 flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-[0.98]`}
             >
               <Package className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">Check Inventory</span>
@@ -2807,13 +2816,13 @@ export function DashboardView({
       <div className="shrink-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5">
         <div
           onClick={() => onNavigateTab('kpi_management')}
-          className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-800 shadow-xs px-4 py-2.5 grid grid-cols-1 md:grid-cols-12 gap-3 items-center transition-colors cursor-pointer"
+          className={`lg:col-span-7 ${dashTheme.panelClass} hover:border-blue-300 dark:hover:border-blue-800 px-4 py-2.5 grid grid-cols-1 md:grid-cols-12 gap-3 items-center transition-colors cursor-pointer`}
         >
           <div className="md:col-span-6 space-y-1">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 <Lightbulb className="w-3.5 h-3.5 text-amber-500 fill-amber-300" />
-                <h2 className="text-xs font-extrabold text-slate-900 dark:text-white">Key Insights</h2>
+                <h2 className={`text-xs font-extrabold ${dashTheme.panelTitleClass}`}>Key Insights</h2>
               </div>
               <span className="text-[9.5px] font-mono font-bold text-slate-400">
                 {kpiModuleSummary.total} KPI{kpiModuleSummary.total === 1 ? '' : 's'}
@@ -2822,7 +2831,7 @@ export function DashboardView({
 
             <ul className="space-y-1">
               {kpiModuleSummary.insights.slice(0, 2).map((insight, idx) => (
-                <li key={idx} className="flex items-start gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 font-medium leading-tight">
+                <li key={idx} className={`flex items-start gap-1.5 text-[11px] font-medium leading-tight ${dashTheme.isDarkSurface ? 'text-slate-300' : 'text-slate-600 dark:text-slate-300'}`}>
                   <CheckCircle2
                     className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${insight.tone === 'emerald'
                       ? 'text-emerald-500'
@@ -2837,9 +2846,9 @@ export function DashboardView({
             </ul>
           </div>
 
-          <div className="md:col-span-6 md:border-l md:border-slate-100 md:dark:border-slate-800 md:pl-4 space-y-1.5">
+          <div className={`md:col-span-6 md:border-l ${dashTheme.isDarkSurface ? 'md:border-slate-800' : 'md:border-slate-100 md:dark:border-slate-800'} md:pl-4 space-y-1.5`}>
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-xs font-extrabold text-slate-900 dark:text-white">
+              <h2 className={`text-xs font-extrabold ${dashTheme.panelTitleClass}`}>
                 Factory KPIs (KPI Module)
               </h2>
               <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400">
@@ -2876,10 +2885,10 @@ export function DashboardView({
                         <IconComp className="w-3.5 h-3.5" />
                       </div>
                       <div className="min-w-0">
-                        <div className="text-xs font-extrabold text-slate-900 dark:text-white leading-tight truncate">
+                        <div className={`text-xs font-extrabold ${dashTheme.panelTitleClass} leading-tight truncate`}>
                           {kpi.displayValue}
                         </div>
-                        <div className="text-[9.5px] text-slate-500 dark:text-slate-400 font-medium truncate">
+                        <div className={`text-[9.5px] ${dashTheme.panelMutedClass} font-medium truncate`}>
                           {kpi.name}
                         </div>
                       </div>
@@ -2891,16 +2900,16 @@ export function DashboardView({
           </div>
         </div>
 
-        <div className="lg:col-span-5 relative overflow-hidden rounded-xl bg-gradient-to-r from-[#0b1f5c] via-[#173996] to-[#2563eb] text-white shadow-sm min-h-[68px] flex items-center">
+        <div className={dashTheme.heroBannerClass}>
           <div className="relative z-10 flex items-center gap-3 px-4 py-2 max-w-[72%]">
             <div className="w-9 h-9 rounded-xl bg-amber-400/20 border border-amber-300/35 flex items-center justify-center shrink-0 shadow-inner">
               <Trophy className="w-4 h-4 text-amber-300" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-extrabold text-amber-300 tracking-tight leading-tight">
+              <h3 className={dashTheme.heroTitleClass}>
                 Together for Excellence
               </h3>
-              <p className="text-[10.5px] text-blue-100/90 font-medium mt-0.5 leading-tight truncate">
+              <p className={dashTheme.heroSubtitleClass}>
                 Drive Quality • Improve Productivity • Build a Better Future
               </p>
             </div>

@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { ProcedureItem, ProcedureStatus } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
@@ -84,6 +85,7 @@ export function exportProcedureRegisterPdf(
   procedures: ProcedureItem[],
   scopeLabel: string = 'All Standard Procedures'
 ): void {
+  procedures = guardLargePdfExport(procedures, 'Procedure', 'procedure');
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
     erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
@@ -344,7 +346,7 @@ export function exportProcedureRegisterPdf(
         </div>
 
         <div class="footer-strip">
-          <span>Document Code: <strong>${docCode}</strong> • Ref: ISO 9001:2015 Clause 4.4</span>
+          <span>Document Code: <strong>${docCode}</strong> • Ref: ISO 9001:2026 Clause 4.4</span>
           <span>Printed On: ${new Date().toLocaleString()}</span>
           <span>Security Classification: CONTROLLED QMS DOCUMENT</span>
         </div>
@@ -363,6 +365,7 @@ export function exportProcedureRegisterExcel(
   procedures: ProcedureItem[],
   scopeLabel: string = 'All Standard Procedures'
 ): void {
+  if (guardLargeExcelExport(procedures, 'Procedure', 'procedure')) return;
   const pdfSettings = loadPdfHeaderSettings();
   const docCode = `${pdfSettings.docCodePrefix || 'VAL'}-${pdfSettings.recordDocCodes?.procedureRegister || 'PRC-REG'}`;
   const fileName = `Procedures_Register_${new Date().toISOString().slice(0, 10)}.xls`;
@@ -744,7 +747,7 @@ export function exportProcedureSinglePdf(procedure: ProcedureItem): void {
 
         <div class="footer-strip">
           <span>Dossier Reference: <strong>${docCode}</strong></span>
-          <span>Security Classification: ISO 9001:2015 CONTROLLED PROCEDURE</span>
+          <span>Security Classification: ISO 9001:2026 CONTROLLED PROCEDURE</span>
           <span>Generated: ${new Date().toLocaleDateString()}</span>
         </div>
       </body>

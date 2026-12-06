@@ -926,7 +926,7 @@ export function MeetingMinutesDetailsPage({
               </div>
 
               <div className="p-3 rounded-xl bg-blue-50/50 border border-blue-100 text-[11px] text-blue-900 leading-snug">
-                ISO 9001:2015 Clause 9.3 Management Review & Buyer Quality manual certified. Minutes archived in ERP QMS registry.
+                ISO 9001:2026 Clause 9.3 Management Review & Buyer Quality manual certified. Minutes archived in ERP QMS registry.
               </div>
             </div>
           </div>

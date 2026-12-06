@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { LabTestRecord } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
@@ -76,6 +77,7 @@ export function exportTestingSummaryPdf(
     signatureMode?: PdfSignatureMode;
   }
 ): void {
+  tests = guardLargePdfExport(tests, 'Testing', 'testing');
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
@@ -324,6 +326,7 @@ export function exportTestingSummaryExcel(
   tests: LabTestRecord[],
   fileName: string = 'Laboratory_Testing_Register'
 ): void {
+  if (guardLargeExcelExport(tests, 'Testing', 'testing')) return;
   try {
     const pdfSettings = loadPdfHeaderSettings();
     const docCode = `${pdfSettings.docCodePrefix || 'VAL'}-${pdfSettings.recordDocCodes?.testingRegister || 'LAB-REG'}`;

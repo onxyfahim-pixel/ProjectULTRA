@@ -52,7 +52,7 @@ export function DeleteQualityManualModal({
                 {count === 1 ? 'Delete Quality Manual Chapter' : `Delete ${count} Quality Manual Chapters`}
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                This action will permanently remove the selected chapter record(s) from the ISO 9001:2015 governance register.
+                This action will permanently remove the selected chapter record(s) from the ISO 9001:2026 governance register.
               </p>
             </div>
           </div>

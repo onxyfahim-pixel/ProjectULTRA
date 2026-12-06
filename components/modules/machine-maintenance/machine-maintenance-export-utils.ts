@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
   MachineMasterRecord,
@@ -108,6 +109,7 @@ export function exportMachineMasterExcel(
   machines: MachineMasterRecord[],
   filenamePrefix = 'machine-master-database'
 ): void {
+  if (guardLargeExcelExport(machines, 'Machine Maintenance', 'machine_maintenance')) return;
   const totalFleetUnits = machines.reduce((sum, m) => sum + (m.quantity || 1), 0);
   const totalValuation = machines.reduce((sum, m) => sum + (m.purchasePriceUSD || 0) * (m.quantity || 1), 0);
 
@@ -196,6 +198,7 @@ export function printMachineMasterReport(
   machines: MachineMasterRecord[],
   title = 'Factory Machine Master Asset Registry'
 ): void {
+  machines = guardLargePdfExport(machines, 'Machine Maintenance', 'machine_master');
   const headerSettings = loadPdfHeaderSettings();
   const headerHtml = renderPdfHeaderHtml(
     headerSettings,
@@ -618,7 +621,7 @@ export function printPreventiveMaintenanceChecklist(record: PreventiveMaintenanc
         </table>
 
         <div style="margin-top: 14px; padding: 10px; border-radius: 6px; background: #f1f5f9; font-size: 11px;">
-          <strong>Technician Remarks:</strong> ${record.notes || 'All preventive checkpoints systematically verified in line with ISO 9001:2015 maintenance standards.'}
+          <strong>Technician Remarks:</strong> ${record.notes || 'All preventive checkpoints systematically verified in line with ISO 9001:2026 maintenance standards.'}
           ${record.verifiedBy ? `<div style="margin-top: 4px; color: #166534;">Verified and Certified by: <strong>${record.verifiedBy}</strong> on ${record.verificationDate}</div>` : ''}
         </div>
 

@@ -112,7 +112,7 @@ export function TrainingEntryPage({
       passRatePercent: 100,
       nextScheduledDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
       status: 'SCHEDULED',
-      isoClause: 'ISO 9001:2015 Clause 7.2 (Competence)',
+      isoClause: 'ISO 9001:2026 Clause 7.2 (Competence)',
       prerequisites: 'Basic sewing machine operation orientation',
       syllabusTopics: [
         '9-point broken needle recovery protocol: mandatory 100% fragment matching',
@@ -623,9 +623,9 @@ export function TrainingEntryPage({
               </label>
               <input
                 type="text"
-                value={formData.isoClause || 'ISO 9001:2015 Clause 7.2'}
+                value={formData.isoClause || 'ISO 9001:2026 Clause 7.2'}
                 onChange={(e) => setFormData({ ...formData, isoClause: e.target.value })}
-                placeholder="e.g. ISO 9001:2015 Clause 7.2"
+                placeholder="e.g. ISO 9001:2026 Clause 7.2"
                 className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 bg-slate-50 font-mono"
               />
             </div>
@@ -1141,7 +1141,7 @@ export function TrainingEntryPage({
                 ))}
               </ul>
               <div className="pt-2 text-slate-500 font-mono text-[11px]">
-                Governing Clause: {formData.isoClause || 'ISO 9001:2015 Clause 7.2'}
+                Governing Clause: {formData.isoClause || 'ISO 9001:2026 Clause 7.2'}
               </div>
             </div>
           </div>

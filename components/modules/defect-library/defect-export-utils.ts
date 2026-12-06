@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { DefectDefinition } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
@@ -71,6 +72,7 @@ export function exportDefectCatalogPdf(
   defects: DefectDefinition[],
   scopeLabel: string = 'All Defects'
 ): void {
+  defects = guardLargePdfExport(defects, 'Defect Library', 'defect_library');
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
     erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
@@ -339,6 +341,7 @@ export function exportDefectCatalogExcel(
   defects: DefectDefinition[],
   scopeLabel: string = 'All Defects'
 ): void {
+  if (guardLargeExcelExport(defects, 'Defect Library', 'defect_library')) return;
   const kpis = computeDefectKpis(defects);
   const pdfSettings = loadPdfHeaderSettings();
   const docCode = `${pdfSettings.docCodePrefix || 'VAL'}-${pdfSettings.recordDocCodes?.defectCatalog || 'DEF-CAT'}`;

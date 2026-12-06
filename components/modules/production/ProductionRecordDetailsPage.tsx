@@ -491,7 +491,7 @@ export function ProductionRecordDetailsPage({
                 </h3>
               </div>
               <span className="text-[11px] font-medium text-slate-500">
-                ISO 9001:2015 & AQL 1.5 Protocol
+                ISO 9001:2026 & AQL 1.5 Protocol
               </span>
             </div>
 

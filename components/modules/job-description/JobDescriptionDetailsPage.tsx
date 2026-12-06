@@ -229,7 +229,7 @@ export function JobDescriptionDetailsPage({
         <div className="border-b border-slate-100 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-              ISO 9001:2015 Clause 5.3 &amp; 7.2 Decision Authority &amp; Scope
+              ISO 9001:2026 Clause 5.3 &amp; 7.2 Decision Authority &amp; Scope
             </h2>
             <p className="text-xs text-slate-500">
               Formally delegated authority to enforce quality parameters, halt non-conforming lines, and release lots.
@@ -263,9 +263,9 @@ export function JobDescriptionDetailsPage({
             {(job.isoClauseMapping && job.isoClauseMapping.length > 0
               ? job.isoClauseMapping
               : [
-                  'ISO 9001:2015 Clause 5.3 (Organizational Roles & Authorities)',
-                  'ISO 9001:2015 Clause 7.2 (Competence & Training)',
-                  'ISO 9001:2015 Clause 8.5 (Control of Production)',
+                  'ISO 9001:2026 Clause 5.3 (Organizational Roles & Authorities)',
+                  'ISO 9001:2026 Clause 7.2 (Competence & Training)',
+                  'ISO 9001:2026 Clause 8.5 (Control of Production)',
                 ]
             ).map((clause, idx) => (
               <span

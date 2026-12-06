@@ -59,7 +59,7 @@ export const SEARCHABLE_MODULES = [
   { id: 'testing', label: 'Lab & Wash Fastness Testing', category: 'QUALITY' },
   { id: 'calibration', label: 'Calibration (ISO 17025)', category: 'QUALITY' },
   { id: 'incoming_qc', label: 'Incoming QC (ASTM D5430 4-pt)', category: 'QUALITY' },
-  { id: 'audit', label: 'Audit ISO 9001:2015 & Technical', category: 'COMPLIANCE' },
+  { id: 'audit', label: 'Audit ISO 9001:2026 & Technical', category: 'COMPLIANCE' },
   { id: 'risk_assessment', label: 'Risk Assessment (FMEA)', category: 'COMPLIANCE' },
   { id: 'traceability', label: 'Traceability Audit (Carton to Yarn)', category: 'COMPLIANCE' },
   { id: 'certificate', label: 'Compliance Certificates', category: 'COMPLIANCE' },

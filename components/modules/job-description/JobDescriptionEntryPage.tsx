@@ -53,15 +53,15 @@ const MANAGEMENT_LEVELS = [
 ];
 
 const ISO_CLAUSE_OPTIONS = [
-  'ISO 9001:2015 Clause 5.3 (Organizational Roles, Responsibilities & Authorities)',
-  'ISO 9001:2015 Clause 7.1.5 (Monitoring & Measuring Resources)',
-  'ISO 9001:2015 Clause 7.2 (Competence & Training Records)',
-  'ISO 9001:2015 Clause 8.2 (Requirements for Products & Services)',
-  'ISO 9001:2015 Clause 8.5.1 (Control of Production & Service Provision)',
-  'ISO 9001:2015 Clause 8.6 (Release of Products & Services)',
-  'ISO 9001:2015 Clause 8.7 (Control of Nonconforming Outputs)',
-  'ISO 9001:2015 Clause 9.2 (Internal Quality Audits)',
-  'ISO 9001:2015 Clause 10.2 (Nonconformity & Corrective Action)',
+  'ISO 9001:2026 Clause 5.3 (Organizational Roles, Responsibilities & Authorities)',
+  'ISO 9001:2026 Clause 7.1.5 (Monitoring & Measuring Resources)',
+  'ISO 9001:2026 Clause 7.2 (Competence & Training Records)',
+  'ISO 9001:2026 Clause 8.2 (Requirements for Products & Services)',
+  'ISO 9001:2026 Clause 8.5.1 (Control of Production & Service Provision)',
+  'ISO 9001:2026 Clause 8.6 (Release of Products & Services)',
+  'ISO 9001:2026 Clause 8.7 (Control of Nonconforming Outputs)',
+  'ISO 9001:2026 Clause 9.2 (Internal Quality Audits)',
+  'ISO 9001:2026 Clause 10.2 (Nonconformity & Corrective Action)',
   'ISO 17025:2017 (Testing & Calibration Laboratories)',
   'ZDHC MRSL v3.1 (Chemical & Environmental Compliance)',
 ];
@@ -103,9 +103,9 @@ export function JobDescriptionEntryPage({
       decisionAuthority:
         'Unilateral line-stop authority upon detecting 3 consecutive sewing defects; authority to quarantine non-conforming lots.',
       isoClauseMapping: [
-        'ISO 9001:2015 Clause 5.3 (Organizational Roles, Responsibilities & Authorities)',
-        'ISO 9001:2015 Clause 7.2 (Competence & Training Records)',
-        'ISO 9001:2015 Clause 8.5.1 (Control of Production & Service Provision)',
+        'ISO 9001:2026 Clause 5.3 (Organizational Roles, Responsibilities & Authorities)',
+        'ISO 9001:2026 Clause 7.2 (Competence & Training Records)',
+        'ISO 9001:2026 Clause 8.5.1 (Control of Production & Service Provision)',
       ],
       keyResponsibilities: [
         'Conduct daily floor quality inspections per approved buyer tech pack specifications.',
@@ -658,7 +658,7 @@ export function JobDescriptionEntryPage({
             {/* ISO Clause Checkboxes */}
             <div className="space-y-2 pt-2">
               <label className="block text-xs font-semibold text-slate-700">
-                Select Applicable ISO 9001:2015 Audit Clauses:
+                Select Applicable ISO 9001:2026 Audit Clauses:
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {ISO_CLAUSE_OPTIONS.map((clause) => {

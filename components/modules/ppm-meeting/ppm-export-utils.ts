@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { PpmMeetingItem, PpmStatus } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
@@ -51,6 +52,7 @@ export function exportPpmSummaryExcel(
   meetings: PpmMeetingItem[],
   scopeLabel: string = 'All PPM Records'
 ): void {
+  if (guardLargeExcelExport(meetings, 'Ppm Meeting', 'ppm_meeting')) return;
   const stats = computePpmStats(meetings);
   const rows = meetings
     .map((m, idx) => {
@@ -136,6 +138,7 @@ export function exportPpmRegisterPdf(
   meetings: PpmMeetingItem[],
   scopeLabel: string = 'All PPM Records'
 ): void {
+  meetings = guardLargePdfExport(meetings, 'Ppm Meeting', 'ppm_meeting');
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
     erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
@@ -373,7 +376,7 @@ export function exportPpmRegisterPdf(
 
         <div class="footer-strip">
           <span>VALIANT GARMENTS QMS ERP • Pre-Production Meeting Management Register</span>
-          <span>Certified ISO 9001:2015 Pre-Production Quality Gate</span>
+          <span>Certified ISO 9001:2026 Pre-Production Quality Gate</span>
           <span>Page 1 of 1</span>
         </div>
       </body>

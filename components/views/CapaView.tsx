@@ -752,7 +752,7 @@ export function CapaView() {
           <DataTable<CapaItem>
             id="capa-registry-table"
             title="Corrective & Preventive Action (CAPA) Master Registry"
-            subtitle="ISO 9001:2015 Clause 10.2 compliant resolution workflows with 8D root cause verification"
+            subtitle="ISO 9001:2026 Clause 10.2 compliant resolution workflows with 8D root cause verification"
             data={filteredCapas}
             columns={columns}
             batchActions={batchActions}

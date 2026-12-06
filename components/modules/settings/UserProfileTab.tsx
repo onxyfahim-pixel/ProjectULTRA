@@ -305,7 +305,7 @@ export function UserProfileTab() {
     setTimezone('Asia/Dhaka (GMT+6)');
     setLanguage('English (US)');
     setBio(
-      'Lead Garments Quality Director with 14+ years experience overseeing ISO 9001:2015, AQL 1.5/2.5 audits, Lean Six Sigma deployment, and buyer compliance protocols across international apparel brands.'
+      'Lead Garments Quality Director with 14+ years experience overseeing ISO 9001:2026, AQL 1.5/2.5 audits, Lean Six Sigma deployment, and buyer compliance protocols across international apparel brands.'
     );
     setAvatarUrl('https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&h=100&fit=crop&crop=face');
     setProfileMsg({ type: 'success', text: 'Profile fields reset to corporate defaults. Click Save to apply.' });

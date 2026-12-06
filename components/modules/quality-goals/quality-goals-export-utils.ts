@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { QualityGoal } from '@/lib/types/modules';
 import {
   loadPdfHeaderSettings,
@@ -71,6 +72,7 @@ export function exportQualityGoalsSummaryPdf(
   scopeLabel: string = 'All Records',
   options?: ExportPdfOptions
 ): void {
+  goals = guardLargePdfExport(goals, 'Quality Goals', 'quality_goals');
   try {
     const pdfSettings = loadPdfHeaderSettings();
     const config = getModuleExportConfig(pdfSettings, 'quality_goals', 'register');
@@ -379,6 +381,7 @@ export function exportQualityGoalsSummaryPdf(
 }
 
 export function exportQualityGoalsSummaryExcel(goals: QualityGoal[], scopeLabel: string = 'All Records'): void {
+  if (guardLargeExcelExport(goals, 'Quality Goals', 'quality_goals')) return;
   try {
     const dateStr = new Date().toISOString().split('T')[0];
 

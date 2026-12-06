@@ -38,13 +38,44 @@ export async function GET(req: NextRequest) {
   }
 }
 
-// POST: Create or Update Buyer Order (with 9-Stage WIP Record)
+// POST: Create or Update Buyer Order (single OR batch bulk import with 9-Stage WIP Records)
 export async function POST(req: NextRequest) {
   try {
     const auth = requireModulePermission(req, 'buyer_order', ['create', 'edit']);
     if (auth.errorResponse) return auth.errorResponse;
     const user = auth.user;
     const body = await req.json();
+
+    // Batch Bulk Import Mode: { orders: BuyerOrder[], duplicateMode?: 'skip' | 'update' }
+    if (Array.isArray(body?.orders)) {
+      const incomingOrders: BuyerOrder[] = body.orders;
+      if (incomingOrders.length === 0) {
+        return NextResponse.json(
+          { success: false, error: 'At least one valid purchase order is required for bulk import.' },
+          { status: 400 }
+        );
+      }
+      if (incomingOrders.length > 2000) {
+        return NextResponse.json(
+          { success: false, error: 'Maximum 2,000 POs per batch upload. Please split larger files into batches.' },
+          { status: 400 }
+        );
+      }
+
+      const duplicateMode: 'skip' | 'update' =
+        body.duplicateMode === 'update' ? 'update' : 'skip';
+
+      const result = erpStore.upsertBuyerOrdersBatch(incomingOrders, user, duplicateMode);
+
+      return NextResponse.json({
+        success: true,
+        ...result,
+        isMysqlConnected: mysqlManager.getConnectedStatus(),
+        message: `Imported ${result.created.length} new POs${result.updated.length > 0 ? `, updated ${result.updated.length}` : ''}${result.skipped.length > 0 ? `, skipped ${result.skipped.length} duplicates` : ''}.`,
+      });
+    }
+
+    // Single Order Upsert Mode
     const orderData: BuyerOrder = body.order || body;
 
     if (!orderData.orderNumber || !orderData.buyerName) {

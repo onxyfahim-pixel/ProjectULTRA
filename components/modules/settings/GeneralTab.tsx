@@ -74,7 +74,7 @@ const DEFAULT_GENERAL_SETTINGS: GeneralSettings = {
   companyLegalName: 'Valiant Garments Manufacturing Ltd.',
   tradeName: 'Valiant Apparel Global',
   companyDescription:
-    'Tier-1 export-oriented woven & knit apparel manufacturing group operating across Dhaka and Chittagong. Certified by ISO 9001:2015, WRAP, and OEKO-TEX Standard 100.',
+    'Tier-1 export-oriented woven & knit apparel manufacturing group operating across Dhaka and Chittagong. Certified by ISO 9001:2026, WRAP, and OEKO-TEX Standard 100.',
   plantCode: 'FAC-BD-01',
   unitName: 'Unit 01 - Main Export Complex',
 

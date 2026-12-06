@@ -1,4 +1,5 @@
 'use client';
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 
 import { BuyerOrder } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
@@ -107,6 +108,7 @@ export function exportBuyerOrdersSummaryPdf(
   scopeLabel: string = 'All Records',
   options?: ExportPdfOptions
 ): void {
+  orders = guardLargePdfExport(orders, 'Buyer Order', 'buyer_order');
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
@@ -548,6 +550,7 @@ export function exportBuyerOrdersSummaryExcel(
   fileName: string = 'Buyer_Orders_Master_Summary',
   scopeLabel: string = 'All Records'
 ): void {
+  if (guardLargeExcelExport(orders, 'Buyer Order', 'buyer_order')) return;
   try {
     const pdfSettings = loadPdfHeaderSettings();
     const kpis = computeBuyerOrderKpis(orders);

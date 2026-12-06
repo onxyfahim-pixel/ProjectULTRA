@@ -116,7 +116,7 @@ export function ProcessFlowVisualTreeModal({
         <div className="flex items-center justify-between px-6 py-3 bg-slate-950 border-t border-slate-800 text-xs text-slate-400">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            <span>ISO 9001:2015 Clause 8.1 Quality Operations Standard</span>
+            <span>ISO 9001:2026 Clause 8.1 Quality Operations Standard</span>
           </div>
           <button
             type="button"

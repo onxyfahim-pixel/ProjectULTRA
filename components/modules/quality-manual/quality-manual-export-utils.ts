@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { QualityManualSection, QualityManualStatus } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
@@ -87,6 +88,7 @@ export function exportQualityManualRegisterPdf(
   sections: QualityManualSection[],
   scopeLabel: string = 'All Manual Chapters'
 ): void {
+  sections = guardLargePdfExport(sections, 'Quality Manual', 'quality_manual');
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
     erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
@@ -310,6 +312,7 @@ export function exportQualityManualRegisterExcel(
   sections: QualityManualSection[],
   scopeLabel: string = 'All Manual Chapters'
 ): void {
+  if (guardLargeExcelExport(sections, 'Quality Manual', 'quality_manual')) return;
   const kpis = computeQualityManualKpis(sections);
   const pdfSettings = loadPdfHeaderSettings();
   const companyName = pdfSettings.companyName || 'Valiant Garments Manufacturing Ltd.';

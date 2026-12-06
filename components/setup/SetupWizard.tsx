@@ -188,7 +188,7 @@ export function SetupWizard({ onSetupComplete }: SetupWizardProps) {
     fontFamily: 'inter' as PdfHeaderSettings['fontFamily'],
     defaultOrientation: 'landscape' as 'portrait' | 'landscape',
     showIsoCertification: true,
-    isoStandardBadge: 'ISO 9001:2015 • AQL Quality Certified',
+    isoStandardBadge: 'ISO 9001:2026 • AQL Quality Certified',
     docCodePrefix: 'QMS',
     showQrVerificationCode: true,
     showConfidentialNotice: true,

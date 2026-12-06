@@ -641,7 +641,7 @@ export function AuditDetailsPage({
                   ))
                 ) : (
                   <span className="text-[11px] text-slate-500 italic">
-                    ISO 9001:2015, OEKO-TEX Standard 100
+                    ISO 9001:2026, OEKO-TEX Standard 100
                   </span>
                 )}
               </div>
@@ -667,7 +667,7 @@ export function AuditDetailsPage({
               ? 'Sub-Supplier Evaluation Questions'
               : category === 'SAFETY'
               ? 'Safety & EHS Question Records'
-              : 'ISO 9001:2015 Question Records'}
+              : 'ISO 9001:2026 Question Records'}
           </span>
           <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-blue-500/40 text-white font-mono">
             {checklist.length}
@@ -1159,7 +1159,7 @@ export function AuditDetailsPage({
             <span className="font-bold text-slate-800 block">Executive Summary & General Comments:</span>
             <p className="text-slate-600 leading-relaxed italic">
               {audit.executiveSummary ||
-                'The audit was conducted strictly in accordance with ISO 9001:2015 surveillance audit guidelines. General management and operational personnel demonstrated full transparency and cooperation throughout the assessment.'}
+                'The audit was conducted strictly in accordance with ISO 9001:2026 surveillance audit guidelines. General management and operational personnel demonstrated full transparency and cooperation throughout the assessment.'}
             </p>
           </div>
 

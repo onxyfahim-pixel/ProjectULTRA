@@ -116,7 +116,7 @@ export function QualityManualExportModal({
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
-                Generate certified ISO 9001:2015 / ISO 14001:2015 governance register documentation
+                Generate certified ISO 9001:2026 / ISO 14001:2015 governance register documentation
               </p>
             </div>
           </div>

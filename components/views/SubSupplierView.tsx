@@ -159,7 +159,7 @@ export function SubSupplierView() {
         certifications: supplierData.certifications || [
           'OEKO-TEX Standard 100',
           'Higg Facility Environmental Module (FEM 3.0)',
-          'ISO 9001:2015',
+          'ISO 9001:2026',
         ],
         materialsSupplied: supplierData.materialsSupplied || ['Combed Cotton Single Jersey 180 GSM'],
       };

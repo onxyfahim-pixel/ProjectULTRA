@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { CalibrationDevice } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import { loadPdfHeaderSettings, renderPdfHeaderHtml, getModuleExportConfig } from '@/lib/pdf/pdf-header-store';
@@ -68,6 +69,7 @@ export function exportCalibrationSummaryPdf(
   devices: CalibrationDevice[],
   scopeLabel: string = 'All Calibration Equipment'
 ): void {
+  devices = guardLargePdfExport(devices, 'Calibration', 'calibration');
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
@@ -326,6 +328,7 @@ export function exportCalibrationSummaryExcel(
   devices: CalibrationDevice[],
   fileName: string = 'Calibration_Equipment_Register'
 ): void {
+  if (guardLargeExcelExport(devices, 'Calibration', 'calibration')) return;
   try {
     const pdfSettings = loadPdfHeaderSettings();
     const docCode = `${pdfSettings.docCodePrefix || 'VAL'}-${pdfSettings.recordDocCodes?.calibrationRegister || 'CAL-REG'}`;

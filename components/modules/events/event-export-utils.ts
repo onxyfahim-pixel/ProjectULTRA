@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { FactoryEventItem, EventStatus } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
@@ -92,6 +93,7 @@ export function exportEventRegisterPdf(
   events: FactoryEventItem[],
   scopeLabel: string = 'All Events'
 ): void {
+  events = guardLargePdfExport(events, 'Events', 'events');
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
     erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
@@ -384,6 +386,7 @@ export function exportEventRegisterPdf(
  * Export Global Events Excel (.xls)
  */
 export function exportEventRegisterExcel(events: FactoryEventItem[]): void {
+  if (guardLargeExcelExport(events, 'Events', 'events')) return;
   const pdfSettings = loadPdfHeaderSettings();
   const docCode = `${pdfSettings.docCodePrefix || 'VAL'}-${pdfSettings.recordDocCodes?.factoryEventsRegister || 'EVT-REG'}`;
   const fileName = `Factory_Events_Register_${new Date().toISOString().slice(0, 10)}.xls`;

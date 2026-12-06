@@ -726,8 +726,8 @@ export function TestingView() {
                         <option value="PENDING">Pending (In Progress)</option>
                       </select>
 
-                      {/* View Mode Switcher: Table vs Grid */}
-                      <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+                      {/* View Mode Switcher: Table vs Grid (Desktop only — mobile DataTable has its own Cards/Table switcher) */}
+                      <div className="hidden md:flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
                         <button
                           type="button"
                           onClick={() => setLayoutMode('table')}

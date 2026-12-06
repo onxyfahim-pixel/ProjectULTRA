@@ -173,7 +173,7 @@ export function PreventiveMaintenanceEntryPage({
               <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
                 11-Point Maintenance Protocol
               </span>
-              <span className="text-xs text-slate-400">ISO 9001:2015 Compliant</span>
+              <span className="text-xs text-slate-400">ISO 9001:2026 Compliant</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5">
               Schedule &amp; Record Preventive Maintenance

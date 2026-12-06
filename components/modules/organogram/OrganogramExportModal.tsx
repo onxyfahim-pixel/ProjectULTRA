@@ -115,7 +115,7 @@ export function OrganogramExportModal({
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
-                Generate ISO 9001:2015 Clause 5.3 organizational roles &amp; authority registers
+                Generate ISO 9001:2026 Clause 5.3 organizational roles &amp; authority registers
               </p>
             </div>
           </div>

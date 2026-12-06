@@ -872,7 +872,7 @@ export function PpmMeetingEntryPage({
                 {meetingCode}
               </span>
               <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                ISO 9001:2015 Clause 8.5
+                ISO 9001:2026 Clause 8.5
               </span>
               <span className="text-xs text-slate-500 dark:text-slate-400">
                 Checklist: <strong className="text-blue-600 dark:text-blue-400">{checklistPercent}%</strong>

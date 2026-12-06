@@ -179,7 +179,7 @@ export function TestingExportModal({
                   {pdfSettings.companyName}
                 </span>
                 <span className="text-[10px] text-blue-700 font-medium">
-                  {pdfSettings.isoStandardBadge || 'ISO 9001:2015 & ISO/IEC 17025 Compliant'}
+                  {pdfSettings.isoStandardBadge || 'ISO 9001:2026 & ISO/IEC 17025 Compliant'}
                 </span>
               </div>
             </div>

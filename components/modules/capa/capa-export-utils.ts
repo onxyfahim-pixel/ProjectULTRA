@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { CapaItem } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import { loadPdfHeaderSettings, renderPdfHeaderHtml, getModuleExportConfig } from '@/lib/pdf/pdf-header-store';
@@ -190,6 +191,7 @@ export function exportCapaSummaryPdf(
   capas: CapaItem[],
   scopeLabel: string = 'All Active CAPA Records'
 ): void {
+  capas = guardLargePdfExport(capas, 'Capa', 'capa');
   try {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
@@ -353,6 +355,7 @@ export function exportCapaSummaryExcel(
   capas: CapaItem[],
   scopeLabel: string = 'All Active CAPA Records'
 ): void {
+  if (guardLargeExcelExport(capas, 'Capa', 'capa')) return;
   try {
     const pdfSettings = loadPdfHeaderSettings();
     const kpis = computeCapaKpis(capas);
@@ -480,7 +483,7 @@ export function exportSingleCapaPdf(capa: CapaItem): void {
       `${exportConfig.title}: ${capa.capaNumber}`,
       docCode,
       capa.dateRaised || new Date().toISOString().split('T')[0],
-      `${exportConfig.department} • ISO 9001:2015 Clause 10.2`
+      `${exportConfig.department} • ISO 9001:2026 Clause 10.2`
     );
 
     // Build normalized issues list for the detailed issue table
@@ -674,7 +677,7 @@ export function exportSingleCapaPdf(capa: CapaItem): void {
             <span>📷 Photographic Audit Evidence &amp; Corrective Action Validation (${allPhotos.length} Attached)</span>
           </span>
           <span style="font-size:9px; font-weight:700; background:#e0f2fe; color:#0369a1; padding:2px 8px; border-radius:4px; border:1px solid #bae6fd;">
-            ISO 9001:2015 Clause 10.2 Annex
+            ISO 9001:2026 Clause 10.2 Annex
           </span>
         </div>
         <p style="font-size:9.5px; color:#475569; margin:2px 0 10px 0;">
@@ -1006,7 +1009,7 @@ export function exportSingleCapaExcel(capa: CapaItem): void {
           <table style="width:100%; border-collapse:collapse; margin-bottom:12px;">
             <tr><td colspan="5" style="font-size:16pt; font-weight:bold; color:#1e3a8a; padding:8px 0;">${companyName}</td></tr>
             <tr><td colspan="5" style="font-size:13pt; font-weight:bold; color:#0f172a;">8D CAPA Resolution Record: ${capa.capaNumber}</td></tr>
-            <tr><td colspan="5" style="font-size:9pt; color:#64748b; padding-bottom:8px;">ISO 9001:2015 Clause 10.2 | Attached Photos: ${allPhotos.length} | Generated: ${new Date().toLocaleString()}</td></tr>
+            <tr><td colspan="5" style="font-size:9pt; color:#64748b; padding-bottom:8px;">ISO 9001:2026 Clause 10.2 | Attached Photos: ${allPhotos.length} | Generated: ${new Date().toLocaleString()}</td></tr>
           </table>
 
           <table style="width:100%; border-collapse:collapse; margin-bottom:12px;">

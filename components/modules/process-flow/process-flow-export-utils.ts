@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { ProcessFlowChart, ProcessFlowStatus } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
@@ -84,6 +85,7 @@ export function exportProcessFlowRegisterPdf(
   flows: ProcessFlowChart[],
   scopeLabel: string = 'All Garment Process Flows'
 ): void {
+  flows = guardLargePdfExport(flows, 'Process Flow', 'process_flow');
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
     erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
@@ -342,7 +344,7 @@ export function exportProcessFlowRegisterPdf(
         </div>
 
         <div class="footer-strip">
-          <span>Document Code: <strong>${docCode}</strong> • Ref: ISO 9001:2015 Clause 8.1</span>
+          <span>Document Code: <strong>${docCode}</strong> • Ref: ISO 9001:2026 Clause 8.1</span>
           <span>Printed On: ${new Date().toLocaleString()}</span>
           <span>Security Classification: MANUFACTURING TECHNICAL SPECIFICATION</span>
         </div>
@@ -361,6 +363,7 @@ export function exportProcessFlowRegisterExcel(
   flows: ProcessFlowChart[],
   scopeLabel: string = 'All Garment Process Flows'
 ): void {
+  if (guardLargeExcelExport(flows, 'Process Flow', 'process_flow')) return;
   const pdfSettings = loadPdfHeaderSettings();
   const docCode = `${pdfSettings.docCodePrefix || 'VAL'}-${pdfSettings.recordDocCodes?.processFlowRegister || 'PFC-REG'}`;
   const fileName = `Process_Flows_Register_${new Date().toISOString().slice(0, 10)}.xls`;
@@ -738,7 +741,7 @@ export function exportProcessFlowSinglePdf(flow: ProcessFlowChart): void {
         </div>
 
         <div class="footer-strip">
-          <span>Dossier Reference: <strong>${docCode}</strong> • ISO 9001:2015 Clause 8.1</span>
+          <span>Dossier Reference: <strong>${docCode}</strong> • ISO 9001:2026 Clause 8.1</span>
           <span>Effective: ${flow.effectiveDate}</span>
           <span>Security Classification: MANUFACTURING SECRET &amp; STANDARD</span>
         </div>

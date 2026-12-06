@@ -109,7 +109,7 @@ export function TrainingSingleExportModal({
         course.nextScheduledDate || '',
         course.venue || '',
         course.durationHours || 4,
-        course.isoClause || 'ISO 9001:2015 Clause 7.2',
+        course.isoClause || 'ISO 9001:2026 Clause 7.2',
         course.status,
         course.notes || '',
       ];

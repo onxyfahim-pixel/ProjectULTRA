@@ -63,7 +63,7 @@ export function DocumentControlEntryPage({
       purpose: 'Standardizes statistical in-line defect scoring, root-cause tagging, and 5-garment roaming audit cycles per station.',
       preparedBy: 'Senior QMS Quality Engineer',
       reviewedBy: 'Technical Production Manager',
-      isoClause: 'ISO 9001:2015 Clause 7.5.3 (Control of Documented Information)',
+      isoClause: 'ISO 9001:2026 Clause 7.5.3 (Control of Documented Information)',
       distributionList: ['Central QA Archive', 'Sewing Floor QA Stations', 'Cutting Section Desk', 'Finishing & Packing Booth'],
       confidentialityLevel: 'INTERNAL_CONFIDENTIAL',
       documentLocation: 'Master QA Network Vault / Tier-2 SOPs',
@@ -338,7 +338,7 @@ export function DocumentControlEntryPage({
               {isEditing ? `Edit Controlled Document: ${formData.docNumber}` : 'Register New Controlled Document (MDR)'}
             </h2>
             <p className="text-xs text-slate-500">
-              ISO 9001:2015 Clause 7.5.3 Master Document Register &amp; Version Governance
+              ISO 9001:2026 Clause 7.5.3 Master Document Register &amp; Version Governance
             </p>
           </div>
         </div>
@@ -494,7 +494,7 @@ export function DocumentControlEntryPage({
                   type="text"
                   value={formData.isoClause || ''}
                   onChange={(e) => setFormData({ ...formData, isoClause: e.target.value })}
-                  placeholder="e.g. ISO 9001:2015 Clause 7.5.3"
+                  placeholder="e.g. ISO 9001:2026 Clause 7.5.3"
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>

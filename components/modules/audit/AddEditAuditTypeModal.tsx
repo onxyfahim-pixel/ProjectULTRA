@@ -389,7 +389,7 @@ export function AddEditAuditTypeModal({
                   Clone from Social Compliance & Labor Bank (Hours, Wages, Grievance)
                 </option>
                 <option value="type-iso-9001">
-                  Clone from ISO 9001:2015 Core QMS Clauses (Clause 4-10)
+                  Clone from ISO 9001:2026 Core QMS Clauses (Clause 4-10)
                 </option>
               </select>
               <p className="text-[10px] text-blue-700">

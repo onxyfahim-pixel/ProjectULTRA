@@ -383,10 +383,10 @@ export function AuditEntryPage({
       (category === 'SAFETY'
         ? 'ISO 45001:2018 & National Fire & Safety Code'
         : category === 'INTERNAL'
-        ? 'ISO 9001:2015 Quality Management System'
+        ? 'ISO 9001:2026 Quality Management System'
         : category === 'SUB_SUPPLIER'
         ? 'Sub-Supplier QMS & Facility Evaluation'
-        : 'ISO 9001:2015 / Buyer Technical Standard')
+        : 'ISO 9001:2026 / Buyer Technical Standard')
   );
   const [auditorName, setAuditorName] = useState(
     initialAudit?.auditorName || 'Engr. Tareq Rahman (Lead Auditor)'
@@ -683,7 +683,7 @@ export function AuditEntryPage({
 
   const handleResetDefaultChecklist = useCallback(() => {
     setChecklist(JSON.parse(JSON.stringify(ISO_9001_DEFAULT_CHECKLIST)));
-    showToast('Reset to 112 Official ISO 9001:2015 Questions');
+    showToast('Reset to 112 Official ISO 9001:2026 Questions');
   }, [showToast]);
 
   const handleReportFileUpload = (file: File) => {
@@ -987,7 +987,7 @@ export function AuditEntryPage({
               value={standard}
               onChange={(e) => setStandard(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 font-semibold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-              placeholder="e.g. ISO 9001:2015 QMS"
+              placeholder="e.g. ISO 9001:2026 QMS"
             />
           </div>
 
@@ -1267,7 +1267,7 @@ export function AuditEntryPage({
                 </div>
                 <div>
                   <div className="text-xs font-semibold text-blue-900 uppercase tracking-wider">
-                    {selectedAuditType?.name || (category === 'SAFETY' ? 'Safety & EHS Audit' : 'ISO 9001:2015')} Live Scoring Engine ({checklist.length} Questions)
+                    {selectedAuditType?.name || (category === 'SAFETY' ? 'Safety & EHS Audit' : 'ISO 9001:2026')} Live Scoring Engine ({checklist.length} Questions)
                   </div>
                   <div className="flex items-center gap-3 mt-1 flex-wrap">
                     <span className="text-3xl font-black font-mono text-slate-900">

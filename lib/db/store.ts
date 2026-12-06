@@ -409,6 +409,106 @@ class ErpDataStore {
     return savedOrder;
   }
 
+  public upsertBuyerOrdersBatch(
+    incomingOrders: BuyerOrder[],
+    user?: UserSession,
+    duplicateMode: 'skip' | 'update' = 'skip'
+  ): {
+    created: BuyerOrder[];
+    updated: BuyerOrder[];
+    skipped: string[];
+    totalSaved: number;
+  } {
+    const created: BuyerOrder[] = [];
+    const updated: BuyerOrder[] = [];
+    const skipped: string[] = [];
+
+    // Reverse iteration when unshifting so order of rows in Excel/Paste is preserved at top of list
+    for (let i = incomingOrders.length - 1; i >= 0; i--) {
+      const order = incomingOrders[i];
+      const poClean = (order.orderNumber || '').trim();
+      const buyerClean = (order.buyerName || '').trim();
+      if (!poClean || !buyerClean) continue;
+
+      const index = this.buyerOrders.findIndex(
+        (o) =>
+          (order.id && o.id === order.id) ||
+          o.orderNumber.trim().toLowerCase() === poClean.toLowerCase()
+      );
+
+      if (index >= 0) {
+        if (duplicateMode === 'skip') {
+          skipped.push(poClean);
+          continue;
+        }
+        const merged: BuyerOrder = {
+          ...this.buyerOrders[index],
+          ...order,
+          id: this.buyerOrders[index].id,
+          orderNumber: poClean,
+          lastUpdatedBy: user?.name || order.lastUpdatedBy || 'Bulk Import',
+          lastUpdatedAt: new Date().toISOString(),
+        };
+        this.buyerOrders[index] = merged;
+        updated.push(merged);
+      } else {
+        const fresh: BuyerOrder = {
+          ...order,
+          id: order.id || generateEntityId('bo'),
+          orderNumber: poClean,
+          createdBy: user?.name || order.createdBy || 'Bulk Import',
+          createdAt: order.createdAt || new Date().toISOString(),
+        };
+        this.buyerOrders.unshift(fresh);
+        created.push(fresh);
+      }
+    }
+
+    const savedAll = [...created, ...updated];
+    if (savedAll.length > 0) {
+      delete this.modulesData._is_zero_state;
+      this.persistToDisk();
+
+      for (const savedOrder of savedAll) {
+        mysqlManager.upsertBuyerOrder(savedOrder).catch((err) => {
+          console.error('[MySQL Error] Failed bulk upserting buyer order to MySQL:', err);
+        });
+      }
+
+      if (user) {
+        const samplePos = savedAll
+          .slice(0, 5)
+          .map((o) => o.orderNumber)
+          .join(', ');
+        this.addAuditLog({
+          action: 'BULK_IMPORT_BUYER_ORDERS',
+          entity: 'BuyerOrder',
+          entityId: savedAll[0].id,
+          entityCode: `${savedAll.length} POs`,
+          moduleName: 'Buyer Order Management',
+          performedBy: user.name,
+          userRole: user.role,
+          userId: user.id,
+          details: `Bulk imported ${created.length} new POs, updated ${updated.length}, skipped ${skipped.length} (${samplePos}${savedAll.length > 5 ? ` +${savedAll.length - 5} more` : ''})`,
+        });
+      }
+
+      this.broadcast({
+        type: 'BUYER_ORDER_UPSERTED',
+        order: savedAll[0],
+        user: user?.name || 'System',
+        timestamp: new Date().toISOString(),
+      });
+    }
+
+    return {
+      created,
+      updated,
+      skipped,
+      totalSaved: savedAll.length,
+    };
+  }
+
   public deleteBuyerOrder(id: string, user?: UserSession): boolean {
     const index = this.buyerOrders.findIndex((o) => o.id === id || o.orderNumber === id);
     if (index === -1) return false;

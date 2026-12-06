@@ -175,7 +175,7 @@ export function ProcedureEntryPage({
         'Fabric shrinkage testing (10% cotton, 100% spandex)',
       ],
       ppeRequirement: 'Cut-resistant steel mesh gloves, hair nets, safety goggles, anti-static footwear',
-      tags: ['QMS', 'SOP', 'ISO 9001:2015'],
+      tags: ['QMS', 'SOP', 'ISO 9001:2026'],
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };

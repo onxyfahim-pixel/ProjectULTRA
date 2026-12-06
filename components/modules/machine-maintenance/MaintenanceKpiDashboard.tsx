@@ -168,7 +168,7 @@ export function MaintenanceKpiDashboard({
             <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
               Live Factory Telemetry Sync
             </span>
-            <span className="text-xs text-slate-400">ISO 9001:2015 KPI Standard</span>
+            <span className="text-xs text-slate-400">ISO 9001:2026 KPI Standard</span>
           </div>
           <h2 className="text-lg font-black text-slate-900 dark:text-white mt-0.5">
             Maintenance KPI &amp; Machine Performance Dashboard

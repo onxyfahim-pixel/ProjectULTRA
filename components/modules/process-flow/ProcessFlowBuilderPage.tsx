@@ -942,7 +942,7 @@ export function ProcessFlowBuilderPage({
                 Flowchart Document Control &amp; Scope
               </h3>
             </div>
-            <span className="text-[10px] font-mono text-slate-400">ISO 9001:2015 Controlled Document</span>
+            <span className="text-[10px] font-mono text-slate-400">ISO 9001:2026 Controlled Document</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">

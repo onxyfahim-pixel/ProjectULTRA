@@ -33,6 +33,7 @@ import {
   Printer,
   FileSpreadsheet,
   ClipboardCheck,
+  Upload,
 } from 'lucide-react';
 import { DataTable, ColumnDef, BatchAction } from '@/components/ui/DataTable';
 import { StatCard } from '@/components/ui/StatCard';
@@ -48,6 +49,7 @@ import { DeleteConfirmationModal } from '../modules/buyer-order/DeleteConfirmati
 import { ReceiveMaterialModal } from '../modules/inventory/ReceiveMaterialModal';
 import { BuyerOrderExportModal } from '../modules/buyer-order/BuyerOrderExportModal';
 import { BuyerOrderSingleExportModal } from '../modules/buyer-order/BuyerOrderSingleExportModal';
+import { BulkPoImportModal } from '../modules/buyer-order/BulkPoImportModal';
 import { InventoryItem, ReceiveRecord, InspectionRecord, CombinedPoItem } from '@/lib/types/erp';
 import { calculateAqlInspection } from '@/lib/aql';
 import { deriveSizeBreakdownFromOrders } from '../modules/inspection/inspection-size-utils';
@@ -204,6 +206,7 @@ export function BuyerOrderView({
 
   // Buyer modal state
   const [isAddBuyerOpen, setIsAddBuyerOpen] = useState(false);
+  const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
   const [buyerToEdit, setBuyerToEdit] = useState<BuyerProfile | null>(null);
   const [selectedBuyerForModal, setSelectedBuyerForModal] = useState<BuyerProfile | null>(null);
 
@@ -428,6 +431,130 @@ export function BuyerOrderView({
       setViewMode('list');
     }
     showToast(`Successfully created purchase order ${newOrder.orderNumber}`);
+  };
+
+  // Bulk PO Import Handler (Excel / CSV / Copy-Paste)
+  const handleBulkImportOrders = async (
+    incomingOrders: BuyerOrder[],
+    duplicateMode: 'skip' | 'update'
+  ) => {
+    if (!incomingOrders || incomingOrders.length === 0) return;
+
+    const existingByPo = new Map<string, BuyerOrder>();
+    for (const o of orders) {
+      existingByPo.set((o.orderNumber || '').trim().toLowerCase(), o);
+    }
+
+    const updatedMap = new Map<string, BuyerOrder>();
+    for (const o of orders) {
+      updatedMap.set((o.orderNumber || '').trim().toLowerCase(), o);
+    }
+
+    const newlyCreated: BuyerOrder[] = [];
+    const newlyUpdated: BuyerOrder[] = [];
+    let skippedCount = 0;
+
+    for (const inc of incomingOrders) {
+      const poKey = (inc.orderNumber || '').trim().toLowerCase();
+      if (!poKey) continue;
+      const existing = existingByPo.get(poKey);
+      if (existing) {
+        if (duplicateMode === 'skip') {
+          skippedCount++;
+          continue;
+        }
+        const merged: BuyerOrder = {
+          ...existing,
+          ...inc,
+          id: existing.id,
+          lastUpdatedBy: user?.name || inc.lastUpdatedBy || 'Bulk Import',
+          lastUpdatedAt: new Date().toISOString(),
+        };
+        updatedMap.set(poKey, merged);
+        newlyUpdated.push(merged);
+      } else {
+        updatedMap.set(poKey, inc);
+        newlyCreated.push(inc);
+      }
+    }
+
+    // Place newly created orders at top in original spreadsheet order, followed by existing/updated orders
+    const createdKeys = new Set(newlyCreated.map((o) => o.orderNumber.trim().toLowerCase()));
+    const existingListUpdated = orders.map((o) => {
+      const k = (o.orderNumber || '').trim().toLowerCase();
+      return updatedMap.get(k) || o;
+    });
+    const finalOrders = [
+      ...newlyCreated,
+      ...existingListUpdated.filter((o) => !createdKeys.has((o.orderNumber || '').trim().toLowerCase())),
+    ];
+
+    setOrders(finalOrders);
+
+    // Auto-register any new Buyer Profiles found in the imported POs
+    const seenBuyers = new Set<string>();
+    for (const ord of [...newlyCreated, ...newlyUpdated]) {
+      const bk = (ord.buyerName || '').trim().toLowerCase();
+      if (bk && !seenBuyers.has(bk)) {
+        seenBuyers.add(bk);
+        ensureBuyerRegisteredFromOrder(ord);
+      }
+    }
+
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('erp_zero_state');
+        localStorage.setItem('erp_buyer_orders_v1', JSON.stringify(finalOrders));
+        localStorage.setItem('erp_buyer_orders', JSON.stringify(finalOrders));
+        window.dispatchEvent(new CustomEvent('erp_buyer_orders_updated'));
+        window.dispatchEvent(new CustomEvent('erp_wip_records_updated'));
+      }
+
+      const storedToken = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
+      const res = await fetch('/api/buyer-orders', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
+        },
+        body: JSON.stringify({
+          orders: [...newlyCreated, ...newlyUpdated],
+          duplicateMode,
+        }),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        console.warn('Bulk PO API persist warning:', errData?.error || res.statusText);
+      }
+    } catch (err) {
+      console.warn('Bulk PO API sync failed (saved locally):', err);
+    }
+
+    onUpdateOrders?.(finalOrders);
+
+    const savedBatch = [...newlyCreated, ...newlyUpdated];
+    if (savedBatch.length > 0) {
+      const totalPcs = savedBatch.reduce((s, o) => s + (Number(o.orderQuantity) || 0), 0);
+      trackEntityCreate(
+        'BUYER_ORDER',
+        savedBatch[0].id,
+        `BULK-${savedBatch.length}-POs`,
+        { count: savedBatch.length, poNumbers: savedBatch.slice(0, 10).map((o) => o.orderNumber) },
+        {
+          userName: user?.name || 'Authorized Merchandiser',
+          userRole: user?.role || 'MERCHANDISER',
+          userId: user?.id,
+          summary: `Bulk imported ${newlyCreated.length} new POs${newlyUpdated.length ? `, updated ${newlyUpdated.length}` : ''} (${totalPcs.toLocaleString()} pcs total)`,
+        }
+      );
+      setOrderSubView({ type: 'none' });
+      setViewMode('list');
+      showToast(
+        `✓ Imported ${newlyCreated.length} new POs${newlyUpdated.length > 0 ? `, updated ${newlyUpdated.length}` : ''}${skippedCount > 0 ? `, skipped ${skippedCount} duplicates` : ''} (${totalPcs.toLocaleString()} pcs)`
+      );
+    } else {
+      showToast(`Skipped ${skippedCount} duplicate PO(s). No new orders added.`);
+    }
   };
 
   const handleUpdateOrder = (updatedOrder: BuyerOrder) => {
@@ -1372,13 +1499,25 @@ export function BuyerOrderView({
                     <h3 className="text-sm font-bold text-slate-900">
                       Production Pipeline by Stage
                     </h3>
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('list')}
-                      className="text-xs font-semibold text-blue-600 hover:text-blue-700 cursor-pointer"
-                    >
-                      View Order List →
-                    </button>
+                    <div className="flex items-center gap-3">
+                      {canCreate && (
+                        <button
+                          type="button"
+                          onClick={() => setIsBulkImportOpen(true)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>Bulk Import POs</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setViewMode('list')}
+                        className="text-xs font-semibold text-blue-600 hover:text-blue-700 cursor-pointer"
+                      >
+                        View Order List →
+                      </button>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3">
@@ -1527,14 +1666,25 @@ export function BuyerOrderView({
                 }
                 primaryAction={
                   canCreate ? (
-                    <button
-                      type="button"
-                      onClick={() => setOrderSubView({ type: 'add' })}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors shadow-xs cursor-pointer shrink-0"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Add Order</span>
-                    </button>
+                    <div className="inline-flex items-center gap-1.5 sm:gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setIsBulkImportOpen(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 border border-emerald-200 dark:border-emerald-800 rounded-lg transition-colors shadow-2xs cursor-pointer shrink-0"
+                        title="Upload multiple POs from Excel / CSV or Copy-Paste"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Bulk Import</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setOrderSubView({ type: 'add' })}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors shadow-xs cursor-pointer shrink-0"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Order</span>
+                      </button>
+                    </div>
                   ) : null
                 }
                 moduleKey="buyer_order"
@@ -1970,6 +2120,19 @@ export function BuyerOrderView({
           preSelectedOrderId={orderForReceiveModal?.id}
           preSelectedPoNumber={orderForReceiveModal?.orderNumber}
           preSelectedStyleNumber={orderForReceiveModal?.styleNumber}
+        />
+      )}
+
+      {/* BULK PO IMPORT MODAL: Excel / CSV Upload & Clipboard Copy-Paste */}
+      {isBulkImportOpen && (
+        <BulkPoImportModal
+          isOpen={isBulkImportOpen}
+          onClose={() => setIsBulkImportOpen(false)}
+          existingOrders={orders}
+          buyers={buyers}
+          currentUserName={user?.name || 'Authorized Merchandiser'}
+          onBulkImportComplete={handleBulkImportOrders}
+          showToast={showToast}
         />
       )}
 

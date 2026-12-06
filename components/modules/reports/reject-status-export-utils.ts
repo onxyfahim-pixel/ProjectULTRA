@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { RejectStatusReportRecord } from './reject-status-report-types';
 import {
   loadPdfHeaderSettings,
@@ -206,6 +207,7 @@ export function exportRejectStatusExcel(
   records: RejectStatusReportRecord[],
   filenamePrefix = 'reject-status-report'
 ): void {
+  if (guardLargeExcelExport(records, 'Reports', 'reports')) return;
   const tot = computeRejectExportTotals(records);
   const dateStr = new Date().toISOString().split('T')[0];
 
@@ -269,6 +271,7 @@ export function printRejectStatusReportPdf(
   records: RejectStatusReportRecord[],
   options?: RejectStatusExportOptions
 ): void {
+  records = guardLargePdfExport(records, 'Reports', 'reports');
   try {
     const pdfSettings = loadPdfHeaderSettings();
     const config = getModuleExportConfig(pdfSettings, 'report_analysis', 'register');

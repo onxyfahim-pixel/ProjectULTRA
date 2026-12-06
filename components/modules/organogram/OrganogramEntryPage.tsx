@@ -59,7 +59,7 @@ export function OrganogramEntryPage({
         'Maintain daily operational compliance with quality policies and buyer specifications',
         'Direct routine monitoring and audit of production lines',
       ],
-      certifications: ['ISO 9001:2015 Lead Auditor', 'Lean Manufacturing Practitioner'],
+      certifications: ['ISO 9001:2026 Lead Auditor', 'Lean Manufacturing Practitioner'],
       decisionAuthority:
         'Authorized to oversee operational quality, sign off validation gates, and initiate corrective actions under corporate QMS.',
       joinedDate: new Date().toISOString().split('T')[0],
@@ -522,7 +522,7 @@ export function OrganogramEntryPage({
                     handleAddCert();
                   }
                 }}
-                placeholder="e.g. ISO 9001:2015 Lead Auditor, Six Sigma Green Belt, ZDHC Manager..."
+                placeholder="e.g. ISO 9001:2026 Lead Auditor, Six Sigma Green Belt, ZDHC Manager..."
                 className="flex-1 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
               />
               <button

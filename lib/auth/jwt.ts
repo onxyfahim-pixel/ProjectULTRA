@@ -16,7 +16,7 @@ export const DEMO_USERS: AppUser[] = [
     emergencyContact: '+880 1819-876543 (Factory Security Ops)',
     timezone: 'Asia/Dhaka (GMT+6)',
     language: 'English (US)',
-    bio: 'Lead Garments Quality Director with 14+ years experience overseeing ISO 9001:2015, AQL 1.5/2.5 audits, Lean Six Sigma deployment, and buyer compliance protocols across international apparel brands.',
+    bio: 'Lead Garments Quality Director with 14+ years experience overseeing ISO 9001:2026, AQL 1.5/2.5 audits, Lean Six Sigma deployment, and buyer compliance protocols across international apparel brands.',
     avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&h=100&fit=crop&crop=face',
     password: 'admin',
     isActive: true,

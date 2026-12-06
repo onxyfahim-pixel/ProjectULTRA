@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { CommunicationNotice } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
@@ -78,6 +79,7 @@ export function exportCommunicationRegisterPdf(
   notices: CommunicationNotice[],
   scopeLabel: string = 'All Factory Bulletins'
 ): void {
+  notices = guardLargePdfExport(notices, 'Communication', 'communication');
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
     erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
@@ -325,7 +327,7 @@ export function exportCommunicationRegisterPdf(
           </div>
           <div class="sign-box">
             <div class="sign-title">QMS Compliance Lead</div>
-            <div class="sign-sub">ISO 9001:2015 Clause 7.4</div>
+            <div class="sign-sub">ISO 9001:2026 Clause 7.4</div>
           </div>
           <div class="sign-box">
             <div class="sign-title">General Manager</div>
@@ -334,7 +336,7 @@ export function exportCommunicationRegisterPdf(
         </div>
 
         <div class="footer-strip">
-          <span>Document Code: <strong>${docCode}</strong> • Ref: ISO 9001:2015 Clause 7.4</span>
+          <span>Document Code: <strong>${docCode}</strong> • Ref: ISO 9001:2026 Clause 7.4</span>
           <span>Printed On: ${new Date().toLocaleString()}</span>
           <span>Security Classification: INTERNAL FACTORY COMMUNICATION</span>
         </div>
@@ -353,6 +355,7 @@ export function exportCommunicationRegisterExcel(
   notices: CommunicationNotice[],
   scopeLabel: string = 'All Factory Bulletins'
 ): void {
+  if (guardLargeExcelExport(notices, 'Communication', 'communication')) return;
   const pdfSettings = loadPdfHeaderSettings();
   const docCode = `${pdfSettings.docCodePrefix || 'VAL'}-${pdfSettings.recordDocCodes?.communicationRegister || 'COM-REG'}`;
   const fileName = `Communication_Register_${new Date().toISOString().slice(0, 10)}.xls`;
@@ -783,7 +786,7 @@ export function exportCommunicationSinglePdf(notice: CommunicationNotice): void 
         </div>
 
         <div class="footer-strip">
-          <span>Dossier Reference: <strong>${docCode}</strong> • ISO 9001:2015 Clause 7.4</span>
+          <span>Dossier Reference: <strong>${docCode}</strong> • ISO 9001:2026 Clause 7.4</span>
           <span>Security Classification: INTERNAL DIRECTIVE</span>
           <span>Printed: ${new Date().toLocaleDateString()}</span>
         </div>

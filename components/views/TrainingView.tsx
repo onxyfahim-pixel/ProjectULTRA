@@ -885,7 +885,7 @@ export function TrainingView() {
                 <div className="space-y-1 max-w-2xl">
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
                     <Sparkles className="w-3 h-3 text-blue-600" />
-                    <span>ISO 9001:2015 Clause 7.2 Competency Standard</span>
+                    <span>ISO 9001:2026 Clause 7.2 Competency Standard</span>
                   </div>
                   <h3 className="text-base font-bold text-slate-900">
                     Factory Quality Training Matrix &amp; Skill Licensing

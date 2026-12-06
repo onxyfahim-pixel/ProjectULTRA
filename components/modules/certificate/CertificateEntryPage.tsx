@@ -154,7 +154,7 @@ export function CertificateEntryPage({
   const presetStandards = [
     { name: 'OEKO-TEX Standard 100', body: 'Hohenstein Textile Testing', cat: 'CHEMICAL_SAFETY' },
     { name: 'GOTS 6.0 Organic Textile', body: 'Control Union Netherlands', cat: 'ENVIRONMENTAL' },
-    { name: 'ISO 9001:2015 Quality Management', body: 'BSI Group UK', cat: 'QUALITY_QMS' },
+    { name: 'ISO 9001:2026 Quality Management', body: 'BSI Group UK', cat: 'QUALITY_QMS' },
     { name: 'WRAP Gold Certificate', body: 'Worldwide Responsible Accredited Production', cat: 'SOCIAL_COMPLIANCE' },
     { name: 'ZDHC Roadmap to Zero Level 3', body: 'ZDHC Foundation & Eurofins', cat: 'CHEMICAL_SAFETY' },
     { name: 'HIGG FEM 4.0 Verification', body: 'Cascale / SAC / Intertek', cat: 'ENVIRONMENTAL' },

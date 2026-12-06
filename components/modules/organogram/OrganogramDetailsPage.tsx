@@ -329,7 +329,7 @@ export function OrganogramDetailsPage({
               Verified Certifications &amp; Credentials
             </span>
             <div className="flex flex-wrap gap-1.5">
-              {(node.certifications || ['ISO 9001:2015 Lead Auditor', 'Lean Practitioner']).map((c, i) => (
+              {(node.certifications || ['ISO 9001:2026 Lead Auditor', 'Lean Practitioner']).map((c, i) => (
                 <span
                   key={i}
                   className="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-800 bg-purple-50 px-2.5 py-1 rounded-lg border border-purple-200"

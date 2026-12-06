@@ -1,7 +1,7 @@
 import { AuditChecklistItem } from '@/lib/types/modules';
 
 /**
- * Complete Official ISO 9001:2015 Audit Questionnaire
+ * Complete Official ISO 9001:2026 Audit Questionnaire
  * Total marks: 100
  * Pass threshold: 80 marks (>= 80%)
  */
@@ -1263,7 +1263,7 @@ export const ISO_9001_DEFAULT_CHECKLIST: AuditChecklistItem[] = [
     clauseNumber: '9.3.1b',
     subClauseTitle: 'Management Review Inputs Comprehensive Check',
     question: 'What kinds of information are reviewed in management reviews? These must include: action status of previous reviews; changes to internal/external issues relevant to the QMS; issues that affect strategy; KPIs for nonconformities and corrective actions; monitor and measurement of results; audit results; customer satisfaction; issues concerning external providers; issues concerning other relevant parties; adequacy of resources and effectiveness of QMS; process performance; conformity of products and services; actions taken to address risks and opportunities and their effectiveness; new potential opportunities for continual improvement.',
-    guidance: 'Check MRM agenda to confirm all 12 mandatory ISO 9001:2015 inputs are covered.',
+    guidance: 'Check MRM agenda to confirm all 12 mandatory ISO 9001:2026 inputs are covered.',
     status: 'CONFORMITY',
     maxScore: 1,
     score: 1,

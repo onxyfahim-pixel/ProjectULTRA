@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { TraceabilityChain, TraceabilityStageRecord } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
@@ -88,6 +89,7 @@ export function exportTraceabilityRegisterPdf(
   records: TraceabilityChain[],
   scopeLabel: string = 'All Traceability Chains'
 ): void {
+  records = guardLargePdfExport(records, 'Traceability', 'traceability');
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
     erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
@@ -306,6 +308,7 @@ export function exportTraceabilityRegisterExcel(
   records: TraceabilityChain[],
   scopeLabel: string = 'All Traceability Chains'
 ): void {
+  if (guardLargeExcelExport(records, 'Traceability', 'traceability')) return;
   const kpis = computeTraceabilityKpis(records);
   const pdfSettings = loadPdfHeaderSettings();
   const companyName = pdfSettings.companyName || 'Valiant Garments Manufacturing Ltd.';
@@ -857,7 +860,7 @@ export function exportTraceabilitySinglePdf(record: TraceabilityChain): void {
         <div class="signoff-box">
           <div class="signoff-title">Traceability Lead Auditor</div>
           <div class="signoff-line">${record.inspectorName || 'Shafiqul Alam (Lead Auditor)'}</div>
-          <div style="font-size: 7.5px; color: #64748b; margin-top: 2px;">ISO 9001:2015 Lead Auditor Certified</div>
+          <div style="font-size: 7.5px; color: #64748b; margin-top: 2px;">ISO 9001:2026 Lead Auditor Certified</div>
         </div>
         <div class="signoff-box">
           <div class="signoff-title">Factory QA &amp; Compliance Head</div>

@@ -116,7 +116,7 @@ export function TrainingExportModal({
         c.nextScheduledDate || '',
         c.venue || '',
         c.durationHours || 4,
-        c.isoClause || 'ISO 9001:2015 Clause 7.2',
+        c.isoClause || 'ISO 9001:2026 Clause 7.2',
         c.status,
         c.notes || '',
       ]);

@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { ControlledDocument } from '@/lib/types/modules';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
 import {
@@ -69,6 +70,7 @@ export function exportDocumentControlRegisterPdf(
   docs: ControlledDocument[],
   scopeLabel: string = 'All Controlled Documents'
 ): void {
+  docs = guardLargePdfExport(docs, 'Document Control', 'document_control');
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
     erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
@@ -301,7 +303,7 @@ export function exportDocumentControlRegisterPdf(
           </div>
           <div class="sign-box">
             <div class="sign-title">Lead QMS Auditor</div>
-            <div class="sign-sub">ISO 9001:2015 Verification</div>
+            <div class="sign-sub">ISO 9001:2026 Verification</div>
           </div>
         </div>
 
@@ -328,6 +330,7 @@ export function exportDocumentControlRegisterExcel(
   docs: ControlledDocument[],
   scopeLabel: string = 'All Controlled Documents'
 ): void {
+  if (guardLargeExcelExport(docs, 'Document Control', 'document_control')) return;
   const kpis = computeDocControlKpis(docs);
   const pdfSettings = loadPdfHeaderSettings();
   const docCode = `${pdfSettings.docCodePrefix || 'VAL'}-${pdfSettings.recordDocCodes?.docControlRegister || 'DOC-REG'}`;
@@ -675,7 +678,7 @@ export function exportSingleControlledDocPdf(doc: ControlledDocument): void {
             <span class="data-value" style="font-weight: 700;">${doc.approvedBy}</span>
           </div>
           <div class="data-item">
-            <span class="data-label">ISO 9001:2015 Clause:</span>
+            <span class="data-label">ISO 9001:2026 Clause:</span>
             <span class="data-value">${doc.isoClause || 'Clause 7.5 (Documented Information)'}</span>
           </div>
           <div class="data-item">

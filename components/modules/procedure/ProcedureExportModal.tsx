@@ -115,7 +115,7 @@ export function ProcedureExportModal({
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
-                Generate controlled ISO 9001:2015 Clause 4.4 procedures register
+                Generate controlled ISO 9001:2026 Clause 4.4 procedures register
               </p>
             </div>
           </div>

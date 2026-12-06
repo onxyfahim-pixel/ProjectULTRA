@@ -1,3 +1,4 @@
+import { guardLargePdfExport, guardLargeExcelExport } from '@/lib/utils/large-export-guard';
 import { OrderStatusReportRecord } from './order-status-report-types';
 import { escapeCsvCell, triggerReportFileDownload } from './production-report-shared';
 import {
@@ -192,6 +193,7 @@ export function exportOrderStatusExcel(
   records: OrderStatusReportRecord[],
   filenamePrefix = 'order-status-report'
 ): void {
+  if (guardLargeExcelExport(records, 'Reports', 'reports')) return;
   const tot = computeOrderExportTotals(records);
   const dateStr = new Date().toISOString().split('T')[0];
 
@@ -258,6 +260,7 @@ export function printOrderStatusReportPdf(
   records: OrderStatusReportRecord[],
   options?: OrderStatusExportOptions
 ): void {
+  records = guardLargePdfExport(records, 'Reports', 'reports');
   try {
     const pdfSettings = loadPdfHeaderSettings();
     const config = getModuleExportConfig(pdfSettings, 'report_analysis', 'register');

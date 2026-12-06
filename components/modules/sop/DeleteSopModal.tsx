@@ -55,7 +55,7 @@ export function DeleteSopModal({
             <div className="space-y-1">
               <p className="font-semibold">Factory Audit Compliance Warning</p>
               <p className="text-[11px] text-amber-800 leading-relaxed">
-                Deleting an active SOP removes floor operating standards and step checkpoints under ISO 9001:2015 Clause 8.5.1. Ensure physical laminated copies on workstations are collected and archived.
+                Deleting an active SOP removes floor operating standards and step checkpoints under ISO 9001:2026 Clause 8.5.1. Ensure physical laminated copies on workstations are collected and archived.
               </p>
             </div>
           </div>

@@ -42,6 +42,14 @@ import {
 } from '@/lib/types/erp';
 import { BuyerOrder } from '@/lib/types/modules';
 import {
+  useProductionManagementSync,
+  filterLinesForSelection,
+  formatUnitOptionLabel,
+  formatLineOptionLabel,
+  mapSectionToInspectionStage,
+  resolveSectionForRecord,
+} from '@/hooks/use-production-management-sync';
+import {
   deriveSizeBreakdownFromBuyerOrder,
   deriveSizeBreakdownFromOrders,
   calculateSizeSamplePickups,
@@ -88,76 +96,6 @@ const COMMON_GARMENT_DEFECTS = [
   'Buttonhole Frayed / Misplaced',
   'Polybag Barcode Unreadable',
   'Carton Marking Inaccurate',
-];
-
-const INSPECTION_UNITS = [
-  'Unit 01 (Dhaka Complex)',
-  'Unit 02 (Chittagong SEZ)',
-  'Unit 03 (Ashulia Modern Plant)',
-  'Unit 04 (Gazipur Export Zone)',
-];
-
-const INSPECTION_SECTIONS: Array<{ id: InspectionStage; name: string; icon: string; lines: string[] }> = [
-  {
-    id: 'SEWING_IN_LINE',
-    name: 'Sewing In-Line Inspection',
-    icon: '🧵',
-    lines: [
-      'Line 01 (Knit Tops)',
-      'Line 02 (Knit Polo & Fleece)',
-      'Line 03 (Woven Bottoms)',
-      'Line 04 (Heavy Denim)',
-      'Line 05 (Precision Knit)',
-      'Line 06 (Fleece Assembly)',
-      'Line 07 (Cargo & Utility)',
-      'Line 08 (Intimates & Activewear)',
-    ],
-  },
-  {
-    id: 'END_LINE_QC',
-    name: 'End-Line 100% Quality Inspection',
-    icon: '🔍',
-    lines: [
-      'End-Line QC Station 01',
-      'End-Line QC Station 02',
-      'End-Line QC Station 03',
-      'End-Line QC Station 04',
-      'Defect Alteration Post 01',
-    ],
-  },
-  {
-    id: 'FINISHING_PACKING',
-    name: 'Finishing & Packing Floor',
-    icon: '📦',
-    lines: [
-      'Finishing Line 01 (Steam Press)',
-      'Finishing Line 02 (Iron & Fold)',
-      'Metal Detection & Needle Audit 01',
-      'Carton Packaging Station 01',
-      'Pre-Shipment Audit Room',
-    ],
-  },
-  {
-    id: 'CUTTING_INSPECTION',
-    name: 'Cutting Floor Inspection',
-    icon: '✂️',
-    lines: [
-      'Cutting Table 01 (Gerber CNC)',
-      'Cutting Table 02 (Manual Spreader)',
-      'Fabric Bundle Audit Post 01',
-      'Pattern Master Station',
-    ],
-  },
-  {
-    id: 'FABRIC_INWARD',
-    name: 'Fabric Inward & Raw Material',
-    icon: '📜',
-    lines: [
-      'Fabric 4-Point Inspection Frame 01',
-      'Fabric Roll Lab Testing 01',
-      'Shade Continuity Table 01',
-    ],
-  },
 ];
 
 const INSPECTION_SHIFTS = [
@@ -427,8 +365,105 @@ export function InspectionEntryPage({
   React.useEffect(() => {
     setSizeBreakdown((prev) => calculateSizeSamplePickups(prev, sampleSize));
   }, [sampleSize]);
-  const [factoryUnit, setFactoryUnit] = useState(record?.factoryUnit || 'Unit 01 (Dhaka Complex)');
-  const [sewingLine, setSewingLine] = useState(record?.sewingLine || 'Sewing Line 04 (Bottoms)');
+  // Live Production & Quality Management Hierarchy (Units, Sections, Lines)
+  const {
+    units: liveUnits,
+    sections: liveSections,
+    lines: liveLines,
+  } = useProductionManagementSync();
+
+  const [selectedSectionId, setSelectedSectionId] = useState<string>(() => {
+    const resolved = resolveSectionForRecord(
+      liveSections,
+      record?.section,
+      record?.stage || (initialType === 'INLINE' ? 'SEWING_IN_LINE' : 'FINISHING_PACKING')
+    );
+    return resolved?.id || liveSections[0]?.id || 'sec-sewing';
+  });
+  const [factoryUnit, setFactoryUnit] = useState<string>(
+    record?.factoryUnit || record?.unit || ''
+  );
+  const [sewingLine, setSewingLine] = useState<string>(
+    record?.sewingLine || record?.lineId || ''
+  );
+
+  // Filtered live lines matching the selected Unit & Section from Production Management
+  const lineMatches = React.useMemo(
+    () => filterLinesForSelection(liveLines, liveUnits, factoryUnit, selectedSectionId, liveSections),
+    [liveLines, liveUnits, factoryUnit, selectedSectionId, liveSections]
+  );
+
+  const selectableLiveLines = React.useMemo(() => {
+    if (lineMatches.exactLines.length > 0) return lineMatches.exactLines;
+    if (lineMatches.unitFallbackLines.length > 0) return lineMatches.unitFallbackLines;
+    if (lineMatches.sectionFallbackLines.length > 0) return lineMatches.sectionFallbackLines;
+    return lineMatches.activeLines;
+  }, [lineMatches]);
+
+  // Auto-populate default Manufacturing Unit once live units sync (if blank)
+  React.useEffect(() => {
+    if (!factoryUnit && liveUnits.length > 0) {
+      setFactoryUnit(liveUnits[0].name);
+    }
+  }, [factoryUnit, liveUnits]);
+
+  // Auto-populate default Line / Station once live lines sync (if blank)
+  React.useEffect(() => {
+    if (!sewingLine && selectableLiveLines.length > 0) {
+      setSewingLine(selectableLiveLines[0].name);
+    }
+  }, [sewingLine, selectableLiveLines]);
+
+  const handleSelectUnitChange = (nextUnitName: string) => {
+    setFactoryUnit(nextUnitName);
+    const nextMatches = filterLinesForSelection(
+      liveLines,
+      liveUnits,
+      nextUnitName,
+      selectedSectionId,
+      liveSections
+    );
+    const nextList =
+      nextMatches.exactLines.length > 0
+        ? nextMatches.exactLines
+        : nextMatches.unitFallbackLines.length > 0
+        ? nextMatches.unitFallbackLines
+        : nextMatches.sectionFallbackLines.length > 0
+        ? nextMatches.sectionFallbackLines
+        : nextMatches.activeLines;
+    if (nextList.length > 0 && !nextList.some((l) => l.name === sewingLine)) {
+      setSewingLine(nextList[0].name);
+    } else if (nextList.length === 0) {
+      setSewingLine('');
+    }
+  };
+
+  const handleSelectSectionChange = (nextSectionId: string) => {
+    setSelectedSectionId(nextSectionId);
+    const secObj = liveSections.find((s) => s.id === nextSectionId);
+    setStage(mapSectionToInspectionStage(secObj?.id || secObj?.name || nextSectionId));
+    const nextMatches = filterLinesForSelection(
+      liveLines,
+      liveUnits,
+      factoryUnit,
+      nextSectionId,
+      liveSections
+    );
+    const nextList =
+      nextMatches.exactLines.length > 0
+        ? nextMatches.exactLines
+        : nextMatches.unitFallbackLines.length > 0
+        ? nextMatches.unitFallbackLines
+        : nextMatches.sectionFallbackLines.length > 0
+        ? nextMatches.sectionFallbackLines
+        : nextMatches.activeLines;
+    if (nextList.length > 0 && !nextList.some((l) => l.name === sewingLine)) {
+      setSewingLine(nextList[0].name);
+    } else if (nextList.length === 0) {
+      setSewingLine('');
+    }
+  };
+
   const [shift, setShift] = useState(record?.shift || 'Morning Shift A (08:00 - 16:30)');
   const [inspectorName, setInspectorName] = useState(record?.inspectorName || '');
   const [inspectorId] = useState(record?.inspectorId || 'usr_qa_lead');
@@ -764,7 +799,7 @@ export function InspectionEntryPage({
       factoryUnit,
       sewingLine,
       unit: factoryUnit,
-      section: stage,
+      section: liveSections.find((s) => s.id === selectedSectionId)?.name || stage,
       lineId: sewingLine,
       shift,
       remarks,
@@ -1363,13 +1398,13 @@ export function InspectionEntryPage({
                 Manufacturing Unit, Inspection Section &amp; Line Location
               </h4>
             </div>
-            <span className="text-[10px] text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200 font-semibold">
-              Distinct Floor Hierarchy
+            <span className="text-[10px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 font-semibold">
+              Live Sync: Production Management ({liveUnits.length} Units • {liveLines.length} Lines)
             </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-            {/* 1. Unit */}
+            {/* 1. Unit (Live from Production Management) */}
             <div>
               <label className="block font-semibold text-slate-700 mb-1 flex items-center gap-1">
                 <Building2 className="w-3.5 h-3.5 text-slate-500" />
@@ -1377,44 +1412,43 @@ export function InspectionEntryPage({
               </label>
               <select
                 value={factoryUnit}
-                onChange={(e) => setFactoryUnit(e.target.value)}
+                onChange={(e) => handleSelectUnitChange(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-blue-500 font-medium text-slate-800 cursor-pointer"
               >
-                {INSPECTION_UNITS.map((u) => (
-                  <option key={u} value={u}>
-                    {u}
+                {liveUnits.length === 0 && !factoryUnit && (
+                  <option value="">— Add Units in Production Management —</option>
+                )}
+                {factoryUnit && !liveUnits.some((u) => u.name === factoryUnit || formatUnitOptionLabel(u) === factoryUnit) && (
+                  <option value={factoryUnit}>{factoryUnit} (Saved)</option>
+                )}
+                {liveUnits.map((u) => (
+                  <option key={u.id} value={u.name}>
+                    {formatUnitOptionLabel(u)}
                   </option>
                 ))}
               </select>
             </div>
 
-            {/* 2. Section */}
+            {/* 2. Section (Live from Production Management) */}
             <div>
               <label className="block font-semibold text-slate-700 mb-1 flex items-center gap-1">
                 <Layers className="w-3.5 h-3.5 text-indigo-600" />
                 <span>Inspection Section *</span>
               </label>
               <select
-                value={stage}
-                onChange={(e) => {
-                  const newStage = e.target.value as InspectionStage;
-                  setStage(newStage);
-                  const found = INSPECTION_SECTIONS.find((s) => s.id === newStage);
-                  if (found && found.lines.length > 0) {
-                    setSewingLine(found.lines[0]);
-                  }
-                }}
+                value={selectedSectionId}
+                onChange={(e) => handleSelectSectionChange(e.target.value)}
                 className="w-full px-3 py-2 border border-indigo-200 rounded-xl bg-white focus:ring-2 focus:ring-indigo-500 font-semibold text-slate-800 cursor-pointer"
               >
-                {INSPECTION_SECTIONS.map((sec) => (
+                {liveSections.map((sec) => (
                   <option key={sec.id} value={sec.id}>
-                    {sec.icon} {sec.name}
+                    {sec.name} ({sec.sectionCode})
                   </option>
                 ))}
               </select>
             </div>
 
-            {/* 3. Line */}
+            {/* 3. Line / Station (Live filtered by Unit & Section from Production Management) */}
             <div>
               <label className="block font-semibold text-slate-700 mb-1 flex items-center gap-1">
                 <Factory className="w-3.5 h-3.5 text-blue-600" />
@@ -1425,14 +1459,37 @@ export function InspectionEntryPage({
                 onChange={(e) => setSewingLine(e.target.value)}
                 className="w-full px-3 py-2 border border-blue-300 rounded-xl bg-white focus:ring-2 focus:ring-blue-500 font-bold text-slate-900 cursor-pointer"
               >
-                {(
-                  INSPECTION_SECTIONS.find((s) => s.id === stage)?.lines ||
-                  INSPECTION_SECTIONS[0].lines
-                ).map((l) => (
-                  <option key={l} value={l}>
-                    {l}
-                  </option>
-                ))}
+                {selectableLiveLines.length === 0 && !sewingLine && (
+                  <option value="">— Add Lines in Production Management —</option>
+                )}
+                {sewingLine && !selectableLiveLines.some((l) => l.name === sewingLine) && (
+                  <option value={sewingLine}>{sewingLine} (Saved)</option>
+                )}
+                {lineMatches.exactLines.length > 0 && (
+                  <optgroup label={`Matching Lines (${factoryUnit || 'Unit'})`}>
+                    {lineMatches.exactLines.map((l) => (
+                      <option key={l.id} value={l.name}>
+                        {formatLineOptionLabel(l)}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {lineMatches.unitFallbackLines.length > 0 && (
+                  <optgroup label="Other Lines in This Unit">
+                    {lineMatches.unitFallbackLines.map((l) => (
+                      <option key={l.id} value={l.name}>
+                        {formatLineOptionLabel(l)} ({l.sectionName})
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {lineMatches.exactLines.length === 0 &&
+                  lineMatches.unitFallbackLines.length === 0 &&
+                  selectableLiveLines.map((l) => (
+                    <option key={l.id} value={l.name}>
+                      {formatLineOptionLabel(l)} ({l.unitName})
+                    </option>
+                  ))}
               </select>
             </div>
 
@@ -1565,23 +1622,42 @@ export function InspectionEntryPage({
             <label className="block font-semibold text-slate-700 mb-1">Factory Plant / Unit</label>
             <select
               value={factoryUnit}
-              onChange={(e) => setFactoryUnit(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500"
+              onChange={(e) => handleSelectUnitChange(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500 cursor-pointer"
             >
-              <option value="Unit 01 (Dhaka Complex)">Unit 01 (Dhaka Complex)</option>
-              <option value="Unit 02 (Gazipur Facility)">Unit 02 (Gazipur Facility)</option>
-              <option value="Unit 03 (Narayanganj Plant)">Unit 03 (Narayanganj Plant)</option>
+              {liveUnits.length === 0 && !factoryUnit && (
+                <option value="">— No Units Configured —</option>
+              )}
+              {factoryUnit && !liveUnits.some((u) => u.name === factoryUnit || formatUnitOptionLabel(u) === factoryUnit) && (
+                <option value={factoryUnit}>{factoryUnit}</option>
+              )}
+              {liveUnits.map((u) => (
+                <option key={u.id} value={u.name}>
+                  {formatUnitOptionLabel(u)}
+                </option>
+              ))}
             </select>
           </div>
 
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Sewing Line / Department</label>
-            <input
-              type="text"
+            <label className="block font-semibold text-slate-700 mb-1">Sewing Line / Station</label>
+            <select
               value={sewingLine}
               onChange={(e) => setSewingLine(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500"
-            />
+              className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500 cursor-pointer"
+            >
+              {selectableLiveLines.length === 0 && !sewingLine && (
+                <option value="">— No Lines Configured —</option>
+              )}
+              {sewingLine && !selectableLiveLines.some((l) => l.name === sewingLine) && (
+                <option value={sewingLine}>{sewingLine}</option>
+              )}
+              {selectableLiveLines.map((l) => (
+                <option key={l.id} value={l.name}>
+                  {formatLineOptionLabel(l)}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>
