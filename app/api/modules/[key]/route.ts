@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { erpStore } from '@/lib/db/store';
-import { isAdminRole, normalizeRoleKey } from '@/lib/auth/jwt';
-import { requireAuth } from '@/lib/auth/server-auth';
+import { isAdminRole } from '@/lib/auth/jwt';
+import { requireAuth, hasModulePermissionForUser } from '@/lib/auth/server-auth';
+import { ALL_MODULE_IDS, resolveRbacModuleId } from '@/lib/auth/rbac-rules';
 import { UserSession } from '@/lib/types/erp';
 
 const RESTRICTED_ADMIN_MODULE_KEYS = new Set([
@@ -52,7 +53,8 @@ export async function GET(
 
 function authorizeModuleWrite(
   req: NextRequest,
-  key: string
+  key: string,
+  requiredActions: ('create' | 'edit' | 'delete' | 'approve' | 'review')[] = ['create', 'edit']
 ): { errorResponse: NextResponse; user?: never } | { errorResponse?: never; user: UserSession } {
   const auth = requireAuth(req);
   if (auth.errorResponse) {
@@ -69,16 +71,32 @@ function authorizeModuleWrite(
         ),
       };
     }
+    return { user };
   }
 
-  const normRole = normalizeRoleKey(user.role);
-  if (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY') {
-    return {
-      errorResponse: NextResponse.json(
-        { success: false, error: `Forbidden: Role '${user.role}' cannot modify module data.` },
-        { status: 403 }
-      ),
-    };
+  const rbacModuleId = resolveRbacModuleId(key);
+  if (ALL_MODULE_IDS.includes(rbacModuleId)) {
+    if (!hasModulePermissionForUser(user, rbacModuleId, requiredActions)) {
+      return {
+        errorResponse: NextResponse.json(
+          {
+            success: false,
+            error: `RBAC Forbidden: Role '${user.role}' lacks '${requiredActions.join('/')}' permission for '${rbacModuleId}'.`,
+          },
+          { status: 403 }
+        ),
+      };
+    }
+  } else if (!isAdminRole(user.role) && !user.isSuperAdmin) {
+    const hasAnyWrite = ALL_MODULE_IDS.some((id) => hasModulePermissionForUser(user, id, requiredActions));
+    if (!hasAnyWrite) {
+      return {
+        errorResponse: NextResponse.json(
+          { success: false, error: `Forbidden: Role '${user.role}' cannot modify module data.` },
+          { status: 403 }
+        ),
+      };
+    }
   }
 
   return { user };
@@ -90,11 +108,22 @@ export async function POST(
 ) {
   try {
     const { key } = await params;
-    const { errorResponse, user } = authorizeModuleWrite(req, key);
-    if (errorResponse) return errorResponse;
-
     const body = await req.json();
-    if (body && (body.action === 'DELTA' || Array.isArray(body.upserts) || Array.isArray(body.deletes))) {
+    const isDelta = Boolean(body && (body.action === 'DELTA' || Array.isArray(body.upserts) || Array.isArray(body.deletes)));
+    const hasDeletes = isDelta && Array.isArray(body.deletes) && body.deletes.length > 0;
+    const hasUpserts = !isDelta || (Array.isArray(body.upserts) && body.upserts.length > 0);
+    const { errorResponse, user } = authorizeModuleWrite(
+      req,
+      key,
+      hasDeletes && !hasUpserts ? ['delete'] : ['create', 'edit', 'approve', 'review']
+    );
+    if (errorResponse) return errorResponse;
+    if (hasDeletes && hasUpserts) {
+      const delCheck = authorizeModuleWrite(req, key, ['delete']);
+      if (delCheck.errorResponse) return delCheck.errorResponse;
+    }
+
+    if (isDelta) {
       const saved = erpStore.applyModuleDelta(
         key,
         { upserts: body.upserts, deletes: body.deletes },
@@ -159,7 +188,7 @@ export async function DELETE(
 ) {
   try {
     const { key } = await params;
-    const { errorResponse, user } = authorizeModuleWrite(req, key);
+    const { errorResponse, user } = authorizeModuleWrite(req, key, ['delete']);
     if (errorResponse) return errorResponse;
 
     const url = new URL(req.url);

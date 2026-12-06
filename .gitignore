@@ -9,3 +9,6 @@ coverage/
 .vercel/
 data/.jwt-secret
 data/erp-central-store.json
+data/.local-backup-config.json
+data/backups/
+data/uploads/

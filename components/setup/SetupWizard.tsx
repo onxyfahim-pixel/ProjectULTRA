@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useRef, useState } from 'react';
+import { sanitizePreviewHtml } from '@/lib/utils/html-sanitize';
 import {
   ShieldCheck,
   Sparkles,
@@ -1710,7 +1711,7 @@ export function SetupWizard({ onSetupComplete }: SetupWizardProps) {
                     </div>
                     <div
                       className="rounded-xl border border-slate-200 bg-white text-slate-900 p-3 overflow-x-auto shadow-2xs"
-                      dangerouslySetInnerHTML={{ __html: previewPdfHtml }}
+                      dangerouslySetInnerHTML={{ __html: sanitizePreviewHtml(previewPdfHtml) }}
                     />
                   </div>
                 </div>

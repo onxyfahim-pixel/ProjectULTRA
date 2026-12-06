@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { erpStore } from '@/lib/db/store';
 import { mysqlManager } from '@/lib/db/mysql-client';
-import { requireAuth } from '@/lib/auth/server-auth';
-import { normalizeRoleKey } from '@/lib/auth/jwt';
+import { requireAuth, hasModulePermissionForUser } from '@/lib/auth/server-auth';
+import { ALL_MODULE_IDS, resolveRbacModuleId } from '@/lib/auth/rbac-rules';
 
 export async function GET(
   req: NextRequest,
@@ -61,11 +61,20 @@ export async function DELETE(
     const auth = requireAuth(req);
     if (auth.errorResponse) return auth.errorResponse;
     const user = auth.user;
-    const normRole = normalizeRoleKey(user.role);
-    if (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY') {
-      return NextResponse.json({ success: false, error: 'Forbidden: Read-only role cannot delete attachments.' }, { status: 403 });
-    }
     const { id } = await params;
+    const existingAtt = erpStore.getAttachment(id);
+    const attModule = existingAtt?.moduleKey ? resolveRbacModuleId(existingAtt.moduleKey) : '';
+    const canDeleteAtt =
+      (attModule && ALL_MODULE_IDS.includes(attModule)
+        ? hasModulePermissionForUser(user, attModule, ['delete', 'edit'])
+        : ALL_MODULE_IDS.some((m) => hasModulePermissionForUser(user, m, 'delete'))) ||
+      (existingAtt?.uploadedBy && existingAtt.uploadedBy === user.name);
+    if (!canDeleteAtt) {
+      return NextResponse.json(
+        { success: false, error: `RBAC Forbidden: Role "${user.role}" cannot delete this attachment.` },
+        { status: 403 }
+      );
+    }
     const deleted = erpStore.deleteAttachment(id, user);
 
     return NextResponse.json({

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { sanitizePreviewHtml } from '@/lib/utils/html-sanitize';
 import {
   FileDown,
   Printer,
@@ -2359,7 +2360,7 @@ export function ExportTemplatesTab() {
                 style={{ minHeight: '380px' }}
               >
                 {/* Dynamically Injected WYSIWYG Header */}
-                <div dangerouslySetInnerHTML={{ __html: liveHeaderHtml }} />
+                <div dangerouslySetInnerHTML={{ __html: sanitizePreviewHtml(liveHeaderHtml) }} />
 
                 {/* Simulated Document Body to demonstrate real PDF page appearance */}
                 <div className="mt-6 pt-4 border-t border-slate-200 border-dashed text-slate-400 text-center space-y-3">
@@ -2396,7 +2397,7 @@ export function ExportTemplatesTab() {
                         {getActiveSignatureSlots(currentScopeSignatures).length} SIGNATURES)
                       </span>
                     </div>
-                    <div dangerouslySetInnerHTML={{ __html: liveSignaturesHtml }} />
+                    <div dangerouslySetInnerHTML={{ __html: sanitizePreviewHtml(liveSignaturesHtml) }} />
                   </div>
                 )}
               </div>

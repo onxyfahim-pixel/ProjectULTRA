@@ -106,8 +106,12 @@ class ErpDataStore {
   constructor() {
     // 1. Instantly load from local disk so in-memory cache is ready for incoming requests
     this.loadFromDisk();
-    // 2. Skip live MySQL network sync during Next.js build phase
-    if (process.env.NEXT_PHASE !== 'phase-production-build') {
+    // 2. Skip live MySQL network sync during Next.js build phase or automated tests
+    if (
+      process.env.NEXT_PHASE !== 'phase-production-build' &&
+      process.env.NODE_ENV !== 'test' &&
+      process.env.ERP_SKIP_MYSQL_INIT !== 'true'
+    ) {
       // Asynchronously initialize MySQL, create tables if needed, and sync data
       this.initMysqlSync();
     }

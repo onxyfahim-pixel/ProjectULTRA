@@ -119,7 +119,7 @@ export function BuyerOrderView({
   );
 
   const { user } = useErpAuth();
-  const { canCreate, canEdit, canDelete, canExport } = useModulePermission('buyer_order');
+  const { canCreate, canEdit, canDelete, canExport, canStartInspection } = useModulePermission('buyer_order');
 
   // Sync prop changes
   React.useEffect(() => {
@@ -228,6 +228,10 @@ export function BuyerOrderView({
 
   // Launch Single or Combined Final Inspection directly from selected Buyer Order(s)
   const handleLaunchInspectionForOrders = (selectedOrders: BuyerOrder[]) => {
+    if (!canStartInspection) {
+      showToast('Access Denied: Your role does not have Start Inspection permission.');
+      return;
+    }
     if (!selectedOrders || selectedOrders.length === 0) return;
 
     const eligibleOrders = selectedOrders.filter((o) => !isOrderFinalAuditPassedOrShipped(o));
@@ -978,8 +982,8 @@ export function BuyerOrderView({
             <Eye className="w-3.5 h-3.5" />
           </button>
 
-          {/* 1B. Quick Start Inspection Button (only for orders not yet Final Audit Passed / Shipped) */}
-          {!isOrderFinalAuditPassedOrShipped(row) && (
+          {/* 1B. Quick Start Inspection Button (RBAC gated & hidden for Final Audit Passed / Shipped orders) */}
+          {canStartInspection && !isOrderFinalAuditPassedOrShipped(row) && (
             <button
               type="button"
               onClick={() => handleLaunchInspectionForOrders([row])}
@@ -1295,7 +1299,9 @@ export function BuyerOrderView({
             setOrderForReceiveModal(ord);
             setIsReceiveModalOpen(true);
           }}
-          onStartInspectionForOrder={(ord) => handleLaunchInspectionForOrders([ord])}
+          onStartInspectionForOrder={
+            canStartInspection ? (ord) => handleLaunchInspectionForOrders([ord]) : undefined
+          }
         />
       ) : orderSubView.type === 'add' ? (
         <BuyerOrderAddPage
@@ -1537,36 +1543,48 @@ export function BuyerOrderView({
                   setIsGlobalExportModalOpen(true);
                 }}
                 batchActions={[
-                  {
-                    label: (selected) =>
-                      selected.length > 1
-                        ? `Start Combined Inspection (${selected.length} POs)`
-                        : 'Start Inspection',
-                    variant: 'success',
-                    icon: <ClipboardCheck className="w-3.5 h-3.5" />,
-                    onClick: (selected) => {
-                      handleLaunchInspectionForOrders(selected);
-                    },
-                  },
-                  {
-                    label: 'Export Selected (PDF/Excel)',
-                    icon: <FileDown className="w-3.5 h-3.5" />,
-                    onClick: (selected) => {
-                      setSelectedOrdersForExport(selected);
-                      setIsGlobalExportModalOpen(true);
-                    },
-                  },
-                  {
-                    label: 'Delete Selected',
-                    variant: 'danger',
-                    icon: <Trash2 className="w-3.5 h-3.5" />,
-                    onClick: (selected) => {
-                      setOrderDeleteModal({
-                        isOpen: true,
-                        orders: selected,
-                      });
-                    },
-                  },
+                  ...(canStartInspection
+                    ? [
+                        {
+                          label: (selected: BuyerOrder[]) =>
+                            selected.length > 1
+                              ? `Start Combined Inspection (${selected.length} POs)`
+                              : 'Start Inspection',
+                          variant: 'success' as const,
+                          icon: <ClipboardCheck className="w-3.5 h-3.5" />,
+                          onClick: (selected: BuyerOrder[]) => {
+                            handleLaunchInspectionForOrders(selected);
+                          },
+                        },
+                      ]
+                    : []),
+                  ...(canExport
+                    ? [
+                        {
+                          label: 'Export Selected (PDF/Excel)',
+                          icon: <FileDown className="w-3.5 h-3.5" />,
+                          onClick: (selected: BuyerOrder[]) => {
+                            setSelectedOrdersForExport(selected);
+                            setIsGlobalExportModalOpen(true);
+                          },
+                        },
+                      ]
+                    : []),
+                  ...(canDelete
+                    ? [
+                        {
+                          label: 'Delete Selected',
+                          variant: 'danger' as const,
+                          icon: <Trash2 className="w-3.5 h-3.5" />,
+                          onClick: (selected: BuyerOrder[]) => {
+                            setOrderDeleteModal({
+                              isOpen: true,
+                              orders: selected,
+                            });
+                          },
+                        },
+                      ]
+                    : []),
                 ]}
               />
             </div>

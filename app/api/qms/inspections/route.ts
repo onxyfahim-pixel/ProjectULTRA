@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { erpStore } from '@/lib/db/store';
-import { hasPermission } from '@/lib/auth/jwt';
-import { requireAuth } from '@/lib/auth/server-auth';
+import { isAdminRole } from '@/lib/auth/jwt';
+import { requireAuth, requireModulePermission } from '@/lib/auth/server-auth';
+import { RoleStorageManager } from '@/lib/auth/role-storage';
 
 export async function GET(req: NextRequest) {
   const auth = requireAuth(req);
@@ -16,9 +17,19 @@ export async function POST(req: NextRequest) {
     const auth = requireAuth(req);
     if (auth.errorResponse) return auth.errorResponse;
     const user = auth.user;
-    if (!hasPermission(user.role, ['ADMIN', 'QA_MANAGER', 'WAREHOUSE_INSPECTOR'])) {
+    const roleDef = RoleStorageManager.findRole(user.role);
+    const canLogByMatrix = Boolean(
+      user.isSuperAdmin ||
+      isAdminRole(user.role) ||
+      roleDef?.isSystemRole ||
+      roleDef?.id === 'super_admin' ||
+      roleDef?.permissions?.buyer_order?.startInspection ||
+      roleDef?.permissions?.inspections?.startInspection ||
+      roleDef?.permissions?.inspections?.create
+    );
+    if (!canLogByMatrix) {
       return NextResponse.json(
-        { error: `RBAC Violation: Role ${user.role} cannot log QMS inspections.` },
+        { error: `RBAC Violation: Role ${user.role} does not have Start Inspection / Create Inspection permission.` },
         { status: 403 }
       );
     }
@@ -33,15 +44,9 @@ export async function POST(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
-    const auth = requireAuth(req);
+    const auth = requireModulePermission(req, 'inspections', 'edit');
     if (auth.errorResponse) return auth.errorResponse;
     const user = auth.user;
-    if (!hasPermission(user.role, ['ADMIN', 'QA_MANAGER', 'WAREHOUSE_INSPECTOR'])) {
-      return NextResponse.json(
-        { error: `RBAC Violation: Role ${user.role} cannot update QMS inspections.` },
-        { status: 403 }
-      );
-    }
 
     const { id, ...updates } = await req.json();
     if (!id) {
@@ -57,15 +62,9 @@ export async function PUT(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const auth = requireAuth(req);
+    const auth = requireModulePermission(req, 'inspections', 'delete');
     if (auth.errorResponse) return auth.errorResponse;
     const user = auth.user;
-    if (!hasPermission(user.role, ['ADMIN', 'QA_MANAGER'])) {
-      return NextResponse.json(
-        { error: `RBAC Violation: Role ${user.role} cannot delete QMS inspections.` },
-        { status: 403 }
-      );
-    }
 
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');

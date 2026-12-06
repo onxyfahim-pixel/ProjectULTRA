@@ -1717,7 +1717,7 @@ function ErpAppContent() {
             <div
               className={
                 activeTab === 'dashboard'
-                  ? 'w-full max-w-[1920px] mx-auto p-2 sm:p-3 lg:p-3.5 lg:h-full lg:flex lg:flex-col'
+                  ? 'w-full p-2 sm:p-3 lg:p-3.5 lg:h-full lg:flex lg:flex-col'
                   : 'w-full max-w-[1920px] mx-auto p-2.5 sm:p-5 lg:p-7 xl:p-8 space-y-4 sm:space-y-6 pb-8 sm:pb-12'
               }
             >

@@ -1634,13 +1634,12 @@ export function DashboardView({
     } else {
       const onTrackPct = Math.round((onTrack.length / total) * 100);
       insights.push({
-        text: `${onTrack.length} of ${total} KPIs on track (${onTrackPct}%)${
-          critical.length > 0
+        text: `${onTrack.length} of ${total} KPIs on track (${onTrackPct}%)${critical.length > 0
             ? ` • ${critical.length} critical`
             : atRisk.length > 0
               ? ` • ${atRisk.length} at risk`
               : ' — all targets healthy'
-        }`,
+          }`,
         tone: critical.length > 0 ? 'amber' : onTrackPct >= 75 ? 'emerald' : 'blue',
       });
 
@@ -1675,7 +1674,7 @@ export function DashboardView({
   return (
     <div
       className={`${appearance.pageBgColor ? 'bg-transparent' : 'bg-[#eff4fb] dark:bg-slate-950/70'
-        } w-full max-w-[1600px] mx-auto lg:h-full lg:min-h-0 flex flex-col gap-2.5 rounded-xl animate-in fade-in duration-200`}
+        } w-full lg:h-full lg:min-h-0 flex flex-col gap-2.5 rounded-xl animate-in fade-in duration-200`}
     >
       <DashboardOnboardingChecklist
         ordersCount={liveBuyerOrders.length}
@@ -1712,8 +1711,8 @@ export function DashboardView({
                   }
                 }}
                 className={`px-2 py-0.5 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${datePreset === opt.id
-                    ? 'bg-blue-600 text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  ? 'bg-blue-600 text-white shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
               >
                 {opt.label}
@@ -1830,15 +1829,14 @@ export function DashboardView({
             <div className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-emerald-200/70 dark:border-emerald-900/50 flex items-center justify-between gap-1">
               <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-400">Eff</span>
               <span
-                className={`text-[10.5px] font-extrabold font-mono ${
-                  sewingSummary.efficiency === null
+                className={`text-[10.5px] font-extrabold font-mono ${sewingSummary.efficiency === null
                     ? 'text-slate-500 dark:text-slate-400'
                     : sewingSummary.efficiency >= 80
                       ? 'text-emerald-700 dark:text-emerald-300'
                       : sewingSummary.efficiency >= 60
                         ? 'text-amber-600 dark:text-amber-400'
                         : 'text-rose-600 dark:text-rose-400'
-                }`}
+                  }`}
               >
                 {sewingSummary.efficiency !== null ? `${sewingSummary.efficiency}%` : '—'}
               </span>
@@ -1847,8 +1845,8 @@ export function DashboardView({
               <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-400">DHU</span>
               <span
                 className={`text-[10.5px] font-extrabold font-mono ${sewingSummary.dhu !== null && sewingSummary.dhu > 3.0
-                    ? 'text-rose-600 dark:text-rose-400'
-                    : 'text-emerald-700 dark:text-emerald-300'
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-emerald-700 dark:text-emerald-300'
                   }`}
               >
                 {sewingSummary.dhu !== null ? `${sewingSummary.dhu}%` : '—'}
@@ -1858,8 +1856,8 @@ export function DashboardView({
               <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-400">Reject</span>
               <span
                 className={`text-[10.5px] font-extrabold font-mono ${sewingSummary.totalRejects > 0
-                    ? 'text-rose-600 dark:text-rose-400'
-                    : 'text-slate-700 dark:text-slate-200'
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-slate-700 dark:text-slate-200'
                   }`}
               >
                 {sewingSummary.totalRejects.toLocaleString()}
@@ -1899,15 +1897,14 @@ export function DashboardView({
             <div className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-800/70 border border-purple-200/70 dark:border-purple-900/50 flex items-center justify-between gap-1">
               <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-400">Eff</span>
               <span
-                className={`text-[10.5px] font-extrabold font-mono ${
-                  finishingSummary.efficiency === null
+                className={`text-[10.5px] font-extrabold font-mono ${finishingSummary.efficiency === null
                     ? 'text-slate-500 dark:text-slate-400'
                     : finishingSummary.efficiency >= 80
                       ? 'text-purple-700 dark:text-purple-300'
                       : finishingSummary.efficiency >= 60
                         ? 'text-amber-600 dark:text-amber-400'
                         : 'text-rose-600 dark:text-rose-400'
-                }`}
+                  }`}
               >
                 {finishingSummary.efficiency !== null ? `${finishingSummary.efficiency}%` : '—'}
               </span>
@@ -1916,8 +1913,8 @@ export function DashboardView({
               <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-400">DHU</span>
               <span
                 className={`text-[10.5px] font-extrabold font-mono ${finishingSummary.dhu !== null && finishingSummary.dhu > 3.0
-                    ? 'text-rose-600 dark:text-rose-400'
-                    : 'text-purple-700 dark:text-purple-300'
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-purple-700 dark:text-purple-300'
                   }`}
               >
                 {finishingSummary.dhu !== null ? `${finishingSummary.dhu}%` : '—'}
@@ -1927,8 +1924,8 @@ export function DashboardView({
               <span className="text-[9.5px] font-bold text-slate-500 dark:text-slate-400">Reject</span>
               <span
                 className={`text-[10.5px] font-extrabold font-mono ${finishingSummary.totalRejects > 0
-                    ? 'text-rose-600 dark:text-rose-400'
-                    : 'text-slate-700 dark:text-slate-200'
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-slate-700 dark:text-slate-200'
                   }`}
               >
                 {finishingSummary.totalRejects.toLocaleString()}
@@ -2131,11 +2128,10 @@ export function DashboardView({
                         {yTicksDesc.map((_, idx) => (
                           <div
                             key={idx}
-                            className={`w-full border-t ${
-                              idx === yTicksDesc.length - 1
+                            className={`w-full border-t ${idx === yTicksDesc.length - 1
                                 ? 'border-transparent'
                                 : 'border-slate-200/80 dark:border-slate-800/90 border-dashed'
-                            }`}
+                              }`}
                           />
                         ))}
                       </div>
@@ -2158,11 +2154,10 @@ export function DashboardView({
                               key={slot.key}
                               onMouseEnter={() => setHoveredOverviewIdx(i)}
                               onMouseLeave={() => setHoveredOverviewIdx(null)}
-                              className={`relative flex-1 h-full flex items-end justify-center gap-1 sm:gap-1.5 rounded-t-xl px-1 pt-5 transition-colors duration-200 cursor-pointer ${
-                                isHovered
+                              className={`relative flex-1 h-full flex items-end justify-center gap-1 sm:gap-1.5 rounded-t-xl px-1 pt-5 transition-colors duration-200 cursor-pointer ${isHovered
                                   ? 'bg-blue-50/75 dark:bg-blue-950/35'
                                   : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/30'
-                              }`}
+                                }`}
                             >
                               {/* Floating Live Hover Tooltip */}
                               {isHovered && (
@@ -2178,11 +2173,10 @@ export function DashboardView({
                               <div className="flex-1 max-w-[38px] h-full flex flex-col justify-end items-center">
                                 {slot.primary > 0 && (
                                   <span
-                                    className={`mb-0.5 text-[10px] font-extrabold font-mono leading-none transition-transform duration-200 ${
-                                      isHovered
+                                    className={`mb-0.5 text-[10px] font-extrabold font-mono leading-none transition-transform duration-200 ${isHovered
                                         ? 'text-blue-700 dark:text-blue-300 -translate-y-0.5 scale-105'
                                         : 'text-slate-700 dark:text-slate-200'
-                                    }`}
+                                      }`}
                                   >
                                     {formatCompactNumber(slot.primary)}
                                   </span>
@@ -2192,11 +2186,10 @@ export function DashboardView({
                                     height: `${pctPrimary}%`,
                                     animationDelay: `${i * 55}ms`,
                                   }}
-                                  className={`relative w-full rounded-t-md overflow-hidden animate-hourly-bar-rise transition-[height,filter,box-shadow] duration-700 ease-out bg-gradient-to-b from-[#258eff] to-[#1565d8] ${
-                                    isHovered
+                                  className={`relative w-full rounded-t-md overflow-hidden animate-hourly-bar-rise transition-[height,filter,box-shadow] duration-700 ease-out bg-gradient-to-b from-[#258eff] to-[#1565d8] ${isHovered
                                       ? 'brightness-110 shadow-md shadow-blue-500/35'
                                       : 'shadow-xs shadow-blue-600/15'
-                                  }`}
+                                    }`}
                                 >
                                   {slot.primary > 0 && (
                                     <div
@@ -2211,11 +2204,10 @@ export function DashboardView({
                               <div className="flex-1 max-w-[38px] h-full flex flex-col justify-end items-center">
                                 {slot.secondary > 0 && (
                                   <span
-                                    className={`mb-0.5 text-[10px] font-extrabold font-mono leading-none transition-transform duration-200 ${
-                                      isHovered
+                                    className={`mb-0.5 text-[10px] font-extrabold font-mono leading-none transition-transform duration-200 ${isHovered
                                         ? 'text-emerald-700 dark:text-emerald-300 -translate-y-0.5 scale-105'
                                         : 'text-slate-700 dark:text-slate-200'
-                                    }`}
+                                      }`}
                                   >
                                     {formatCompactNumber(slot.secondary)}
                                   </span>
@@ -2225,11 +2217,10 @@ export function DashboardView({
                                     height: `${pctSecondary}%`,
                                     animationDelay: `${i * 55 + 90}ms`,
                                   }}
-                                  className={`relative w-full rounded-t-md overflow-hidden animate-hourly-bar-rise transition-[height,filter,box-shadow] duration-700 ease-out bg-gradient-to-b from-[#2bd473] to-[#16a34a] ${
-                                    isHovered
+                                  className={`relative w-full rounded-t-md overflow-hidden animate-hourly-bar-rise transition-[height,filter,box-shadow] duration-700 ease-out bg-gradient-to-b from-[#2bd473] to-[#16a34a] ${isHovered
                                       ? 'brightness-110 shadow-md shadow-emerald-500/35'
                                       : 'shadow-xs shadow-emerald-600/15'
-                                  }`}
+                                    }`}
                                 >
                                   {slot.secondary > 0 && (
                                     <div
@@ -2255,13 +2246,12 @@ export function DashboardView({
                         return (
                           <div
                             key={slot.key}
-                            className={`flex-1 text-center text-[10.5px] font-bold leading-none transition-colors duration-200 ${
-                              isHovered
+                            className={`flex-1 text-center text-[10.5px] font-bold leading-none transition-colors duration-200 ${isHovered
                                 ? 'text-blue-600 dark:text-blue-400'
                                 : slot.isOt
                                   ? 'text-amber-600 dark:text-amber-400'
                                   : 'text-slate-600 dark:text-slate-400'
-                            }`}
+                              }`}
                           >
                             {slot.label}
                           </div>
@@ -2314,10 +2304,10 @@ export function DashboardView({
                 >
                   <div
                     className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${alert.severity === 'critical'
-                        ? 'bg-rose-500 text-white'
-                        : alert.severity === 'info'
-                          ? 'bg-blue-500 text-white'
-                          : 'bg-emerald-500 text-white'
+                      ? 'bg-rose-500 text-white'
+                      : alert.severity === 'info'
+                        ? 'bg-blue-500 text-white'
+                        : 'bg-emerald-500 text-white'
                       }`}
                   >
                     {alert.severity === 'critical' ? (
@@ -2350,7 +2340,7 @@ export function DashboardView({
 
       {/* ROW 4: TOP 5 DEFECTS + QUALITY TREND + AUDIT SUMMARY + QUICK ACTIONS */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-2.5 lg:flex-1 lg:min-h-0">
-        <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0">
+        <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0 overflow-hidden">
           <div className="shrink-0 flex items-center justify-between gap-2 mb-2">
             <div className="flex items-center gap-2 min-w-0">
               <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
@@ -2384,7 +2374,7 @@ export function DashboardView({
               </span>
             </div>
           ) : (
-            <div className="flex-1 flex flex-col justify-center gap-1.5 min-h-0">
+            <div className="flex-1 flex flex-col justify-start gap-1.5 min-h-0 overflow-y-auto no-scrollbar pr-0.5">
               {top5Defects.items.map((item, idx) => {
                 const palette = [
                   {
@@ -2606,9 +2596,8 @@ export function DashboardView({
                         x={cx}
                         y={137}
                         textAnchor="middle"
-                        className={`text-[8.5px] font-semibold ${
-                          isHovered ? 'fill-blue-600 dark:fill-blue-400 font-bold' : 'fill-slate-500'
-                        }`}
+                        className={`text-[8.5px] font-semibold ${isHovered ? 'fill-blue-600 dark:fill-blue-400 font-bold' : 'fill-slate-500'
+                          }`}
                       >
                         {pt.label}
                       </text>
@@ -2768,13 +2757,13 @@ export function DashboardView({
           </div>
         </div>
 
-        <div className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0">
+        <div className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0 overflow-hidden">
           <div className="shrink-0 flex items-center gap-1.5 mb-2">
             <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
             <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">Quick Actions</h2>
           </div>
 
-          <div className="flex-1 flex flex-col justify-center gap-1.5">
+          <div className="flex-1 flex flex-col justify-start gap-1.5 min-h-0 overflow-y-auto no-scrollbar">
             <button
               type="button"
               onClick={() => onNavigateTab('report_analysis')}
@@ -2836,10 +2825,10 @@ export function DashboardView({
                 <li key={idx} className="flex items-start gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 font-medium leading-tight">
                   <CheckCircle2
                     className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${insight.tone === 'emerald'
-                        ? 'text-emerald-500'
-                        : insight.tone === 'amber'
-                          ? 'text-amber-500'
-                          : 'text-blue-500'
+                      ? 'text-emerald-500'
+                      : insight.tone === 'amber'
+                        ? 'text-amber-500'
+                        : 'text-blue-500'
                       }`}
                   />
                   <span className="line-clamp-1" title={insight.text}>{insight.text}</span>

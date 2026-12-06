@@ -11,6 +11,7 @@ export interface ModulePermissionsResult {
   canExport: boolean;
   canApprove: boolean;
   canReview: boolean;
+  canStartInspection: boolean;
   isSuperAdmin: boolean;
 }
 
@@ -36,6 +37,7 @@ export function useModulePermission(moduleKey: string): ModulePermissionsResult 
     canExport: can(moduleKey, 'export'),
     canApprove: can(moduleKey, 'approve'),
     canReview: can(moduleKey, 'review') || can(moduleKey, 'approve'),
+    canStartInspection: can(moduleKey, 'startInspection'),
     isSuperAdmin,
   };
 }

@@ -37,7 +37,11 @@ export class RoleStorageManager {
             export: true,
             approve: true,
             review: true,
+            startInspection: true,
           };
+          needsSave = true;
+        } else if (adminRole.permissions[modId].startInspection !== true) {
+          adminRole.permissions[modId].startInspection = true;
           needsSave = true;
         }
       });
@@ -51,6 +55,9 @@ export class RoleStorageManager {
         Object.keys(defRole.permissions).forEach((modId) => {
           if (existing.permissions[modId] === undefined) {
             existing.permissions[modId] = { ...defRole.permissions[modId] };
+            needsSave = true;
+          } else if (existing.permissions[modId].startInspection === undefined) {
+            existing.permissions[modId].startInspection = Boolean(defRole.permissions[modId].startInspection);
             needsSave = true;
           }
         });

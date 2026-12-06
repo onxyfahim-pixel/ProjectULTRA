@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import { useErpAuth } from '@/hooks/use-erp-auth';
 import { getClientAuthHeaders } from '@/lib/auth/client-auth';
+import { LocalBackupLocationPanel } from './LocalBackupLocationPanel';
 import { useErpFeedback } from '@/components/ui/ErpFeedbackProvider';
 import { clearBrowserErpDataCaches } from '@/lib/db/client-reset-utils';
 
@@ -663,6 +664,9 @@ export function DatabaseBackupTab() {
           </button>
         </div>
       )}
+
+      {/* PC Database Save Location & Auto-Save Frequency Scheduler */}
+      <LocalBackupLocationPanel />
 
       {/* Main 2-Column Section: Left = Easy Setup Configuration, Right = Live Telemetry & Table Health */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

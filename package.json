@@ -1,6 +1,7 @@
 {
-  "name": "ai-studio-applet",
-  "version": "0.1.0",
+  "name": "garments-qms-erp",
+  "version": "1.0.0",
+  "description": "Commercial Garments Quality Management System & ERP",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -10,6 +11,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "test": "tsx scripts/run-tests.ts",
     "clean": "next clean"
   },
   "dependencies": {
@@ -49,7 +51,6 @@
     "@types/ws": "^8.18.1",
     "eslint": "9.39.1",
     "eslint-config-next": "16.0.8",
-    "firebase-tools": "^15.0.0",
     "prisma": "^8.0.0-rc.15",
     "tailwindcss": "4.1.11",
     "tsx": "^4.23.13",

@@ -11,7 +11,7 @@ export interface AuthContextType {
   isAuthenticated: boolean;
   permissions: RolePermissions;
   roles: RoleDefinition[];
-  can: (moduleKey: string, action: 'view' | 'create' | 'edit' | 'delete' | 'export' | 'approve' | 'review') => boolean;
+  can: (moduleKey: string, action: 'view' | 'create' | 'edit' | 'delete' | 'export' | 'approve' | 'review' | 'startInspection') => boolean;
   login: (
     identifier: string,
     password: string,
@@ -238,7 +238,7 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
   }, [refreshRoles]);
 
   const can = useCallback(
-    (moduleKey: string, action: 'view' | 'create' | 'edit' | 'delete' | 'export' | 'approve' | 'review'): boolean => {
+    (moduleKey: string, action: 'view' | 'create' | 'edit' | 'delete' | 'export' | 'approve' | 'review' | 'startInspection'): boolean => {
       if (!user) return false;
       // Super Admin has full unrestricted access across all modules
       if (

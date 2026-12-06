@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { erpStore } from '@/lib/db/store';
 import { mysqlManager } from '@/lib/db/mysql-client';
-import { requireAuth } from '@/lib/auth/server-auth';
-import { normalizeRoleKey } from '@/lib/auth/jwt';
+import { requireAuth, requireModulePermission } from '@/lib/auth/server-auth';
 import { ProductionOrder } from '@/lib/types/erp';
 
 export async function GET(req: NextRequest) {
@@ -40,13 +39,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const auth = requireAuth(req);
+    const auth = requireModulePermission(req, 'production', ['create', 'edit']);
     if (auth.errorResponse) return auth.errorResponse;
     const user = auth.user;
-    const normRole = normalizeRoleKey(user.role);
-    if (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY') {
-      return NextResponse.json({ success: false, error: 'Forbidden: Read-only role cannot modify production records.' }, { status: 403 });
-    }
     const body = await req.json();
     const recordData: ProductionOrder = body.record || body;
 
@@ -64,13 +59,9 @@ export async function POST(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const auth = requireAuth(req);
+    const auth = requireModulePermission(req, 'production', 'delete');
     if (auth.errorResponse) return auth.errorResponse;
     const user = auth.user;
-    const normRole = normalizeRoleKey(user.role);
-    if (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY') {
-      return NextResponse.json({ success: false, error: 'Forbidden: Read-only role cannot delete production records.' }, { status: 403 });
-    }
     const url = new URL(req.url);
     const id = url.searchParams.get('id') || '';
 

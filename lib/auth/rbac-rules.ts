@@ -6,6 +6,7 @@ export interface ModulePermission {
   export: boolean;
   approve?: boolean;
   review?: boolean;
+  startInspection?: boolean;
 }
 
 export interface RoleDefinition {
@@ -113,6 +114,7 @@ export function createFullPermissions(): Record<string, ModulePermission> {
       export: true,
       approve: true,
       review: true,
+      startInspection: true,
     };
   });
   return perms;
@@ -129,6 +131,7 @@ export function createEmptyPermissions(): Record<string, ModulePermission> {
       export: false,
       approve: false,
       review: false,
+      startInspection: false,
     };
   });
   return perms;
@@ -161,10 +164,11 @@ export const DEFAULT_SYSTEM_ROLES: RoleDefinition[] = [
           export: true,
           approve: id === 'inventory' || id === 'incoming_qc' || id === 'inspections',
           review: id === 'production' || id === 'incoming_qc' || id === 'inspections' || id === 'audit',
+          startInspection: id === 'buyer_order' || id === 'inspections',
         };
       });
       // Restrict critical system administration
-      p['settings'] = { view: true, create: false, edit: false, delete: false, export: false, approve: false, review: false };
+      p['settings'] = { view: true, create: false, edit: false, delete: false, export: false, approve: false, review: false, startInspection: false };
       return p;
     })(),
     createdAt: '2026-01-01T00:00:00Z',
@@ -204,6 +208,7 @@ export const DEFAULT_SYSTEM_ROLES: RoleDefinition[] = [
           edit: false,
           delete: false,
           export: true,
+          startInspection: id === 'buyer_order' || id === 'inspections',
         };
       });
       return p;
@@ -238,6 +243,7 @@ export const DEFAULT_SYSTEM_ROLES: RoleDefinition[] = [
           export: true,
           approve: id === 'ppm_meeting' || id === 'inspections',
           review: id === 'ppm_meeting' || id === 'inspections',
+          startInspection: false,
         };
       });
       return p;
@@ -260,6 +266,7 @@ export const DEFAULT_SYSTEM_ROLES: RoleDefinition[] = [
           edit: false,
           delete: false,
           export: id === 'dashboard' || id === 'report_analysis',
+          startInspection: false,
         };
       });
       return p;
@@ -293,4 +300,70 @@ const ROLE_ID_ALIASES: Record<string, string> = {
 export function resolveCanonicalRoleId(idOrName: string): string {
   const clean = (idOrName || '').trim().toLowerCase().replace(/[\s_-]+/g, '');
   return ROLE_ID_ALIASES[clean] || idOrName;
+}
+
+export type RbacPermissionAction =
+  | 'view'
+  | 'create'
+  | 'edit'
+  | 'delete'
+  | 'export'
+  | 'approve'
+  | 'review'
+  | 'startInspection';
+
+/**
+ * Maps persisted module storage keys (from /api/modules/[key]) to their canonical RBAC module ID
+ * in ERP_MODULE_CATALOG so server-side API authorization enforces the live Role Matrix.
+ */
+export const MODULE_STORAGE_KEY_TO_RBAC_ID: Record<string, string> = {
+  buyer_orders: 'buyer_order',
+  erp_buyers_list: 'buyer_order',
+  sub_suppliers: 'sub_supplier',
+  customer_complaints: 'customer_complaint',
+  inventory_receive_records: 'inventory',
+  inventory_issue_records: 'inventory',
+  incoming_qc_lots: 'incoming_qc',
+  production_floors: 'production',
+  production_units: 'production',
+  production_sections: 'production',
+  production_lines: 'production',
+  production_defects: 'production',
+  production_records: 'production',
+  ppm_meetings: 'ppm_meeting',
+  defects_library: 'defects_library',
+  testing_records: 'testing',
+  calibration_devices: 'calibration',
+  kpi_metrics: 'kpi_management',
+  quality_goals: 'quality_goals',
+  audit_records: 'audit',
+  audit_types: 'audit',
+  audit_questions: 'audit',
+  capa_records: 'capa',
+  root_cause_cases: 'root_cause',
+  risk_assessment: 'risk_assessment',
+  traceability_records: 'traceability',
+  factory_certificates: 'certificate',
+  controlled_documents: 'document_control',
+  sop_library: 'sop_management',
+  quality_manual_chapters: 'quality_manual',
+  procedure_library: 'procedure',
+  process_flow_library: 'process_flow',
+  organogram_nodes: 'organogram',
+  job_descriptions: 'job_description',
+  training_courses: 'training',
+  training_exams: 'training',
+  training_evaluations: 'training',
+  training_annual_schedule: 'training',
+  meeting_minutes: 'meeting_minutes',
+  factory_events: 'events',
+  communication_notices: 'communication',
+  texpedia_posts: 'texpedia',
+  machine_master: 'machine_maintenance',
+  preventive_maintenance: 'machine_maintenance',
+  breakdown_repairs: 'machine_maintenance',
+};
+
+export function resolveRbacModuleId(storageKey: string): string {
+  return MODULE_STORAGE_KEY_TO_RBAC_ID[storageKey] || storageKey;
 }

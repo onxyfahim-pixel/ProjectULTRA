@@ -502,9 +502,9 @@ export function ErpHeader({
               <button
                 type="button"
                 onClick={() => openGlobalCommandPalette()}
-                className={`hidden sm:flex items-center justify-between gap-3 flex-1 max-w-xs lg:max-w-sm xl:max-w-md text-xs px-3.5 py-2 rounded-xl border transition-all shadow-2xs cursor-pointer group ${topbarSearchClass}`}
+                className={`hidden sm:flex items-center justify-between gap-2 flex-1 min-w-0 overflow-hidden max-w-xs lg:max-w-sm xl:max-w-md text-xs px-3 py-2 rounded-xl border transition-all shadow-2xs cursor-pointer group ${topbarSearchClass}`}
               >
-                <span className="flex items-center gap-2.5 min-w-0 truncate">
+                <span className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
                   <Search className={`w-4 h-4 transition-colors shrink-0 ${isDarkTopbar ? 'text-white/60 group-hover:text-white' : 'text-slate-400 group-hover:text-blue-500'}`} />
                   <span className="truncate">
                     {(() => {

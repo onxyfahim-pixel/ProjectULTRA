@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { UserSession } from '../types/erp';
 import { isAdminRole } from './jwt';
 import { UserStorageManager } from './user-storage';
+import { RoleStorageManager } from './role-storage';
+import { RbacPermissionAction, resolveRbacModuleId } from './rbac-rules';
 import { isClientIpAllowed } from './security-policy';
 import { verifyApiKeyToken } from '../services/cloud-integration-server';
 import {
@@ -132,5 +134,71 @@ export function requireAdmin(
       ),
     };
   }
+  return auth;
+}
+
+/**
+ * Checks whether a verified user holds at least one of the requested actions
+ * on a module according to the live Role Matrix (RoleStorageManager).
+ */
+export function hasModulePermissionForUser(
+  user: UserSession,
+  moduleKeyOrStorageKey: string,
+  actions: RbacPermissionAction | RbacPermissionAction[]
+): boolean {
+  if (user.isSuperAdmin || isAdminRole(user.role)) {
+    return true;
+  }
+
+  const roleDef = RoleStorageManager.findRole(user.role);
+  if (!roleDef) {
+    return false;
+  }
+  if (roleDef.isSystemRole || roleDef.id === 'super_admin') {
+    return true;
+  }
+
+  const rbacModuleId = resolveRbacModuleId(moduleKeyOrStorageKey);
+  const modPerm = roleDef.permissions?.[rbacModuleId];
+  if (!modPerm) {
+    return false;
+  }
+
+  const actionList = Array.isArray(actions) ? actions : [actions];
+  return actionList.some((action) => {
+    if (action === 'review') {
+      return Boolean(modPerm.review || modPerm.approve);
+    }
+    return Boolean(modPerm[action]);
+  });
+}
+
+/**
+ * Authenticates the request and enforces live Role Matrix permission(s) for the target module.
+ */
+export function requireModulePermission(
+  req: NextRequest,
+  moduleKeyOrStorageKey: string,
+  actions: RbacPermissionAction | RbacPermissionAction[],
+  customErrorMessage?: string
+): { user: UserSession; jti?: string; errorResponse?: never } | { user?: never; jti?: never; errorResponse: NextResponse } {
+  const auth = requireAuth(req);
+  if (auth.errorResponse) return auth;
+
+  if (!hasModulePermissionForUser(auth.user, moduleKeyOrStorageKey, actions)) {
+    const label = Array.isArray(actions) ? actions.join('/') : actions;
+    return {
+      errorResponse: NextResponse.json(
+        {
+          success: false,
+          error:
+            customErrorMessage ||
+            `RBAC Forbidden: Role "${auth.user.role}" does not have "${label}" permission for "${resolveRbacModuleId(moduleKeyOrStorageKey)}".`,
+        },
+        { status: 403 }
+      ),
+    };
+  }
+
   return auth;
 }

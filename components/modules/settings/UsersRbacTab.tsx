@@ -309,7 +309,7 @@ export function UsersRbacTab() {
 
   const handlePermissionChange = (
     moduleId: string,
-    action: 'view' | 'create' | 'edit' | 'delete' | 'export' | 'approve' | 'review',
+    action: 'view' | 'create' | 'edit' | 'delete' | 'export' | 'approve' | 'review' | 'startInspection',
     value: boolean
   ) => {
     if (roleForm.isSystemRole || roleForm.id === 'super_admin') {
@@ -325,6 +325,7 @@ export function UsersRbacTab() {
         export: false,
         approve: false,
         review: false,
+        startInspection: false,
       };
 
       const updatedMod = { ...currentMod, [action]: value };
@@ -357,6 +358,7 @@ export function UsersRbacTab() {
           export: check,
           approve: check,
           review: check,
+          startInspection: check,
         };
       });
       return { ...prev, permissions: nextPerms };
@@ -796,6 +798,12 @@ export function UsersRbacTab() {
                           Production Reviewer
                         </span>
                       )}
+                      {(isSuper || role.permissions?.buyer_order?.startInspection) && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                          <Check className="w-3 h-3 text-indigo-600" />
+                          Start Inspection
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -1177,6 +1185,7 @@ export function UsersRbacTab() {
                         <th className="py-3 px-2.5 text-center min-w-[60px]">Export</th>
                         <th className="py-3 px-2.5 text-center min-w-[65px]">Approve</th>
                         <th className="py-3 px-2.5 text-center min-w-[65px]">Review</th>
+                        <th className="py-3 px-2.5 text-center min-w-[80px]" title="Authorize starting Final/Inline Inspections from Buyer Orders & Inspections">Start Insp.</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs">
@@ -1191,7 +1200,7 @@ export function UsersRbacTab() {
                               onClick={() => handleToggleCategoryAccordion(group.category)}
                               className="bg-slate-50/70 dark:bg-slate-800/40 hover:bg-slate-100/60 dark:hover:bg-slate-800/80 cursor-pointer select-none transition-colors border-t border-slate-200 dark:border-slate-800"
                             >
-                              <td colSpan={8} className="py-2.5 px-4 font-bold text-slate-700 dark:text-slate-200">
+                              <td colSpan={9} className="py-2.5 px-4 font-bold text-slate-700 dark:text-slate-200">
                                 <div className="flex items-center justify-between">
                                   <div className="flex items-center gap-2">
                                     {isExpanded ? (
@@ -1243,6 +1252,7 @@ export function UsersRbacTab() {
                                   export: false,
                                   approve: false,
                                   review: false,
+                                  startInspection: false,
                                 };
 
                                 return (
@@ -1258,6 +1268,11 @@ export function UsersRbacTab() {
                                           <span className="font-semibold text-slate-800 dark:text-slate-200">
                                             {mod.name}
                                           </span>
+                                          {mod.id === 'buyer_order' && (
+                                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800">
+                                              Start Inspection
+                                            </span>
+                                          )}
                                           {mod.id === 'inventory' && (
                                             <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800">
                                               GRN &amp; SIV Approval
@@ -1349,6 +1364,22 @@ export function UsersRbacTab() {
                                         className="w-4 h-4 rounded text-purple-600 accent-purple-600 focus:ring-purple-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
                                         title={mod.id === 'production' ? 'Production & Quality Review: Sign off and verify production and quality records' : 'Review capability'}
                                       />
+                                    </td>
+
+                                    {/* Start Inspection Checkbox */}
+                                    <td className="py-2.5 px-3 text-center">
+                                      {mod.id === 'buyer_order' || mod.id === 'inspections' ? (
+                                        <input
+                                          type="checkbox"
+                                          checked={isSuperAdminRole || Boolean(perm.startInspection)}
+                                          disabled={isSuperAdminRole}
+                                          onChange={(e) => handlePermissionChange(mod.id, 'startInspection', e.target.checked)}
+                                          className="w-4 h-4 rounded text-indigo-600 accent-indigo-600 focus:ring-indigo-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                                          title="Authorize starting Final/Inline Inspections from Buyer Orders and Inspections"
+                                        />
+                                      ) : (
+                                        <span className="text-slate-300 dark:text-slate-700 select-none">—</span>
+                                      )}
                                     </td>
                                   </tr>
                                 );
