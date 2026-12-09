@@ -9,47 +9,106 @@ import {
 } from '../types/erp';
 import { BuyerOrder } from '../types/modules';
 
+function resolveMysqlSslOptions(
+  host: string,
+  searchParams?: URLSearchParams
+): PoolOptions['ssl'] | undefined {
+  const hostLower = (host || '').toLowerCase();
+  const sslModeParam = (
+    searchParams?.get('ssl-mode') ||
+    searchParams?.get('sslmode') ||
+    searchParams?.get('ssl') ||
+    process.env.MYSQL_SSL ||
+    ''
+  ).toLowerCase();
+
+  if (sslModeParam === 'disabled' || sslModeParam === 'false' || sslModeParam === '0') {
+    return undefined;
+  }
+
+  const isLocalHost =
+    hostLower === 'localhost' || hostLower === '127.0.0.1' || hostLower === '::1';
+  if (isLocalHost && sslModeParam !== 'true' && sslModeParam !== 'required' && sslModeParam !== '1') {
+    return undefined;
+  }
+
+  const isManagedCloudTlsHost =
+    hostLower.includes('tidbcloud.com') ||
+    hostLower.includes('aivencloud.com') ||
+    hostLower.includes('psdb.cloud') ||
+    hostLower.includes('planetscale') ||
+    hostLower.includes('amazonaws.com') ||
+    hostLower.includes('azure.com') ||
+    hostLower.includes('railway.app');
+
+  if (
+    isManagedCloudTlsHost ||
+    sslModeParam === 'required' ||
+    sslModeParam === 'verify_identity' ||
+    sslModeParam === 'verify_ca' ||
+    sslModeParam === 'true' ||
+    sslModeParam === '1' ||
+    sslModeParam.includes('rejectunauthorized')
+  ) {
+    return {
+      minVersion: 'TLSv1.2',
+      rejectUnauthorized: true,
+    };
+  }
+
+  return undefined;
+}
+
 // Parse MySQL connection options from DATABASE_URL or individual env vars
 function getMysqlConfig(): PoolOptions {
   const databaseUrl = process.env.DATABASE_URL;
+  const isServerless = Boolean(process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
+  const defaultPoolSize = isServerless ? '10' : '30';
 
   if (databaseUrl && (databaseUrl.startsWith('mysql://') || databaseUrl.startsWith('mariadb://'))) {
     try {
       const url = new URL(databaseUrl);
+      const host = url.hostname || 'localhost';
+      const ssl = resolveMysqlSslOptions(host, url.searchParams);
       return {
-        host: url.hostname || 'localhost',
+        host,
         port: url.port ? parseInt(url.port, 10) : 3306,
         user: decodeURIComponent(url.username || 'root'),
         password: decodeURIComponent(url.password || ''),
-        database: url.pathname ? url.pathname.replace(/^\//, '') : 'garments_erp',
+        database: url.pathname ? url.pathname.replace(/^\//, '') : 'test',
+        ...(ssl ? { ssl } : {}),
         waitForConnections: true,
-        connectionLimit: parseInt(process.env.MYSQL_POOL_SIZE || '30', 10),
-        maxIdle: 10,
+        connectionLimit: parseInt(process.env.MYSQL_POOL_SIZE || defaultPoolSize, 10),
+        maxIdle: isServerless ? 4 : 10,
         idleTimeout: 30000,
         queueLimit: 200,
         enableKeepAlive: true,
         keepAliveInitialDelay: 0,
-        connectTimeout: 8000,
+        connectTimeout: 10000,
       };
     } catch (err) {
       console.warn('[MySQL Client] Failed to parse DATABASE_URL, using environment variables:', err);
     }
   }
 
+  const host = process.env.MYSQL_HOST || 'localhost';
+  const ssl = resolveMysqlSslOptions(host);
+
   return {
-    host: process.env.MYSQL_HOST || 'localhost',
+    host,
     port: parseInt(process.env.MYSQL_PORT || '3306', 10),
     user: process.env.MYSQL_USER || 'root',
     password: process.env.MYSQL_PASSWORD || '',
     database: process.env.MYSQL_DATABASE || 'garments_erp',
+    ...(ssl ? { ssl } : {}),
     waitForConnections: true,
-    connectionLimit: parseInt(process.env.MYSQL_POOL_SIZE || '30', 10),
-    maxIdle: 10,
+    connectionLimit: parseInt(process.env.MYSQL_POOL_SIZE || defaultPoolSize, 10),
+    maxIdle: isServerless ? 4 : 10,
     idleTimeout: 30000,
     queueLimit: 200,
     enableKeepAlive: true,
     keepAliveInitialDelay: 0,
-    connectTimeout: 8000,
+    connectTimeout: 10000,
   };
 }
 
@@ -221,12 +280,15 @@ export class MySqlDatabaseManager {
   }> {
     const startTime = Date.now();
     try {
+      const host = config.host || 'localhost';
+      const ssl = resolveMysqlSslOptions(host);
       const conn = await mysql.createConnection({
-        host: config.host || 'localhost',
+        host,
         port: Number(config.port) || 3306,
         user: config.user || 'root',
         password: config.password || '',
-        connectTimeout: 4000,
+        ...(ssl ? { ssl } : {}),
+        connectTimeout: 8000,
       });
 
       const [verRows]: [any[], any] = await conn.query('SELECT VERSION() as version');
@@ -308,7 +370,8 @@ export class MySqlDatabaseManager {
           port: baseConfig.port,
           user: baseConfig.user,
           password: baseConfig.password,
-          connectTimeout: 5000,
+          ...(baseConfig.ssl ? { ssl: baseConfig.ssl } : {}),
+          connectTimeout: 8000,
         });
         await rootConnection.query(
           `CREATE DATABASE IF NOT EXISTS \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`
