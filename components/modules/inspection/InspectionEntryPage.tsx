@@ -53,6 +53,7 @@ import {
   deriveSizeBreakdownFromBuyerOrder,
   deriveSizeBreakdownFromOrders,
   calculateSizeSamplePickups,
+  resolveInspectionSizeBreakdown,
   isOrderAlreadyPassedOrShipped,
   doesOrderMatchInspection,
   findMatchedOrdersForInspection,
@@ -332,32 +333,13 @@ export function InspectionEntryPage({
 
   // Size-Wise & Colorway Breakdown State (synced immediately from defaultOrder or combined POs)
   const [sizeBreakdown, setSizeBreakdown] = useState<InspectionSizeBreakdownItem[]>(() => {
-    if (record?.sizeBreakdown && record.sizeBreakdown.length > 0) {
-      // If record already has colorways or has no linked order with colorSizeBreakdown, keep it
-      const matched = findMatchedOrdersForInspection(record, liveOrders);
-      const recordHasColors = record.sizeBreakdown.some((s) => Boolean(s.colorName && s.colorName.trim()));
-      const ordersHaveColors = matched.some((o) => o.colorSizeBreakdown && o.colorSizeBreakdown.length > 0);
-      if (recordHasColors || !ordersHaveColors) {
-        return record.sizeBreakdown;
-      }
-      return deriveSizeBreakdownFromOrders(
-        matched,
-        record.lotQuantity || record.orderQuantity || 0,
-        record.sampleSize || aqlCalc.sampleSize
-      );
+    if (record) {
+      return resolveInspectionSizeBreakdown(record, liveOrders);
     }
-    const initOrders =
-      record && findMatchedOrdersForInspection(record, liveOrders).length > 0
-        ? findMatchedOrdersForInspection(record, liveOrders)
-        : defaultOrder
-        ? [defaultOrder]
-        : [];
+    const initOrders = defaultOrder ? [defaultOrder] : [];
     const initQty =
-      initOrders.reduce((s, o) => s + (Number(o.orderQuantity) || 0), 0) ||
-      record?.lotQuantity ||
-      record?.orderQuantity ||
-      0;
-    const initSample = record?.sampleSize || calculateAqlInspection(initQty, majorAqlStandard, minorAqlStandard).sampleSize;
+      initOrders.reduce((s, o) => s + (Number(o.orderQuantity) || 0), 0) || 0;
+    const initSample = calculateAqlInspection(initQty, majorAqlStandard, minorAqlStandard).sampleSize;
     return deriveSizeBreakdownFromOrders(initOrders, initQty, initSample);
   });
 

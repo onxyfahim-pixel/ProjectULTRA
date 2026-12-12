@@ -365,3 +365,162 @@ export function summarizeInspectionSizeBreakdown(items?: InspectionSizeBreakdown
     sizeCount: items.length,
   };
 }
+
+/**
+ * Proportionally scales inspectedQuantity across size breakdown rows using
+ * Largest-Remainder allocation so Sum(inspectedQuantity) === targetLotQty exactly.
+ */
+export function scaleInspectedQuantitiesToLot(
+  items: InspectionSizeBreakdownItem[],
+  targetLotQty: number
+): InspectionSizeBreakdownItem[] {
+  if (!items || items.length === 0) return [];
+  const cleanTarget = Math.max(0, Math.round(Number(targetLotQty) || 0));
+  const basisSum = items.reduce(
+    (sum, s) => sum + (Math.max(0, Number(s.orderQuantity || s.inspectedQuantity)) || 0),
+    0
+  );
+  if (basisSum === 0 || cleanTarget === basisSum) {
+    return items.map((s) => ({
+      ...s,
+      inspectedQuantity: Math.max(0, Math.round(Number(s.orderQuantity || s.inspectedQuantity) || 0)),
+    }));
+  }
+
+  const raw = items.map((s, idx) => {
+    const weight = Math.max(0, Number(s.orderQuantity || s.inspectedQuantity) || 0);
+    const exact = (weight / basisSum) * cleanTarget;
+    const floored = Math.floor(exact);
+    return { idx, floored, rem: exact - floored };
+  });
+
+  const sumFloored = raw.reduce((s, r) => s + r.floored, 0);
+  let leftover = cleanTarget - sumFloored;
+  const byRem = [...raw].sort((a, b) => b.rem - a.rem);
+  for (let i = 0; i < leftover && i < byRem.length; i++) {
+    byRem[i].floored += 1;
+  }
+
+  const allocMap = new Map(byRem.map((r) => [r.idx, r.floored]));
+  return items.map((s, idx) => ({
+    ...s,
+    inspectedQuantity: allocMap.get(idx) ?? 0,
+  }));
+}
+
+/**
+ * Single canonical Size Breakdown resolver shared by InspectionDetailsPage,
+ * Single PDF Export, and Single Excel Export so all three surfaces always display
+ * 100% identical quantities, colorways, lot variances, and exact AQL sample pickups.
+ */
+export function resolveInspectionSizeBreakdown(
+  record: InspectionRecord,
+  orders?: BuyerOrder[]
+): InspectionSizeBreakdownItem[] {
+  let resolvedOrders: BuyerOrder[] = Array.isArray(orders) && orders.length > 0 ? orders : [];
+  if (resolvedOrders.length === 0 && typeof window !== 'undefined') {
+    try {
+      const stored =
+        localStorage.getItem('erp_buyer_orders_v1') ||
+        localStorage.getItem('erp_buyer_orders') ||
+        localStorage.getItem('buyer_orders');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) resolvedOrders = parsed;
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  const matchedOrders = findMatchedOrdersForInspection(record, resolvedOrders);
+  const matchedOrderQtySum = matchedOrders.reduce(
+    (sum, o) => sum + (Number(o.orderQuantity) || 0),
+    0
+  );
+  const targetOrderQty = matchedOrderQtySum || Number(record.orderQuantity) || Number(record.lotQuantity) || 0;
+  const targetLotQty = Number(record.lotQuantity) || targetOrderQty;
+  const targetSampleSize = Number(record.sampleSize) || 0;
+
+  const saved = Array.isArray(record.sizeBreakdown) ? record.sizeBreakdown : [];
+  const ordersHaveColorBreakdown = matchedOrders.some(
+    (o) => Array.isArray(o.colorSizeBreakdown) && o.colorSizeBreakdown.length > 0
+  );
+
+  const deriveFresh = (): InspectionSizeBreakdownItem[] => {
+    const rawBase =
+      matchedOrders.length > 0
+        ? deriveSizeBreakdownFromOrders(matchedOrders, targetOrderQty || targetLotQty, targetSampleSize || 315)
+        : deriveSizeBreakdownFromOrders([], targetOrderQty || targetLotQty || 10000, targetSampleSize || 315);
+
+    const rawOrdSum = rawBase.reduce((s, i) => s + (Number(i.orderQuantity) || 0), 0);
+    // If linked order's colorSizeBreakdown total drifted from orderQuantity, rescale orderQuantity cleanly
+    const base =
+      targetOrderQty > 0 && rawOrdSum > 0 && rawOrdSum !== targetOrderQty
+        ? scaleInspectedQuantitiesToLot(rawBase, targetOrderQty).map((item) => ({
+            ...item,
+            orderQuantity: item.inspectedQuantity,
+          }))
+        : rawBase;
+
+    const baseOrdSum = base.reduce((s, i) => s + (Number(i.orderQuantity) || 0), 0);
+    const scaled =
+      targetLotQty > 0 && targetLotQty !== baseOrdSum
+        ? scaleInspectedQuantitiesToLot(base, targetLotQty)
+        : base;
+
+    return targetSampleSize > 0
+      ? calculateSizeSamplePickups(scaled, targetSampleSize)
+      : scaled;
+  };
+
+  let items: InspectionSizeBreakdownItem[];
+
+  if (saved.length === 0) {
+    items = deriveFresh();
+  } else {
+    const savedHasColors = saved.some((s) => Boolean(s.colorName && s.colorName.trim()));
+    const savedOrderTotal = saved.reduce((sum, s) => sum + (Number(s.orderQuantity) || 0), 0);
+    const savedInspTotal = saved.reduce((sum, s) => sum + (Number(s.inspectedQuantity) || 0), 0);
+
+    // Detect stale/fallback sizeBreakdown (e.g., missing order colorways or wrong order total like legacy 10,000 template)
+    const missingOrderColors = ordersHaveColorBreakdown && !savedHasColors;
+    const staleOrderTotalMismatch =
+      targetOrderQty > 0 && savedOrderTotal !== targetOrderQty;
+
+    if (missingOrderColors || staleOrderTotalMismatch) {
+      const fresh = deriveFresh();
+      // Preserve real per-size defect counts/statuses when color+size match;
+      // only preserve saved inspectedQuantity if saved totals weren't a stale fallback copy
+      const canPreserveInspected = !staleOrderTotalMismatch && savedInspTotal === targetLotQty;
+      items = fresh.map((d) => {
+        const matchSaved = saved.find(
+          (s) =>
+            s.size.trim().toLowerCase() === d.size.trim().toLowerCase() &&
+            (s.colorName || '').trim().toLowerCase() === (d.colorName || '').trim().toLowerCase()
+        );
+        if (!matchSaved) return d;
+        return {
+          ...d,
+          inspectedQuantity: canPreserveInspected
+            ? matchSaved.inspectedQuantity ?? d.inspectedQuantity
+            : d.inspectedQuantity,
+          defectCount: matchSaved.defectCount ?? d.defectCount,
+          status: matchSaved.status || d.status,
+        };
+      });
+    } else {
+      items = saved;
+    }
+  }
+
+  // Always guarantee Sum(samplePickupQuantity) === record.sampleSize when sampleSize is known
+  if (targetSampleSize > 0 && items.length > 0) {
+    const currentPickups = items.reduce((s, i) => s + (Number(i.samplePickupQuantity) || 0), 0);
+    if (currentPickups !== targetSampleSize) {
+      items = calculateSizeSamplePickups(items, targetSampleSize);
+    }
+  }
+
+  return items;
+}

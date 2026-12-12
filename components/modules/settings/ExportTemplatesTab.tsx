@@ -75,38 +75,285 @@ const LAYOUT_PRESETS: {
   title: string;
   desc: string;
   badge: string;
+  category: 'clean' | 'classic';
 }[] = [
+  {
+    id: 'swiss_minimal',
+    title: 'Swiss Minimalist',
+    desc: 'Ultra-clean hairline typography with airy spacing and quiet metadata footer — zero heavy borders or clutter.',
+    badge: 'Ultra Clean',
+    category: 'clean',
+  },
+  {
+    id: 'iso_control_grid',
+    title: 'ISO Document Control Grid',
+    desc: 'Structured ISO 9001:2026 Clause 7.5 3-column table header with dedicated Doc No, Issue Date & Controlled Copy cells.',
+    badge: 'ISO 9001',
+    category: 'clean',
+  },
+  {
+    id: 'buyer_dossier_clean',
+    title: 'Buyer Audit Dossier',
+    desc: 'Soft whisper-tint rounded container paired with a crisp white document card — ideal for Inditex, H&M & M&S submissions.',
+    badge: 'Buyer Ready',
+    category: 'clean',
+  },
+  {
+    id: 'left_accent_stripe',
+    title: 'Minimal Left Accent Bar',
+    desc: 'Pure white canvas with a sharp 4px brand accent bar on the left and a rounded metadata pill on the right.',
+    badge: 'Modern Clean',
+    category: 'clean',
+  },
+  {
+    id: 'editorial_letterhead',
+    title: 'Editorial Letterhead',
+    desc: 'Refined boardroom letterhead with classic double hairline rule and understated executive hierarchy.',
+    badge: 'Boardroom',
+    category: 'clean',
+  },
+  {
+    id: 'monochrome_ink_saver',
+    title: 'Monochrome Ink-Saver',
+    desc: 'Pure charcoal & hairline black-and-white print layout with zero background fills for crisp factory laser printing.',
+    badge: 'B&W Print',
+    category: 'clean',
+  },
   {
     id: 'modern_split',
     title: 'Modern Split Header',
     desc: 'Branded logo & factory details on the left, document classification & QR verification on the right.',
-    badge: 'Recommended',
+    badge: 'Classic',
+    category: 'classic',
   },
   {
     id: 'classic_bordered',
     title: 'Classic Framed Factory',
     desc: 'Formal industrial bordered box with dual-section header, reference numbers, and compliance strip.',
-    badge: 'Formal Standard',
+    badge: 'Formal',
+    category: 'classic',
   },
   {
     id: 'executive_centered',
     title: 'Executive Centered',
-    desc: 'Corporate watermarked center crest with full-width address line, ideal for Buyer POs and Invoices.',
+    desc: 'Corporate centered crest with full-width address line, ideal for Buyer POs and formal certificates.',
     badge: 'Executive',
+    category: 'classic',
   },
   {
     id: 'ribbon_accent',
     title: 'Accent Ribbon Top',
-    desc: 'High-contrast gradient brand ribbon across the page top with clean technical typography.',
+    desc: 'High-contrast gradient brand ribbon across the page top with bold technical typography.',
     badge: 'Modern QMS',
+    category: 'classic',
   },
   {
     id: 'compact_clean',
     title: 'Compact Floor Density',
     desc: 'Minimal vertical height specifically optimized for high-density multi-page packing and cutting sheets.',
     badge: 'Max Density',
+    category: 'classic',
   },
 ];
+
+function LayoutMiniPreview({
+  id,
+  accent,
+  secondary,
+}: {
+  id: PdfHeaderSettings['layoutStyle'];
+  accent: string;
+  secondary: string;
+}) {
+  if (id === 'swiss_minimal') {
+    return (
+      <div className="h-11 w-full rounded-lg bg-white border border-slate-200/90 p-2 flex flex-col justify-between mb-2">
+        <div className="flex items-end justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <div className="w-3.5 h-3.5 rounded-xs bg-slate-200" />
+            <div className="space-y-0.5">
+              <div className="h-1.5 w-14 rounded-full bg-slate-800" />
+              <div className="h-1 w-10 rounded-full bg-slate-300" />
+            </div>
+          </div>
+          <div className="space-y-0.5 flex flex-col items-end">
+            <div className="h-1.5 w-12 rounded-full" style={{ background: accent }} />
+            <div className="h-1 w-9 rounded-full bg-slate-300" />
+          </div>
+        </div>
+        <div className="border-t border-slate-200 pt-1 flex justify-between">
+          <div className="h-0.5 w-16 bg-slate-300 rounded-full" />
+          <div className="h-0.5 w-6 rounded-full" style={{ background: accent }} />
+        </div>
+      </div>
+    );
+  }
+  if (id === 'iso_control_grid') {
+    return (
+      <div className="h-11 w-full rounded-lg bg-white border border-slate-200/90 p-1.5 flex items-center mb-2">
+        <div className="w-full h-full border border-slate-400 grid grid-cols-12">
+          <div className="col-span-3 border-r border-slate-300 p-1 flex items-center gap-1">
+            <div className="w-2.5 h-2.5 rounded-xs" style={{ background: accent }} />
+            <div className="h-1 w-5 bg-slate-600 rounded-full" />
+          </div>
+          <div className="col-span-6 border-r border-slate-300 p-1 flex flex-col items-center justify-center gap-0.5">
+            <div className="h-1.5 w-12 bg-slate-800 rounded-full" />
+            <div className="h-1 w-8 bg-slate-300 rounded-full" />
+          </div>
+          <div className="col-span-3 flex flex-col justify-between p-0.5">
+            <div className="h-1 w-full bg-slate-200 rounded-xs" />
+            <div className="h-1 w-full bg-slate-200 rounded-xs" />
+            <div className="h-1 w-full bg-emerald-200 rounded-xs" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (id === 'buyer_dossier_clean') {
+    return (
+      <div className="h-11 w-full rounded-lg bg-slate-50 border border-slate-200 p-1.5 flex items-center justify-between gap-2 mb-2">
+        <div className="space-y-1">
+          <div className="h-1.5 w-8 rounded-full bg-white border border-slate-300" />
+          <div className="h-1.5 w-14 rounded-full bg-slate-800" />
+          <div className="h-1 w-12 rounded-full bg-slate-300" />
+        </div>
+        <div
+          className="h-7 w-16 rounded-md bg-white border border-slate-200 p-1 flex flex-col justify-center items-end gap-0.5"
+          style={{ borderTopWidth: 2, borderTopColor: accent }}
+        >
+          <div className="h-1.5 w-10 rounded-full bg-slate-800" />
+          <div className="h-1 w-8 rounded-full" style={{ background: accent }} />
+        </div>
+      </div>
+    );
+  }
+  if (id === 'left_accent_stripe') {
+    return (
+      <div className="h-11 w-full rounded-lg bg-white border border-slate-200/90 p-1.5 mb-2">
+        <div
+          className="h-full pl-2 flex items-center justify-between"
+          style={{ borderLeft: `3px solid ${accent}` }}
+        >
+          <div className="space-y-1">
+            <div className="h-1.5 w-14 rounded-full bg-slate-800" />
+            <div className="h-1 w-16 rounded-full bg-slate-300" />
+          </div>
+          <div className="flex flex-col items-end gap-1">
+            <div className="h-1.5 w-10 rounded-full" style={{ background: accent }} />
+            <div className="h-2 w-12 rounded-full bg-slate-100 border border-slate-200" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (id === 'editorial_letterhead') {
+    return (
+      <div className="h-11 w-full rounded-lg bg-white border border-slate-200/90 px-2 py-1.5 flex flex-col justify-between mb-2">
+        <div className="flex items-center justify-between">
+          <div className="h-2 w-16 rounded-xs bg-slate-800" />
+          <div className="space-y-0.5 flex flex-col items-end">
+            <div className="h-0.5 w-10 bg-slate-400" />
+            <div className="h-0.5 w-8 bg-slate-300" />
+          </div>
+        </div>
+        <div className="pt-1" style={{ borderBottom: `3px double ${accent}` }}>
+          <div className="flex justify-between pb-0.5">
+            <div className="h-1 w-12 rounded-full" style={{ background: accent }} />
+            <div className="h-1 w-8 rounded-full bg-slate-300" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (id === 'monochrome_ink_saver') {
+    return (
+      <div className="h-11 w-full rounded-lg bg-white border border-slate-200/90 px-2 py-1.5 flex flex-col justify-between mb-2">
+        <div className="border-t-2 border-slate-900 pt-1 flex items-center justify-between">
+          <div className="space-y-0.5">
+            <div className="h-1.5 w-14 bg-slate-900 rounded-xs" />
+            <div className="h-0.5 w-16 bg-slate-400" />
+          </div>
+          <div className="space-y-0.5 flex flex-col items-end">
+            <div className="h-1.5 w-10 bg-slate-900 rounded-xs" />
+            <div className="h-0.5 w-8 bg-slate-400" />
+          </div>
+        </div>
+        <div className="border-b border-slate-900" />
+      </div>
+    );
+  }
+  if (id === 'classic_bordered') {
+    return (
+      <div className="h-11 w-full rounded-lg bg-white border border-slate-200/90 p-1.5 mb-2">
+        <div className="h-full rounded-sm p-1 flex flex-col justify-between" style={{ border: `1.5px solid ${accent}` }}>
+          <div className="flex justify-between items-center border-b border-slate-200 pb-0.5">
+            <div className="h-1.5 w-14 rounded-full" style={{ background: accent }} />
+            <div className="w-2.5 h-2.5 border border-slate-300 rounded-xs" />
+          </div>
+          <div className="flex justify-between">
+            <div className="h-1 w-12 bg-slate-700 rounded-full" />
+            <div className="h-1 w-8 bg-slate-400 rounded-full" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (id === 'executive_centered') {
+    return (
+      <div className="h-11 w-full rounded-lg bg-white border border-slate-200/90 px-2 py-1 flex flex-col items-center justify-between mb-2">
+        <div className="flex flex-col items-center gap-0.5">
+          <div className="h-1.5 w-16 rounded-full" style={{ background: accent }} />
+          <div className="h-0.5 w-20 bg-slate-300 rounded-full" />
+        </div>
+        <div className="w-full border-t border-dashed border-slate-300 pt-0.5 flex justify-between" style={{ borderBottom: `1.5px solid ${accent}` }}>
+          <div className="h-1 w-10 bg-slate-700 rounded-full mb-0.5" />
+          <div className="h-1 w-7 bg-slate-400 rounded-full mb-0.5" />
+        </div>
+      </div>
+    );
+  }
+  if (id === 'ribbon_accent') {
+    return (
+      <div className="h-11 w-full rounded-lg bg-white border border-slate-200/90 p-1.5 flex flex-col justify-between mb-2">
+        <div className="h-1.5 w-full rounded-xs" style={{ background: `linear-gradient(90deg, ${accent}, ${secondary})` }} />
+        <div className="flex justify-between items-center">
+          <div className="h-1.5 w-14 rounded-full" style={{ background: accent }} />
+          <div className="h-1.5 w-10 rounded-full bg-slate-800" />
+        </div>
+        <div className="border-b border-slate-300" />
+      </div>
+    );
+  }
+  if (id === 'compact_clean') {
+    return (
+      <div className="h-11 w-full rounded-lg bg-white border border-slate-200/90 px-2 py-2 flex items-center justify-between mb-2">
+        <div className="w-full border-b border-slate-900 pb-1 flex items-center justify-between">
+          <div className="flex items-center gap-1">
+            <div className="h-1.5 w-10 rounded-full" style={{ background: accent }} />
+            <div className="h-1 w-8 rounded-full bg-slate-300" />
+          </div>
+          <div className="h-1.5 w-12 rounded-full bg-slate-800" />
+        </div>
+      </div>
+    );
+  }
+  // modern_split
+  return (
+    <div className="h-11 w-full rounded-lg bg-white border border-slate-200/90 p-2 flex flex-col justify-between mb-2">
+      <div className="flex justify-between items-start">
+        <div className="space-y-1">
+          <div className="h-1.5 w-14 rounded-full" style={{ background: accent }} />
+          <div className="h-1 w-16 rounded-full bg-slate-300" />
+        </div>
+        <div className="space-y-1 flex flex-col items-end">
+          <div className="h-1.5 w-12 rounded-full bg-slate-800" />
+          <div className="h-1 w-8 rounded-full bg-slate-400" />
+        </div>
+      </div>
+      <div style={{ borderBottom: `2px solid ${accent}` }} />
+    </div>
+  );
+}
 
 const ALL_SIGNATURE_SLOTS = [
   {
@@ -1096,28 +1343,76 @@ export function ExportTemplatesTab() {
               </div>
 
               {/* Layout Presets Grid */}
-              <div className="space-y-2">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
-                  Layout Preset Styles
-                </label>
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Clean &amp; Minimal Templates (Recommended)
+                  </label>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                    6 Ultra-Clean Layouts
+                  </span>
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {LAYOUT_PRESETS.map((p) => {
+                  {LAYOUT_PRESETS.filter((p) => p.category === 'clean').map((p) => {
                     const isSelected = settings.layoutStyle === p.id;
                     return (
                       <button
                         key={p.id}
                         type="button"
                         onClick={() => setSettings({ ...settings, layoutStyle: p.id })}
-                        className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                           isSelected
                             ? 'border-blue-600 bg-blue-50/70 text-blue-950 ring-2 ring-blue-600/20 shadow-xs'
                             : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 bg-white dark:bg-slate-850 shadow-2xs'
                         }`}
                       >
-                        <div className="flex items-center justify-between mb-1.5">
-                          <span className="font-black text-xs text-slate-900 dark:text-white">{p.title}</span>
+                        <LayoutMiniPreview
+                          id={p.id}
+                          accent={settings.accentColor}
+                          secondary={settings.secondaryColor}
+                        />
+                        <div className="flex items-center justify-between gap-1.5 mb-1">
+                          <span className="font-black text-xs text-slate-900 dark:text-white truncate">{p.title}</span>
                           <span
-                            className={`text-[9px] font-black px-2 py-0.5 rounded-md ${
+                            className={`text-[9px] font-black px-1.5 py-0.5 rounded-md shrink-0 ${
+                              isSelected ? 'bg-blue-600 text-white' : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60'
+                            }`}
+                          >
+                            {p.badge}
+                          </span>
+                        </div>
+                        <p className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-relaxed">{p.desc}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block pt-2">
+                  Classic &amp; Factory Standard Templates
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {LAYOUT_PRESETS.filter((p) => p.category === 'classic').map((p) => {
+                    const isSelected = settings.layoutStyle === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setSettings({ ...settings, layoutStyle: p.id })}
+                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                          isSelected
+                            ? 'border-blue-600 bg-blue-50/70 text-blue-950 ring-2 ring-blue-600/20 shadow-xs'
+                            : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 bg-white dark:bg-slate-850 shadow-2xs'
+                        }`}
+                      >
+                        <LayoutMiniPreview
+                          id={p.id}
+                          accent={settings.accentColor}
+                          secondary={settings.secondaryColor}
+                        />
+                        <div className="flex items-center justify-between gap-1.5 mb-1">
+                          <span className="font-black text-xs text-slate-900 dark:text-white truncate">{p.title}</span>
+                          <span
+                            className={`text-[9px] font-black px-1.5 py-0.5 rounded-md shrink-0 ${
                               isSelected ? 'bg-blue-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 border border-slate-200/60'
                             }`}
                           >
@@ -1128,6 +1423,43 @@ export function ExportTemplatesTab() {
                       </button>
                     );
                   })}
+                </div>
+              </div>
+
+              {/* Typography Font Family */}
+              <div className="p-4 rounded-xl bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60 space-y-2">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 block">
+                  PDF Document Typography
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(
+                    [
+                      { id: 'inter', label: 'Inter Sans', sample: 'Modern UI' },
+                      { id: 'helvetica', label: 'Helvetica', sample: 'Swiss Clean' },
+                      { id: 'roboto', label: 'Roboto', sample: 'Technical' },
+                      { id: 'times', label: 'Editorial Serif', sample: 'Formal' },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setSettings({ ...settings, fontFamily: f.id })}
+                      className={`py-2 px-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                        (settings.fontFamily || 'inter') === f.id
+                          ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 shadow-2xs'
+                      }`}
+                    >
+                      <div className="text-[11px] font-extrabold leading-tight">{f.label}</div>
+                      <div
+                        className={`text-[9.5px] mt-0.5 ${
+                          (settings.fontFamily || 'inter') === f.id ? 'text-blue-100' : 'text-slate-400'
+                        }`}
+                      >
+                        {f.sample}
+                      </div>
+                    </button>
+                  ))}
                 </div>
               </div>
 

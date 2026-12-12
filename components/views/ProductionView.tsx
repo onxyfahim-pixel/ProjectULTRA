@@ -34,6 +34,8 @@ import {
   PackageCheck,
   Droplets,
   ClipboardCheck,
+  RotateCcw,
+  ChevronDown,
 } from 'lucide-react';
 import { DataTable, ColumnDef, BatchAction } from '@/components/ui/DataTable';
 import { StatCard } from '@/components/ui/StatCard';
@@ -1476,7 +1478,7 @@ export function ProductionView({
   }, [canExport, canDelete, canEdit, orders]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Toast Notification matching Buyer & Order module */}
       {toastMessage && (
         <div className="fixed top-16 sm:top-5 inset-x-3 sm:inset-x-auto sm:right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
@@ -1508,35 +1510,32 @@ export function ProductionView({
                     setSelectedOrdersForExport([]);
                     setIsGlobalExportModalOpen(true);
                   }}
-                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg transition-colors shadow-2xs hover:shadow-xs cursor-pointer shrink-0"
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200/90 dark:border-slate-700 rounded-lg transition-colors cursor-pointer shrink-0"
                   title="Global Export: Production Floor Register (PDF or Excel)"
                 >
-                  <FileDown className="w-3.5 h-3.5 text-blue-600" />
-                  <span className="hidden sm:inline">Export Records</span>
-                  <span className="sm:hidden">Export</span>
+                  <FileDown className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                  <span>Export</span>
                 </button>
               )}
               {canCreate && (
                 <button
                   type="button"
                   onClick={() => setSubView({ type: 'mobile_entry' })}
-                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-lg transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0"
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/40 hover:bg-emerald-100/80 dark:hover:bg-emerald-950/70 border border-emerald-200/80 dark:border-emerald-800/70 rounded-lg transition-colors cursor-pointer shrink-0"
                   title="Mobile Live Floor Entry: Touch-optimized for Handheld Phones"
                 >
-                  <Smartphone className="w-3.5 h-3.5 text-emerald-600" />
+                  <Smartphone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span>Mobile Entry</span>
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 </button>
               )}
               {canCreate && (
                 <button
                   type="button"
                   onClick={() => setSubView({ type: 'add_record' })}
-                  className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors shadow-xs cursor-pointer shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors shadow-2xs cursor-pointer shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">New Production Record</span>
-                  <span className="sm:hidden">Add Record</span>
+                  <span>New Record</span>
                 </button>
               )}
             </div>
@@ -1595,80 +1594,56 @@ export function ProductionView({
           {/* TAB 1: SUMMARY (WITH DETAILED 11-METRIC SECTION BREAKDOWN TABLE) */}
           {/* TAB 1: SUMMARY (WITH DATE FILTER TOOLBAR & REAL DATA LINKED FROM RECORDS) */}
           {viewMode === 'summary' && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              {/* DATE RANGE & SECTION / UNIT / LINE FILTER TOOLBAR (SUMMARY TAB) */}
-              <div className="flex flex-col gap-3 p-4 bg-white rounded-2xl border border-slate-200 shadow-xs">
-                {/* Top Row: Date Presets & Custom Pickers */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 mr-2">
-                      <Calendar className="w-4 h-4 text-blue-600" />
-                      Date Range:
-                    </span>
+            <div className="space-y-4 animate-in fade-in duration-200">
+              {/* CLEAN UNIFIED SINGLE-BAR FILTER TOOLBAR (SUMMARY TAB) */}
+              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 px-3 py-2 shadow-2xs flex flex-wrap items-center justify-between gap-2.5">
+                {/* Left Cluster: Segmented Date Control + Clean Inline Floor Filters */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Segmented Date Preset Switcher */}
+                  <div
+                    role="group"
+                    aria-label="Date range presets"
+                    className="inline-flex items-center p-0.5 rounded-lg bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/60 dark:border-slate-700/60"
+                  >
                     {[
-                      { id: 'ALL', label: 'All Dates' },
+                      { id: 'ALL', label: 'All' },
                       { id: 'TODAY', label: 'Today' },
                       { id: 'YESTERDAY', label: 'Yesterday' },
-                      { id: 'LAST_7_DAYS', label: 'Last 7 Days' },
-                      { id: 'THIS_MONTH', label: 'This Month' },
+                      { id: 'LAST_7_DAYS', label: '7 Days' },
+                      { id: 'THIS_MONTH', label: 'Month' },
                     ].map((p) => (
                       <button
                         key={p.id}
                         type="button"
                         onClick={() => handleSelectDatePreset(p.id)}
-                        className={`px-3 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${dateRangePreset === p.id
-                          ? 'bg-blue-600 text-white shadow-xs font-bold'
-                          : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                          }`}
+                        className={`px-2.5 py-1 text-[11.5px] font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap ${
+                          dateRangePreset === p.id
+                            ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-2xs'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                        }`}
                       >
                         {p.label}
                       </button>
                     ))}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                      <span className="font-semibold text-slate-600">From:</span>
-                      <input
-                        type="date"
-                        value={startDateFilter}
-                        onChange={(e) => {
-                          setStartDateFilter(e.target.value);
-                          setDateRangePreset('CUSTOM');
-                        }}
-                        className="px-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                      />
-                    </div>
-                    <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                      <span className="font-semibold text-slate-600">To:</span>
-                      <input
-                        type="date"
-                        value={endDateFilter}
-                        onChange={(e) => {
-                          setEndDateFilter(e.target.value);
-                          setDateRangePreset('CUSTOM');
-                        }}
-                        className="px-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                      />
-                    </div>
-                  </div>
-                </div>
+                  {/* Subtle Divider */}
+                  <span className="hidden xl:block w-px h-5 bg-slate-200 dark:bg-slate-700/80" />
 
-                {/* Bottom Row: Section, Unit, and Line Filters - CRITICAL REQUIREMENT */}
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 mr-1">
-                      <Filter className="w-3.5 h-3.5 text-indigo-600" />
-                      Floor Filter:
-                    </span>
-
-                    {/* Unit Filter */}
-                    <div className="flex items-center gap-1.5">
-                      <Building2 className="w-3.5 h-3.5 text-slate-400" />
+                  {/* Icon-Inside Clean Floor Selectors */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {/* Unit */}
+                    <div className="relative">
+                      <Building2 className={`w-3.5 h-3.5 pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 ${unitFilter !== 'ALL' ? 'text-blue-600' : 'text-slate-400'}`} />
                       <select
+                        aria-label="Filter by Unit"
                         value={unitFilter}
                         onChange={(e) => handleUnitFilterChange(e.target.value)}
-                        className="px-2.5 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                        className={`appearance-none pl-7 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[160px] truncate ${
+                          unitFilter !== 'ALL'
+                            ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                            : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
+                        }`}
                       >
                         <option value="ALL">All Units ({availableUnits.length})</option>
                         {availableUnits.map((u) => (
@@ -1677,15 +1652,21 @@ export function ProductionView({
                           </option>
                         ))}
                       </select>
+                      <ChevronDown className="w-3 h-3 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-400" />
                     </div>
 
-                    {/* Section Filter (Connected to Unit) */}
-                    <div className="flex items-center gap-1.5">
-                      <Layers className="w-3.5 h-3.5 text-indigo-500" />
+                    {/* Section */}
+                    <div className="relative">
+                      <Layers className={`w-3.5 h-3.5 pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 ${sectionFilter !== 'ALL' ? 'text-blue-600' : 'text-slate-400'}`} />
                       <select
+                        aria-label="Filter by Section"
                         value={sectionFilter}
                         onChange={(e) => handleSectionFilterChange(e.target.value)}
-                        className="px-2.5 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+                        className={`appearance-none pl-7 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[165px] truncate ${
+                          sectionFilter !== 'ALL'
+                            ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                            : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
+                        }`}
                       >
                         <option value="ALL">All Sections ({availableSections.length})</option>
                         {availableSections.map((s) => (
@@ -1694,15 +1675,21 @@ export function ProductionView({
                           </option>
                         ))}
                       </select>
+                      <ChevronDown className="w-3 h-3 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-400" />
                     </div>
 
-                    {/* Line Filter (Connected to Unit & Section) */}
-                    <div className="flex items-center gap-1.5">
-                      <Factory className="w-3.5 h-3.5 text-blue-500" />
+                    {/* Line */}
+                    <div className="relative">
+                      <Factory className={`w-3.5 h-3.5 pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 ${lineFilter !== 'ALL' ? 'text-blue-600' : 'text-slate-400'}`} />
                       <select
+                        aria-label="Filter by Line"
                         value={lineFilter}
                         onChange={(e) => setLineFilter(e.target.value)}
-                        className="px-2.5 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                        className={`appearance-none pl-7 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[165px] truncate ${
+                          lineFilter !== 'ALL'
+                            ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                            : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
+                        }`}
                       >
                         <option value="ALL">All Lines ({availableLines.length})</option>
                         {availableLines.map((l) => (
@@ -1711,29 +1698,58 @@ export function ProductionView({
                           </option>
                         ))}
                       </select>
+                      <ChevronDown className="w-3 h-3 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-400" />
                     </div>
+                  </div>
+                </div>
 
-                    {(unitFilter !== 'ALL' || sectionFilter !== 'ALL' || lineFilter !== 'ALL' || startDateFilter || endDateFilter || dateRangePreset !== 'ALL') && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setUnitFilter('ALL');
-                          setSectionFilter('ALL');
-                          setLineFilter('ALL');
-                          handleSelectDatePreset('ALL');
-                        }}
-                        className="px-2.5 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                      >
-                        Reset All Filters
-                      </button>
-                    )}
+                {/* Right Cluster: Compact Joined Date Range + Count + Conditional Reset */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-50/80 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 text-[11px] text-slate-500">
+                    <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <input
+                      type="date"
+                      aria-label="Start date"
+                      value={startDateFilter}
+                      onChange={(e) => {
+                        setStartDateFilter(e.target.value);
+                        setDateRangePreset('CUSTOM');
+                      }}
+                      className="bg-transparent text-[11px] font-medium text-slate-700 dark:text-slate-200 focus:outline-hidden cursor-pointer w-[108px]"
+                    />
+                    <span className="text-slate-300 dark:text-slate-600">→</span>
+                    <input
+                      type="date"
+                      aria-label="End date"
+                      value={endDateFilter}
+                      onChange={(e) => {
+                        setEndDateFilter(e.target.value);
+                        setDateRangePreset('CUSTOM');
+                      }}
+                      className="bg-transparent text-[11px] font-medium text-slate-700 dark:text-slate-200 focus:outline-hidden cursor-pointer w-[108px]"
+                    />
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-mono font-bold text-blue-700 bg-blue-50 border border-blue-100 px-2.5 py-1 rounded-lg">
-                      {summaryOrders.length} matching record{summaryOrders.length === 1 ? '' : 's'}
-                    </span>
-                  </div>
+                  {(unitFilter !== 'ALL' || sectionFilter !== 'ALL' || lineFilter !== 'ALL' || startDateFilter || endDateFilter || dateRangePreset !== 'ALL') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUnitFilter('ALL');
+                        setSectionFilter('ALL');
+                        setLineFilter('ALL');
+                        handleSelectDatePreset('ALL');
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
+                      title="Reset all filters"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Reset</span>
+                    </button>
+                  )}
+
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 bg-slate-100/80 dark:bg-slate-800 px-2 py-1 rounded-md tabular-nums">
+                    {summaryOrders.length} {summaryOrders.length === 1 ? 'record' : 'records'}
+                  </span>
                 </div>
               </div>
 
@@ -2133,30 +2149,31 @@ export function ProductionView({
           {/* TAB 2: PRODUCTION & QUALITY RECORDS (WITH UNIFIED SEARCH, FILTER DROPDOWNS & TABLE BUTTONS) */}
           {viewMode === 'list' && (
             <div className="space-y-4 animate-in fade-in duration-200">
-              {/* UNIFIED FILTER & DATE RANGE TOOLBAR */}
-              <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3.5 space-y-3">
-                {/* Row 1: Date Range Presets & Custom Pickers */}
-                <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 border-b border-slate-100">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 mr-1">
-                      <Calendar className="w-3.5 h-3.5 text-blue-600" />
-                      Date Range:
-                    </span>
+              {/* CLEAN UNIFIED FILTER & DATE RANGE TOOLBAR (RECORDS TAB) */}
+              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-2xs px-3 py-2.5 space-y-2">
+                {/* Row 1: Segmented Date Control + Joined Date Range + Count */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div
+                    role="group"
+                    aria-label="Date range presets"
+                    className="inline-flex items-center p-0.5 rounded-lg bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/60 dark:border-slate-700/60"
+                  >
                     {[
-                      { id: 'ALL', label: 'All Dates' },
+                      { id: 'ALL', label: 'All' },
                       { id: 'TODAY', label: 'Today' },
                       { id: 'YESTERDAY', label: 'Yesterday' },
-                      { id: 'LAST_7_DAYS', label: 'Last 7 Days' },
-                      { id: 'THIS_MONTH', label: 'This Month' },
+                      { id: 'LAST_7_DAYS', label: '7 Days' },
+                      { id: 'THIS_MONTH', label: 'Month' },
                     ].map((p) => (
                       <button
                         key={p.id}
                         type="button"
                         onClick={() => handleSelectDatePreset(p.id)}
-                        className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${dateRangePreset === p.id
-                          ? 'bg-blue-600 text-white shadow-2xs'
-                          : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
-                          }`}
+                        className={`px-2.5 py-1 text-[11.5px] font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap ${
+                          dateRangePreset === p.id
+                            ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-2xs'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                        }`}
                       >
                         {p.label}
                       </button>
@@ -2164,123 +2181,142 @@ export function ProductionView({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                      <span className="font-semibold text-slate-600">From:</span>
+                    <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-50/80 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 text-[11px] text-slate-500">
+                      <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                       <input
                         type="date"
+                        aria-label="Start date"
                         value={startDateFilter}
                         onChange={(e) => {
                           setStartDateFilter(e.target.value);
                           setDateRangePreset('CUSTOM');
                         }}
-                        className="px-2 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                        className="bg-transparent text-[11px] font-medium text-slate-700 dark:text-slate-200 focus:outline-hidden cursor-pointer w-[108px]"
                       />
-                    </div>
-                    <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                      <span className="font-semibold text-slate-600">To:</span>
+                      <span className="text-slate-300 dark:text-slate-600">→</span>
                       <input
                         type="date"
+                        aria-label="End date"
                         value={endDateFilter}
                         onChange={(e) => {
                           setEndDateFilter(e.target.value);
                           setDateRangePreset('CUSTOM');
                         }}
-                        className="px-2 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                        className="bg-transparent text-[11px] font-medium text-slate-700 dark:text-slate-200 focus:outline-hidden cursor-pointer w-[108px]"
                       />
                     </div>
-                    {(startDateFilter || endDateFilter || dateRangePreset !== 'ALL') && (
-                      <button
-                        type="button"
-                        onClick={() => handleSelectDatePreset('ALL')}
-                        className="px-2 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                      >
-                        Reset Date
-                      </button>
-                    )}
+
+                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 bg-slate-100/80 dark:bg-slate-800 px-2 py-1 rounded-md tabular-nums">
+                      {filteredOrders.length} {filteredOrders.length === 1 ? 'record' : 'records'}
+                    </span>
                   </div>
                 </div>
 
-                {/* Row 2: Management & Entity Filters (Unit, Section, Line, Buyer, Status) */}
-                <div className="flex flex-wrap items-center justify-between gap-2.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 mr-1">
-                      <Filter className="w-3.5 h-3.5 text-indigo-600" />
-                      Filters:
-                    </span>
-
-                    {/* Unit Filter */}
-                    <div className="flex items-center gap-1">
-                      <Building2 className="w-3.5 h-3.5 text-slate-400" />
-                      <select
-                        value={unitFilter}
-                        onChange={(e) => handleUnitFilterChange(e.target.value)}
-                        className="px-2.5 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500 cursor-pointer max-w-[170px]"
-                      >
-                        <option value="ALL">All Units ({availableUnits.length})</option>
-                        {availableUnits.map((u) => (
-                          <option key={u.id || u.name} value={u.name}>
-                            {u.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {/* Floor Filter (Connected to Unit) */}
-                    <div className="flex items-center gap-1">
-                      <Layers className="w-3.5 h-3.5 text-sky-500" />
-                      <select
-                        value={floorFilter}
-                        onChange={(e) => handleFloorFilterChange(e.target.value)}
-                        className="px-2.5 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-sky-500 cursor-pointer max-w-[170px]"
-                      >
-                        <option value="ALL">All Floors ({availableFloors.length})</option>
-                        {availableFloors.map((fl) => (
-                          <option key={fl.id || fl.name} value={fl.name}>
-                            {fl.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {/* Section Filter (Connected to Unit) */}
-                    <div className="flex items-center gap-1">
-                      <Layers className="w-3.5 h-3.5 text-indigo-500" />
-                      <select
-                        value={sectionFilter}
-                        onChange={(e) => handleSectionFilterChange(e.target.value)}
-                        className="px-2.5 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 cursor-pointer max-w-[170px]"
-                      >
-                        <option value="ALL">All Sections ({availableSections.length})</option>
-                        {availableSections.map((s) => (
-                          <option key={s.id || s.name} value={s.name}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {/* Line Filter (Connected to Unit & Section) */}
-                    <div className="flex items-center gap-1">
-                      <Factory className="w-3.5 h-3.5 text-blue-500" />
-                      <select
-                        value={lineFilter}
-                        onChange={(e) => setLineFilter(e.target.value)}
-                        className="px-2.5 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500 cursor-pointer max-w-[160px]"
-                      >
-                        <option value="ALL">All Lines ({availableLines.length})</option>
-                        {availableLines.map((l) => (
-                          <option key={l.id || l.lineCode} value={l.name}>
-                            {l.lineCode ? `[${l.lineCode}] ${l.name}` : l.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {/* Buyer Filter */}
+                {/* Row 2: Clean Icon-Inside Dropdown Filters */}
+                <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                  {/* Unit */}
+                  <div className="relative">
+                    <Building2 className={`w-3.5 h-3.5 pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 ${unitFilter !== 'ALL' ? 'text-blue-600' : 'text-slate-400'}`} />
                     <select
+                      aria-label="Filter by Unit"
+                      value={unitFilter}
+                      onChange={(e) => handleUnitFilterChange(e.target.value)}
+                      className={`appearance-none pl-7 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[155px] truncate ${
+                        unitFilter !== 'ALL'
+                          ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                          : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
+                      }`}
+                    >
+                      <option value="ALL">All Units ({availableUnits.length})</option>
+                      {availableUnits.map((u) => (
+                        <option key={u.id || u.name} value={u.name}>
+                          {u.name}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-3 h-3 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-400" />
+                  </div>
+
+                  {/* Floor */}
+                  <div className="relative">
+                    <Layers className={`w-3.5 h-3.5 pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 ${floorFilter !== 'ALL' ? 'text-blue-600' : 'text-slate-400'}`} />
+                    <select
+                      aria-label="Filter by Floor"
+                      value={floorFilter}
+                      onChange={(e) => handleFloorFilterChange(e.target.value)}
+                      className={`appearance-none pl-7 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[155px] truncate ${
+                        floorFilter !== 'ALL'
+                          ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                          : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
+                      }`}
+                    >
+                      <option value="ALL">All Floors ({availableFloors.length})</option>
+                      {availableFloors.map((fl) => (
+                        <option key={fl.id || fl.name} value={fl.name}>
+                          {fl.name}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-3 h-3 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-400" />
+                  </div>
+
+                  {/* Section */}
+                  <div className="relative">
+                    <Filter className={`w-3.5 h-3.5 pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 ${sectionFilter !== 'ALL' ? 'text-blue-600' : 'text-slate-400'}`} />
+                    <select
+                      aria-label="Filter by Section"
+                      value={sectionFilter}
+                      onChange={(e) => handleSectionFilterChange(e.target.value)}
+                      className={`appearance-none pl-7 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[155px] truncate ${
+                        sectionFilter !== 'ALL'
+                          ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                          : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
+                      }`}
+                    >
+                      <option value="ALL">All Sections ({availableSections.length})</option>
+                      {availableSections.map((s) => (
+                        <option key={s.id || s.name} value={s.name}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-3 h-3 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-400" />
+                  </div>
+
+                  {/* Line */}
+                  <div className="relative">
+                    <Factory className={`w-3.5 h-3.5 pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 ${lineFilter !== 'ALL' ? 'text-blue-600' : 'text-slate-400'}`} />
+                    <select
+                      aria-label="Filter by Line"
+                      value={lineFilter}
+                      onChange={(e) => setLineFilter(e.target.value)}
+                      className={`appearance-none pl-7 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[155px] truncate ${
+                        lineFilter !== 'ALL'
+                          ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                          : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
+                      }`}
+                    >
+                      <option value="ALL">All Lines ({availableLines.length})</option>
+                      {availableLines.map((l) => (
+                        <option key={l.id || l.lineCode} value={l.name}>
+                          {l.lineCode ? `[${l.lineCode}] ${l.name}` : l.name}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-3 h-3 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-400" />
+                  </div>
+
+                  {/* Buyer */}
+                  <div className="relative">
+                    <select
+                      aria-label="Filter by Buyer"
                       value={buyerFilter}
                       onChange={(e) => setBuyerFilter(e.target.value)}
-                      className="px-2.5 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500 cursor-pointer max-w-[150px]"
+                      className={`appearance-none pl-2.5 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[150px] truncate ${
+                        buyerFilter !== 'ALL'
+                          ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                          : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
+                      }`}
                     >
                       <option value="ALL">All Buyers ({uniqueBuyers.length})</option>
                       {uniqueBuyers.map((b) => (
@@ -2289,41 +2325,47 @@ export function ProductionView({
                         </option>
                       ))}
                     </select>
+                    <ChevronDown className="w-3 h-3 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-400" />
+                  </div>
 
-                    {/* Status Filter */}
+                  {/* Status */}
+                  <div className="relative">
                     <select
+                      aria-label="Filter by Status"
                       value={statusFilter}
                       onChange={(e) => setStatusFilter(e.target.value)}
-                      className="px-2.5 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                      className={`appearance-none pl-2.5 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer ${
+                        statusFilter !== 'ALL'
+                          ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                          : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
+                      }`}
                     >
                       <option value="ALL">All Statuses</option>
                       <option value="RUNNING">Running</option>
                       <option value="COMPLETED">Completed</option>
                       <option value="PAUSED">Paused</option>
                     </select>
-
-                    {(unitFilter !== 'ALL' || sectionFilter !== 'ALL' || lineFilter !== 'ALL' || buyerFilter !== 'ALL' || statusFilter !== 'ALL') && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setUnitFilter('ALL');
-                          setSectionFilter('ALL');
-                          setLineFilter('ALL');
-                          setBuyerFilter('ALL');
-                          setStatusFilter('ALL');
-                        }}
-                        className="px-2.5 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                      >
-                        Reset Filters
-                      </button>
-                    )}
+                    <ChevronDown className="w-3 h-3 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-400" />
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-mono font-bold text-blue-700 bg-blue-50 border border-blue-100 px-2.5 py-1 rounded-lg">
-                      {filteredOrders.length} record{filteredOrders.length === 1 ? '' : 's'} matching
-                    </span>
-                  </div>
+                  {(unitFilter !== 'ALL' || floorFilter !== 'ALL' || sectionFilter !== 'ALL' || lineFilter !== 'ALL' || buyerFilter !== 'ALL' || statusFilter !== 'ALL' || startDateFilter || endDateFilter || dateRangePreset !== 'ALL') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUnitFilter('ALL');
+                        setFloorFilter('ALL');
+                        setSectionFilter('ALL');
+                        setLineFilter('ALL');
+                        setBuyerFilter('ALL');
+                        setStatusFilter('ALL');
+                        handleSelectDatePreset('ALL');
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Reset</span>
+                    </button>
+                  )}
                 </div>
               </div>
 

@@ -496,23 +496,139 @@ export function AppearanceTab() {
                         : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-900'
                     }`}
                   >
-                    {/* Visual Mini Thumbnail */}
-                    <div className={`w-full rounded-lg p-2 border border-slate-200/70 dark:border-slate-700/70 space-y-1.5 ${mini.canvasBg}`}>
-                      <div className="grid grid-cols-3 gap-1">
-                        {(['blue', 'emerald', 'amber'] as const).map((tone) => (
-                          <div key={tone} className={`${mini.getKpiCard(tone).card} !p-1 !gap-0.5 !rounded-md h-6`} />
-                        ))}
+                    {/* Visual Architectural Layout Thumbnail (Unique per Template) */}
+                    {preset.id === 'clean_saas' ? (
+                      <div className="w-full h-[74px] rounded-lg p-1.5 border border-slate-200/80 bg-slate-50 dark:bg-slate-950 flex flex-col gap-1">
+                        <div className="h-2.5 w-full rounded bg-white border border-slate-200 flex items-center justify-between px-1">
+                          <span className="h-1 w-8 rounded-full bg-slate-700" />
+                          <span className="flex gap-0.5"><span className="h-1 w-3 rounded-full bg-blue-500" /><span className="h-1 w-3 rounded-full bg-emerald-500" /></span>
+                        </div>
+                        <div className="flex-1 grid grid-cols-12 gap-1 min-h-0">
+                          <div className="col-span-8 flex flex-col gap-1">
+                            <div className="grid grid-cols-2 gap-1 h-4">
+                              <div className="rounded bg-white border border-slate-200 border-t-2 border-t-blue-500" />
+                              <div className="rounded bg-white border border-slate-200 border-t-2 border-t-teal-500" />
+                            </div>
+                            <div className="flex-1 rounded bg-white border border-slate-200 p-1 flex items-end gap-0.5">
+                              {[60, 90, 45, 80, 70].map((h, i) => (
+                                <div key={i} style={{ height: `${h}%` }} className={`flex-1 rounded-t-xs ${i % 2 === 0 ? 'bg-slate-800' : 'bg-blue-500'}`} />
+                              ))}
+                            </div>
+                          </div>
+                          <div className="col-span-4 flex flex-col gap-1">
+                            <div className="flex-1 rounded bg-white border border-slate-200 flex items-center justify-center">
+                              <div className="w-4 h-4 rounded-full border-2 border-emerald-500 border-r-slate-200" />
+                            </div>
+                            <div className="h-4 rounded bg-white border border-slate-200" />
+                          </div>
+                        </div>
                       </div>
-                      <div className={`${mini.panelClass} !rounded-md p-1.5 h-8 flex items-end gap-1`}>
-                        {[65, 90, 50, 82, 70].map((h, i) => (
-                          <div
-                            key={i}
-                            style={{ height: `${h}%` }}
-                            className={`flex-1 ${mini.hourlyBarRadius} ${i % 2 === 0 ? mini.hourlyPrimaryBarClass : mini.hourlySecondaryBarClass}`}
-                          />
-                        ))}
+                    ) : preset.id === 'aurora_vivid' ? (
+                      <div className="w-full h-[74px] rounded-lg p-1.5 border border-indigo-200/80 bg-gradient-to-br from-slate-100 via-blue-50 to-violet-50 flex flex-col gap-1">
+                        <div className="h-7 w-full rounded-md bg-gradient-to-r from-indigo-700 via-violet-600 to-fuchsia-600 p-1 flex items-end gap-1">
+                          <div className="flex-1 h-3 rounded bg-white/25" />
+                          <div className="flex-1 h-3 rounded bg-white/25" />
+                          <div className="flex-1 h-3 rounded bg-white/25" />
+                          <div className="flex-1 h-3 rounded bg-white/25" />
+                        </div>
+                        <div className="flex-1 grid grid-cols-12 gap-1 min-h-0">
+                          <div className="col-span-7 rounded-md bg-white border border-indigo-100 p-1 flex items-end gap-1">
+                            {[55, 92, 65, 84, 72].map((h, i) => (
+                              <div key={i} style={{ height: `${h}%` }} className={`flex-1 rounded-full ${i % 2 === 0 ? 'bg-indigo-500' : 'bg-fuchsia-500'}`} />
+                            ))}
+                          </div>
+                          <div className="col-span-5 grid grid-rows-2 gap-1">
+                            <div className="rounded-md bg-white border border-indigo-100" />
+                            <div className="rounded-md bg-white border border-indigo-100" />
+                          </div>
+                        </div>
                       </div>
-                    </div>
+                    ) : preset.id === 'executive_dark' ? (
+                      <div className="w-full h-[74px] rounded-lg p-1.5 border border-slate-700 bg-[#070d19] flex flex-col gap-1">
+                        <div className="h-2.5 w-full rounded bg-slate-900 border border-cyan-500/30 flex items-center justify-between px-1">
+                          <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /><span className="h-1 w-8 rounded-full bg-cyan-400/80" /></span>
+                          <span className="h-1 w-6 rounded-full bg-amber-400/80" />
+                        </div>
+                        <div className="flex-1 grid grid-cols-12 gap-1 min-h-0">
+                          <div className="col-span-8 rounded bg-[#111827] border border-slate-800 p-1 flex items-end gap-1">
+                            {[60, 95, 50, 88, 74, 82].map((h, i) => (
+                              <div key={i} style={{ height: `${h}%` }} className={`flex-1 rounded-t-xs ${i % 2 === 0 ? 'bg-cyan-400' : 'bg-emerald-400'}`} />
+                            ))}
+                          </div>
+                          <div className="col-span-4 grid grid-cols-2 grid-rows-2 gap-1">
+                            <div className="rounded bg-[#111827] border border-cyan-500/40" />
+                            <div className="rounded bg-[#111827] border border-emerald-500/40" />
+                            <div className="rounded bg-[#111827] border border-violet-500/40" />
+                            <div className="rounded bg-[#111827] border border-amber-500/40" />
+                          </div>
+                        </div>
+                      </div>
+                    ) : preset.id === 'soft_glass' ? (
+                      <div className="w-full h-[74px] rounded-lg p-1.5 border border-sky-200/80 bg-gradient-to-br from-sky-100 via-indigo-50 to-emerald-100 grid grid-cols-12 gap-1">
+                        <div className="col-span-4 flex flex-col gap-1">
+                          <div className="flex-1 rounded-md bg-white/80 border border-white" />
+                          <div className="flex-1 rounded-md bg-white/80 border border-white" />
+                          <div className="flex-1 rounded-md bg-white/80 border border-white" />
+                          <div className="flex-1 rounded-md bg-blue-500/80" />
+                        </div>
+                        <div className="col-span-8 flex flex-col gap-1">
+                          <div className="flex-1 rounded-md bg-white/80 border border-white p-1 flex items-end gap-1">
+                            {[68, 92, 56, 86, 75].map((h, i) => (
+                              <div key={i} style={{ height: `${h}%` }} className={`flex-1 rounded-full ${i % 2 === 0 ? 'bg-blue-500/85' : 'bg-emerald-500/85'}`} />
+                            ))}
+                          </div>
+                          <div className="grid grid-cols-3 gap-1 h-4">
+                            <div className="rounded-md bg-white/80 border border-white" />
+                            <div className="rounded-md bg-white/80 border border-white" />
+                            <div className="rounded-md bg-white/80 border border-white" />
+                          </div>
+                        </div>
+                      </div>
+                    ) : preset.id === 'industrial_pro' ? (
+                      <div className="w-full h-[74px] rounded-lg p-1.5 border-2 border-slate-300 bg-[#eef1f5] flex flex-col gap-1">
+                        <div className="h-3 w-full rounded-xs bg-slate-900 flex items-center justify-between px-1">
+                          <span className="h-1 w-10 bg-amber-400" />
+                          <span className="flex gap-0.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /><span className="w-1.5 h-1.5 rounded-full bg-amber-400" /></span>
+                        </div>
+                        <div className="h-4 w-full bg-white border border-slate-400 grid grid-cols-5 divide-x divide-slate-300">
+                          <div className="border-l-2 border-l-blue-600" />
+                          <div className="border-l-2 border-l-emerald-600" />
+                          <div className="border-l-2 border-l-purple-600" />
+                          <div className="border-l-2 border-l-teal-600" />
+                          <div className="border-l-2 border-l-amber-500" />
+                        </div>
+                        <div className="flex-1 grid grid-cols-12 gap-1 min-h-0">
+                          <div className="col-span-7 bg-white border border-slate-400 p-1 flex items-end gap-0.5">
+                            {[72, 95, 58, 86, 70].map((h, i) => (
+                              <div key={i} style={{ height: `${h}%` }} className={`flex-1 ${i % 2 === 0 ? 'bg-blue-700' : 'bg-emerald-700'}`} />
+                            ))}
+                          </div>
+                          <div className="col-span-5 bg-white border border-slate-400" />
+                        </div>
+                      </div>
+                    ) : (
+                      <div className={`w-full h-[74px] rounded-lg p-1.5 border border-slate-200/70 dark:border-slate-700/70 flex flex-col gap-1 ${mini.canvasBg}`}>
+                        <div className="grid grid-cols-5 gap-1 h-4">
+                          {(['blue', 'emerald', 'purple', 'teal', 'amber'] as const).map((tone) => (
+                            <div key={tone} className={`${mini.getKpiCard(tone).card} !p-0.5 !gap-0 !rounded-xs h-full`} />
+                          ))}
+                        </div>
+                        <div className="flex-1 grid grid-cols-12 gap-1 min-h-0">
+                          <div className={`${mini.panelClass} col-span-9 !rounded-xs p-1 flex items-end gap-0.5`}>
+                            {[65, 90, 50, 82, 70].map((h, i) => (
+                              <div key={i} style={{ height: `${h}%` }} className={`flex-1 ${mini.hourlyBarRadius} ${i % 2 === 0 ? mini.hourlyPrimaryBarClass : mini.hourlySecondaryBarClass}`} />
+                            ))}
+                          </div>
+                          <div className={`${mini.panelClass} col-span-3 !rounded-xs`} />
+                        </div>
+                        <div className="h-2.5 grid grid-cols-4 gap-1">
+                          <div className={`${mini.panelClass} !rounded-xs`} />
+                          <div className={`${mini.panelClass} !rounded-xs`} />
+                          <div className={`${mini.panelClass} !rounded-xs`} />
+                          <div className="rounded-xs bg-blue-700" />
+                        </div>
+                      </div>
+                    )}
 
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">

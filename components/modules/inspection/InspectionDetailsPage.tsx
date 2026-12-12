@@ -59,7 +59,7 @@ import { syncRecordCheckpoints } from './inspection-checkpoints';
 import { useModulePermission } from '@/hooks/use-module-permission';
 import { InspectionSizeBreakdownSection } from './InspectionSizeBreakdownSection';
 import {
-  deriveSizeBreakdownFromOrders,
+  resolveInspectionSizeBreakdown,
   findMatchedOrdersForInspection,
 } from './inspection-size-utils';
 import { RecordAuditHistory } from '@/components/ui/RecordAuditHistory';
@@ -214,63 +214,10 @@ export function InspectionDetailsPage({
   const syncedCheckpoints = syncRecordCheckpoints(record.checkpoints);
   const checkpointsPassedCount = syncedCheckpoints.filter((c) => c.status === 'PASS').length;
 
-  const sizeBreakdown = useMemo(() => {
-    const saved = Array.isArray(record.sizeBreakdown) ? record.sizeBreakdown : [];
-    const ordersHaveColorBreakdown = matchedOrders.some(
-      (o) => Array.isArray(o.colorSizeBreakdown) && o.colorSizeBreakdown.length > 0
-    );
-    const derivedFromOrders =
-      matchedOrders.length > 0
-        ? deriveSizeBreakdownFromOrders(
-            matchedOrders,
-            record.lotQuantity || record.orderQuantity || 0,
-            record.sampleSize || 315
-          )
-        : [];
-
-    if (saved.length > 0) {
-      const savedHasColors = saved.some((s) => Boolean(s.colorName && s.colorName.trim()));
-      const savedOrderTotal = saved.reduce((sum, s) => sum + (Number(s.orderQuantity) || 0), 0);
-      const derivedOrderTotal = derivedFromOrders.reduce((sum, s) => sum + (Number(s.orderQuantity) || 0), 0);
-
-      // If linked order(s) have Colorway+Size breakdown, but the saved record lacks colorways
-      // or was saved before combined PO breakdown syncing (e.g., total mismatch on combined PO),
-      // hydrate from the linked BuyerOrder(s) while preserving any matching manually edited inspected qty.
-      if (
-        derivedFromOrders.length > 0 &&
-        ((ordersHaveColorBreakdown && !savedHasColors) ||
-          (matchedOrders.length > 1 && derivedOrderTotal > 0 && savedOrderTotal !== derivedOrderTotal))
-      ) {
-        return derivedFromOrders.map((d) => {
-          const matchSaved = saved.find(
-            (s) =>
-              s.size.trim().toLowerCase() === d.size.trim().toLowerCase() &&
-              (s.colorName || '').trim().toLowerCase() === (d.colorName || '').trim().toLowerCase()
-          );
-          if (matchSaved) {
-            return {
-              ...d,
-              inspectedQuantity: matchSaved.inspectedQuantity ?? d.inspectedQuantity,
-              defectCount: matchSaved.defectCount ?? d.defectCount,
-              status: matchSaved.status || d.status,
-            };
-          }
-          return d;
-        });
-      }
-      return saved;
-    }
-
-    if (derivedFromOrders.length > 0) {
-      return derivedFromOrders;
-    }
-
-    return deriveSizeBreakdownFromOrders(
-      [],
-      record.lotQuantity || record.orderQuantity || 10000,
-      record.sampleSize || 315
-    );
-  }, [record, matchedOrders]);
+  const sizeBreakdown = useMemo(
+    () => resolveInspectionSizeBreakdown(record, resolvedOrders),
+    [record, resolvedOrders]
+  );
 
   const inspectionType: InspectionType =
     record.inspectionType ||
@@ -1593,6 +1540,8 @@ export function InspectionDetailsPage({
             <InspectionSizeBreakdownSection
               items={sizeBreakdown}
               totalSampleSize={record.sampleSize || 315}
+              currentLotQuantity={record.lotQuantity}
+              currentOrderQuantity={record.orderQuantity}
               readOnly={true}
             />
           </div>

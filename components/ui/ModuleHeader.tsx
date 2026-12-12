@@ -68,33 +68,12 @@ export function ModuleHeader({
 
   if (isStacked) {
     return (
-      <div id={id} className={`bg-white dark:bg-slate-900 rounded-xl border border-[#e6e8ec] dark:border-slate-800 p-3 sm:p-4 shadow-2xs space-y-2.5 sm:space-y-3 ${className}`}>
-        {/* Top: Title, Subtitle, Badges & Action Buttons (Side-by-side on mobile when space allows) */}
+      <div id={id} className={`bg-white dark:bg-slate-900 rounded-xl border border-[#e6e8ec] dark:border-slate-800 px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-2xs space-y-2.5 ${className}`}>
+        {/* Top: Clean Module Name Only & Action Buttons */}
         <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3">
-          <div className="space-y-0.5 sm:space-y-1 min-w-[140px] flex-1">
-            {(moduleCode || badge) && (
-              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                {moduleCode && (
-                  <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 shrink-0">
-                    {moduleCode}
-                  </span>
-                )}
-                {badge && (
-                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 shrink-0">
-                    {badge}
-                  </span>
-                )}
-              </div>
-            )}
-            <h2 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate sm:whitespace-normal">
-              {title}
-            </h2>
-            {subtitle && (
-              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-3xl leading-relaxed line-clamp-2 sm:line-clamp-none">
-                {subtitle}
-              </p>
-            )}
-          </div>
+          <h2 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
+            {title}
+          </h2>
 
           {actions && (
             <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 shrink-0">
@@ -103,11 +82,11 @@ export function ModuleHeader({
           )}
         </div>
 
-        {/* Bottom: Fluent Tab Navigation Row */}
+        {/* Bottom: Clean Segmented Tab Navigation Row */}
         <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
           <div
             id={`${id}-tabs`}
-            className="flex items-center p-1 pr-2 sm:pr-1 bg-slate-100/90 dark:bg-slate-800/90 rounded-xl border border-slate-200/80 dark:border-slate-700/80 shadow-2xs gap-1 overflow-x-auto no-scrollbar scroll-px-2"
+            className="inline-flex max-w-full items-center p-1 bg-slate-100/90 dark:bg-slate-800/90 rounded-xl border border-slate-200/70 dark:border-slate-700/70 gap-1 overflow-x-auto no-scrollbar scroll-px-2"
             role="tablist"
           >
             {tabsToRender.map((tab) => {

@@ -8,7 +8,7 @@ import {
   PdfSignatureMode,
 } from '@/lib/pdf/pdf-header-store';
 import { syncRecordCheckpoints } from './inspection-checkpoints';
-import { deriveSizeBreakdownFromBuyerOrder } from './inspection-size-utils';
+import { resolveInspectionSizeBreakdown } from './inspection-size-utils';
 
 export type FooterSignatureMode = PdfSignatureMode;
 
@@ -498,10 +498,9 @@ export function exportSingleInspectionPdf(
 
     const poDisplay = record.poNumbers && record.poNumbers.length > 0 ? record.poNumbers.join(', ') : record.orderNumber || '-';
 
-    // Size Breakdown Data & Rows
-    const sizeItems = record.sizeBreakdown && record.sizeBreakdown.length > 0
-      ? record.sizeBreakdown
-      : deriveSizeBreakdownFromBuyerOrder(null, record.lotQuantity || record.orderQuantity || 10000, record.sampleSize || 315);
+    // Size Breakdown Data & Rows (Unified canonical resolver matching Details Page 1:1)
+    const sizeItems = resolveInspectionSizeBreakdown(record);
+    const hasColors = sizeItems.some((i) => Boolean(i.colorName && i.colorName.trim()));
 
     const totalOrderQty = sizeItems.reduce((s, i) => s + (Number(i.orderQuantity) || 0), 0);
     const totalInspQty = sizeItems.reduce((s, i) => s + (Number(i.inspectedQuantity) || 0), 0);
@@ -518,6 +517,7 @@ export function exportSingleInspectionPdf(
         return `
           <tr style="border-bottom: 1px solid #f1f5f9;">
             <td style="font-family: monospace; font-size: 8px; color: #64748b; text-align: center;">${idx + 1}</td>
+            ${hasColors ? `<td style="font-size: 8px; font-weight: 700; color: #3730a3;">${item.colorName || 'Standard'}</td>` : ''}
             <td style="font-size: 8.5px; font-weight: 800; color: #0f172a; font-family: monospace;">${item.size}</td>
             <td style="text-align: right; font-family: monospace; font-size: 8.5px; font-weight: 600; color: #334155;">${(item.orderQuantity || 0).toLocaleString()}</td>
             <td style="text-align: right; font-family: monospace; font-size: 8.5px; font-weight: 800; color: #1e40af; background: #eff6ff;">${(item.inspectedQuantity || 0).toLocaleString()}</td>
@@ -870,13 +870,14 @@ export function exportSingleInspectionPdf(
             <thead>
               <tr>
                 <th style="width: 25px; text-align: center;">#</th>
-                <th style="width: 60px;">Size</th>
+                ${hasColors ? '<th style="width: 95px;">Colorway</th>' : ''}
+                <th style="width: 55px;">Size</th>
                 <th style="width: 80px; text-align: right;">Order Qty</th>
                 <th style="width: 90px; text-align: right;">Inspected Lot</th>
                 <th style="width: 80px; text-align: right;">Variance</th>
                 <th style="width: 85px; text-align: right;">Sample Pickup</th>
-                <th style="width: 75px; text-align: center;">Share %</th>
-                <th style="width: 70px; text-align: center;">Defects</th>
+                <th style="width: 70px; text-align: center;">Share %</th>
+                <th style="width: 65px; text-align: center;">Defects</th>
                 <th style="width: 75px; text-align: center;">Status</th>
               </tr>
             </thead>
@@ -885,14 +886,14 @@ export function exportSingleInspectionPdf(
             </tbody>
             <tfoot>
               <tr style="font-weight: 800; background: #f8fafc; border-top: 1.5px solid #cbd5e1;">
-                <td colspan="2" style="text-align: right; text-transform: uppercase; font-size: 7.5px; color: #475569;">Total Aggregate:</td>
+                <td colspan="${hasColors ? 3 : 2}" style="text-align: right; text-transform: uppercase; font-size: 7.5px; color: #475569;">Total Aggregate:</td>
                 <td style="text-align: right; font-family: monospace;">${totalOrderQty.toLocaleString()}</td>
                 <td style="text-align: right; font-family: monospace; color: #1e40af;">${totalInspQty.toLocaleString()}</td>
                 <td style="text-align: right; font-family: monospace; color: ${netVariance > 0 ? '#047857' : netVariance < 0 ? '#b91c1c' : '#64748b'};">${netVariance > 0 ? `+${netVariance.toLocaleString()}` : netVariance.toLocaleString()}</td>
                 <td style="text-align: right; font-family: monospace; color: #4338ca;">${totalSamplePickup.toLocaleString()}</td>
                 <td style="text-align: center; font-family: monospace;">100.0%</td>
                 <td style="text-align: center; font-family: monospace; color: ${totalDefectsSize > 0 ? '#b91c1c' : '#64748b'};">${totalDefectsSize}</td>
-                <td style="text-align: center; color: #047857;">LOT PASS</td>
+                <td style="text-align: center; color: ${verdictColor};">${isPassed ? 'LOT PASS' : isConditional ? 'CONDITIONAL' : 'LOT FAIL'}</td>
               </tr>
             </tfoot>
           </table>
@@ -1214,26 +1215,29 @@ export function exportSingleInspectionExcel(record: InspectionRecord): void {
           <!-- Size-Wise Breakdown & Sample Pickup Matrix -->
           <h3>Final Inspection Size Breakdown &amp; Sample Pickup Specification</h3>
           <table>
-            <tr>
-              <th style="width: 30px;">#</th>
-              <th>Garment Size</th>
-              <th>Order Qty (pcs)</th>
-              <th>Inspected / Offered Lot (pcs)</th>
-              <th>Lot Variance (Plus/Short)</th>
-              <th>Sample Pickup Qty (pcs)</th>
-              <th>Sampling Share %</th>
-              <th>Defects Found</th>
-              <th>QC Verdict</th>
-            </tr>
             ${(() => {
-              const sizeItemsExcel = record.sizeBreakdown && record.sizeBreakdown.length > 0
-                ? record.sizeBreakdown
-                : deriveSizeBreakdownFromBuyerOrder(null, record.lotQuantity || record.orderQuantity || 10000, record.sampleSize || 315);
+              const sizeItemsExcel = resolveInspectionSizeBreakdown(record);
+              const hasColorsExcel = sizeItemsExcel.some((i) => Boolean(i.colorName && i.colorName.trim()));
               const totalOrd = sizeItemsExcel.reduce((s, i) => s + (Number(i.orderQuantity) || 0), 0);
               const totalInsp = sizeItemsExcel.reduce((s, i) => s + (Number(i.inspectedQuantity) || 0), 0);
               const totalPick = sizeItemsExcel.reduce((s, i) => s + (Number(i.samplePickupQuantity) || 0), 0);
               const totalDef = sizeItemsExcel.reduce((s, i) => s + (Number(i.defectCount) || 0), 0);
               const diffTot = totalInsp - totalOrd;
+
+              const headerRow = `
+                <tr>
+                  <th style="width: 30px;">#</th>
+                  ${hasColorsExcel ? '<th>Colorway</th>' : ''}
+                  <th>Garment Size</th>
+                  <th>Order Qty (pcs)</th>
+                  <th>Inspected / Offered Lot (pcs)</th>
+                  <th>Lot Variance (Plus/Short)</th>
+                  <th>Sample Pickup Qty (pcs)</th>
+                  <th>Sampling Share %</th>
+                  <th>Defects Found</th>
+                  <th>QC Verdict</th>
+                </tr>
+              `;
 
               const rows = sizeItemsExcel.map((item, idx) => {
                 const diff = (item.inspectedQuantity || 0) - (item.orderQuantity || 0);
@@ -1241,6 +1245,7 @@ export function exportSingleInspectionExcel(record: InspectionRecord): void {
                 return `
                   <tr>
                     <td>${idx + 1}</td>
+                    ${hasColorsExcel ? `<td style="font-weight: bold; color: #3730a3;">${item.colorName || 'Standard'}</td>` : ''}
                     <td style="font-weight: bold;">${item.size}</td>
                     <td style="text-align: right;">${item.orderQuantity || 0}</td>
                     <td style="text-align: right; font-weight: bold; color: #1e40af;">${item.inspectedQuantity || 0}</td>
@@ -1255,7 +1260,7 @@ export function exportSingleInspectionExcel(record: InspectionRecord): void {
 
               const footer = `
                 <tr style="font-weight: bold; background-color: #f1f5f9;">
-                  <td colspan="2" style="text-align: right;">Total Aggregate:</td>
+                  <td colspan="${hasColorsExcel ? 3 : 2}" style="text-align: right;">Total Aggregate:</td>
                   <td style="text-align: right;">${totalOrd}</td>
                   <td style="text-align: right; color: #1e40af;">${totalInsp}</td>
                   <td style="text-align: right;">${diffTot > 0 ? `+${diffTot}` : diffTot}</td>
@@ -1266,7 +1271,7 @@ export function exportSingleInspectionExcel(record: InspectionRecord): void {
                 </tr>
               `;
 
-              return rows + footer;
+              return headerRow + rows + footer;
             })()}
           </table>
 

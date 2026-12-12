@@ -23,7 +23,18 @@ export interface PdfHeaderSettings {
   taxRegistrationNumber: string; // e.g. BIN / TIN / Reg No
 
   // Header Design & Layout Presets
-  layoutStyle: 'modern_split' | 'classic_bordered' | 'executive_centered' | 'ribbon_accent' | 'compact_clean';
+  layoutStyle:
+    | 'modern_split'
+    | 'classic_bordered'
+    | 'executive_centered'
+    | 'ribbon_accent'
+    | 'compact_clean'
+    | 'swiss_minimal'
+    | 'iso_control_grid'
+    | 'editorial_letterhead'
+    | 'left_accent_stripe'
+    | 'buyer_dossier_clean'
+    | 'monochrome_ink_saver';
   accentColor: string; // Primary brand accent hex color
   secondaryColor: string; // Secondary border / line color
   headerBgColor: 'white' | 'tint' | 'dark' | 'gradient';
@@ -890,6 +901,7 @@ export function renderPdfHeaderHtml(
     accentColor,
     secondaryColor,
     headerDensity,
+    fontFamily = 'inter',
     showIsoCertification,
     isoStandardBadge,
     showDocumentMetadata,
@@ -897,6 +909,15 @@ export function renderPdfHeaderHtml(
     showConfidentialNotice,
     confidentialNoticeText,
   } = settings;
+
+  const fontStack =
+    fontFamily === 'times'
+      ? "Georgia, 'Times New Roman', Times, serif"
+      : fontFamily === 'helvetica'
+      ? "'Helvetica Neue', Helvetica, Arial, sans-serif"
+      : fontFamily === 'roboto'
+      ? "'Roboto', 'Segoe UI', Arial, sans-serif"
+      : "-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif";
 
   const paddingY = headerDensity === 'compact' ? '8px' : headerDensity === 'spacious' ? '16px' : '12px';
   const logoImgHtml = showLogo && logoUrl
@@ -943,10 +964,233 @@ export function renderPdfHeaderHtml(
     `;
   };
 
-  // 1. Layout Style: Executive Centered
+  // 1. Layout Style: Swiss Minimalist (Ultra-clean architectural typography, hairline dividers)
+  if (layoutStyle === 'swiss_minimal') {
+    const isCompanyCenter = companyPosition === 'center';
+    const contactLine = [factoryAddress, phone ? `Tel: ${phone}` : '', email, website]
+      .filter(Boolean)
+      .join('  ·  ');
+    return `
+      <header class="universal-pdf-header" style="padding: ${paddingY} 0 10px 0; margin-bottom: 14px; border-bottom: 1px solid #cbd5e1; font-family: ${fontStack}; background: #ffffff;">
+        <div style="display: flex; ${isCompanyCenter ? 'flex-direction: column; align-items: center; text-align: center; gap: 8px;' : `justify-content: space-between; align-items: flex-end; gap: 16px; flex-direction: ${companyPosition === 'right' ? 'row-reverse' : 'row'};`}">
+          <div style="display: flex; align-items: center; gap: 12px; flex-direction: ${logoFlexDir}; text-align: ${companyTextAlign};">
+            ${logoImgHtml}
+            <div>
+              <div style="font-size: 16px; font-weight: 700; color: #0f172a; letter-spacing: -0.01em; line-height: 1.2;">${companyName}</div>
+              ${companySubtitle ? `<div style="font-size: 9.5px; font-weight: 500; color: #64748b; margin-top: 2px;">${companySubtitle}</div>` : ''}
+            </div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 12px; ${companyPosition === 'right' ? 'flex-direction: row-reverse;' : ''}">
+            <div style="text-align: ${docCodePosition === 'left' ? 'left' : docCodePosition === 'center' ? 'center' : 'right'};">
+              <div style="font-size: 11px; font-weight: 700; color: ${accentColor}; text-transform: uppercase; letter-spacing: 0.08em;">${docTitle}</div>
+              <div style="font-size: 8.5px; color: #64748b; margin-top: 2px;">${department}</div>
+              ${showDocumentMetadata ? `<div style="font-size: 8.5px; color: #475569; margin-top: 3px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">${docCode} &nbsp;|&nbsp; ${docDate}</div>` : ''}
+            </div>
+            ${qrHtml}
+          </div>
+        </div>
+        <div style="margin-top: 8px; padding-top: 6px; border-top: 1px solid #f1f5f9; display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 8px; color: #64748b;">
+          <span style="overflow: hidden; text-overflow: ellipsis;">${contactLine}${taxRegistrationNumber ? `  ·  ${taxRegistrationNumber}` : ''}</span>
+          <span style="white-space: nowrap; display: inline-flex; align-items: center; gap: 8px;">
+            ${showIsoCertification ? `<span style="color: ${accentColor}; font-weight: 600;">${isoStandardBadge}</span>` : ''}
+            ${showConfidentialNotice ? `<span style="color: #991b1b; font-weight: 700;">${confidentialNoticeText}</span>` : ''}
+          </span>
+        </div>
+      </header>
+    `;
+  }
+
+  // 2. Layout Style: ISO Document Control Grid (ISO 9001:2026 Clause 7.5 structured 3-column table)
+  if (layoutStyle === 'iso_control_grid') {
+    const cellPad = headerDensity === 'compact' ? '5px 8px' : headerDensity === 'spacious' ? '10px 12px' : '7px 10px';
+    return `
+      <header class="universal-pdf-header" style="margin-bottom: 14px; font-family: ${fontStack}; background: #ffffff;">
+        <table style="width: 100%; border-collapse: collapse; border: 1px solid #94a3b8; table-layout: fixed;">
+          <tbody>
+            <tr>
+              <td style="width: 28%; border: 1px solid #cbd5e1; padding: ${cellPad}; vertical-align: middle; text-align: ${companyTextAlign};">
+                <div style="display: flex; align-items: center; gap: 8px; flex-direction: ${logoFlexDir}; justify-content: ${companyPosition === 'center' ? 'center' : companyPosition === 'right' ? 'flex-end' : 'flex-start'};">
+                  ${logoImgHtml}
+                  <div>
+                    <div style="font-size: 12px; font-weight: 800; color: ${accentColor}; line-height: 1.25;">${companyName}</div>
+                    ${taxRegistrationNumber ? `<div style="font-size: 7.5px; color: #64748b; margin-top: 2px;">${taxRegistrationNumber}</div>` : ''}
+                  </div>
+                </div>
+              </td>
+              <td style="width: 44%; border: 1px solid #cbd5e1; padding: ${cellPad}; vertical-align: middle; text-align: center;">
+                <div style="font-size: 8px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.08em;">${department}</div>
+                <div style="font-size: 13.5px; font-weight: 800; color: #0f172a; text-transform: uppercase; letter-spacing: 0.02em; margin-top: 2px;">${docTitle}</div>
+                ${showIsoCertification ? `<div style="font-size: 8px; font-weight: 700; color: ${accentColor}; margin-top: 3px;">${isoStandardBadge}</div>` : ''}
+              </td>
+              <td style="width: 28%; border: 1px solid #cbd5e1; padding: 0; vertical-align: middle;">
+                <table style="width: 100%; border-collapse: collapse; font-size: 8.5px;">
+                  <tbody>
+                    <tr>
+                      <td style="padding: 3.5px 7px; border-bottom: 1px solid #e2e8f0; color: #64748b; font-weight: 600; width: 42%;">Doc No.</td>
+                      <td style="padding: 3.5px 7px; border-bottom: 1px solid #e2e8f0; color: ${accentColor}; font-weight: 800; font-family: ui-monospace, monospace;">${showDocumentMetadata ? docCode : 'CONTROLLED'}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 3.5px 7px; border-bottom: 1px solid #e2e8f0; color: #64748b; font-weight: 600;">Issue Date</td>
+                      <td style="padding: 3.5px 7px; border-bottom: 1px solid #e2e8f0; color: #0f172a; font-weight: 700; font-family: ui-monospace, monospace;">${docDate}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 3.5px 7px; color: #64748b; font-weight: 600;">Status</td>
+                      <td style="padding: 3.5px 7px; color: #047857; font-weight: 700;">CONTROLLED COPY</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td colspan="3" style="border-top: 1px solid #cbd5e1; padding: 4px 10px; background: #f8fafc; font-size: 8px; color: #475569;">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                  <span>${factoryAddress}${phone ? ` • Tel: ${phone}` : ''}${email ? ` • ${email}` : ''}</span>
+                  ${showConfidentialNotice ? `<span style="color: #991b1b; font-weight: 700; white-space: nowrap;">${confidentialNoticeText}</span>` : ''}
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </header>
+    `;
+  }
+
+  // 3. Layout Style: Editorial Corporate Letterhead (Refined serif/editorial rule & quiet hierarchy)
+  if (layoutStyle === 'editorial_letterhead') {
+    const editorialFont = fontFamily === 'inter' ? "Georgia, 'Times New Roman', serif" : fontStack;
+    return `
+      <header class="universal-pdf-header" style="padding: ${paddingY} 0 10px 0; margin-bottom: 16px; border-bottom: 3px double ${accentColor}; font-family: ${editorialFont}; background: #ffffff;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-direction: ${companyPosition === 'right' ? 'row-reverse' : 'row'};">
+          <div style="display: flex; align-items: center; gap: 14px; flex-direction: ${logoFlexDir}; text-align: ${companyTextAlign};">
+            ${logoImgHtml}
+            <div>
+              <div style="font-size: 19px; font-weight: 700; color: #0f172a; letter-spacing: 0.04em;">${companyName}</div>
+              ${companySubtitle ? `<div style="font-size: 10px; font-style: italic; color: #475569; margin-top: 2px;">${companySubtitle}</div>` : ''}
+            </div>
+          </div>
+          <div style="text-align: ${companyPosition === 'right' ? 'left' : 'right'}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 8.5px; color: #64748b; line-height: 1.45;">
+            <div>${factoryAddress}</div>
+            <div>${[phone ? `T: ${phone}` : '', email, website].filter(Boolean).join(' • ')}</div>
+            ${taxRegistrationNumber ? `<div>${taxRegistrationNumber}</div>` : ''}
+          </div>
+        </div>
+        <div style="margin-top: 10px; padding-top: 8px; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: baseline; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;">
+          <div>
+            <span style="font-size: 12.5px; font-weight: 800; color: ${accentColor}; text-transform: uppercase; letter-spacing: 0.06em;">${docTitle}</span>
+            <span style="font-size: 8.5px; color: #64748b; margin-left: 8px;">— ${department}</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            ${showIsoCertification ? `<span style="font-size: 8px; font-weight: 700; color: #475569;">${isoStandardBadge}</span>` : ''}
+            ${showDocumentMetadata ? `<span style="font-size: 8.5px; font-family: ui-monospace, monospace; color: #334155;"><strong>${docCode}</strong> · ${docDate}</span>` : ''}
+          </div>
+        </div>
+        ${showConfidentialNotice ? `<div style="margin-top: 4px; font-family: -apple-system, sans-serif; font-size: 7.5px; font-weight: 700; color: #991b1b; letter-spacing: 0.06em; text-align: right;">${confidentialNoticeText}</div>` : ''}
+      </header>
+    `;
+  }
+
+  // 4. Layout Style: Minimal Left Accent Bar (Pure white, crisp 4px left accent stripe, ink-efficient)
+  if (layoutStyle === 'left_accent_stripe') {
+    return `
+      <header class="universal-pdf-header" style="padding: ${paddingY} 0 ${paddingY} 14px; margin-bottom: 14px; border-left: 4px solid ${accentColor}; border-bottom: 1px solid #e2e8f0; font-family: ${fontStack}; background: #ffffff;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-direction: ${companyPosition === 'right' ? 'row-reverse' : 'row'};">
+          <div style="display: flex; align-items: center; gap: 12px; flex-direction: ${logoFlexDir}; text-align: ${companyTextAlign};">
+            ${logoImgHtml}
+            <div>
+              <div style="font-size: 17px; font-weight: 800; color: #0f172a; letter-spacing: -0.01em;">${companyName}</div>
+              ${companySubtitle ? `<div style="font-size: 9.5px; color: #64748b; margin-top: 1px;">${companySubtitle}</div>` : ''}
+              <div style="font-size: 8.5px; color: #64748b; margin-top: 3px;">
+                ${factoryAddress}${phone ? ` • ${phone}` : ''}${email ? ` • ${email}` : ''}
+              </div>
+            </div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <div style="text-align: ${docCodePosition === 'left' ? 'left' : 'right'};">
+              <div style="font-size: 13px; font-weight: 800; color: ${accentColor}; text-transform: uppercase; letter-spacing: 0.03em;">${docTitle}</div>
+              <div style="font-size: 8.5px; color: #64748b; margin-top: 1px;">${department}</div>
+              ${showDocumentMetadata ? `
+                <div style="margin-top: 5px; display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; background: #f8fafc; border: 1px solid #e2e8f0; font-family: ui-monospace, monospace; font-size: 8.5px; color: #334155;">
+                  <strong style="color: ${accentColor};">${docCode}</strong>
+                  <span style="color: #cbd5e1;">|</span>
+                  <span>${docDate}</span>
+                </div>` : ''}
+            </div>
+            ${qrHtml}
+          </div>
+        </div>
+        ${(showIsoCertification || showConfidentialNotice) ? `
+          <div style="margin-top: 7px; display: flex; justify-content: space-between; align-items: center; font-size: 8px;">
+            ${showIsoCertification ? `<span style="color: #475569; font-weight: 600;">${isoStandardBadge}</span>` : '<span></span>'}
+            ${showConfidentialNotice ? `<span style="color: #991b1b; font-weight: 700;">${confidentialNoticeText}</span>` : ''}
+          </div>` : ''}
+      </header>
+    `;
+  }
+
+  // 5. Layout Style: Buyer Audit Dossier (Soft whisper-tint rounded card + crisp white metadata pill)
+  if (layoutStyle === 'buyer_dossier_clean') {
+    return `
+      <header class="universal-pdf-header" style="padding: ${paddingY} 16px; margin-bottom: 14px; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; font-family: ${fontStack};">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-direction: ${companyPosition === 'right' ? 'row-reverse' : 'row'};">
+          <div style="display: flex; align-items: center; gap: 12px; flex-direction: ${logoFlexDir}; text-align: ${companyTextAlign}; max-width: 58%;">
+            ${logoImgHtml}
+            <div>
+              ${showIsoCertification ? `<div style="display: inline-block; padding: 1.5px 7px; border-radius: 999px; background: #ffffff; border: 1px solid #cbd5e1; font-size: 7.5px; font-weight: 700; color: ${accentColor}; letter-spacing: 0.04em; margin-bottom: 4px;">${isoStandardBadge}</div>` : ''}
+              <div style="font-size: 16.5px; font-weight: 800; color: #0f172a; letter-spacing: -0.01em;">${companyName}</div>
+              <div style="font-size: 8.5px; color: #64748b; margin-top: 2px; line-height: 1.35;">
+                ${factoryAddress}${phone ? ` · ${phone}` : ''}${email ? ` · ${email}` : ''}
+              </div>
+            </div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-top: 2.5px solid ${accentColor}; border-radius: 8px; padding: 8px 12px; text-align: ${docCodePosition === 'left' ? 'left' : 'right'}; min-width: 205px;">
+              <div style="font-size: 7.5px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.06em;">${department}</div>
+              <div style="font-size: 12px; font-weight: 800; color: #0f172a; text-transform: uppercase; margin-top: 2px;">${docTitle}</div>
+              ${showDocumentMetadata ? `
+                <div style="margin-top: 5px; padding-top: 4px; border-top: 1px solid #f1f5f9; font-family: ui-monospace, monospace; font-size: 8.5px; color: #334155;">
+                  <strong style="color: ${accentColor};">${docCode}</strong> &nbsp;·&nbsp; ${docDate}
+                </div>` : ''}
+            </div>
+            ${qrHtml}
+          </div>
+        </div>
+        ${showConfidentialNotice ? `<div style="margin-top: 8px; padding-top: 5px; border-top: 1px solid #e2e8f0; font-size: 7.5px; font-weight: 700; color: #991b1b; display: flex; justify-content: space-between;"><span>${confidentialNoticeText}</span><span style="color: #64748b; font-weight: 500;">${taxRegistrationNumber || website}</span></div>` : ''}
+      </header>
+    `;
+  }
+
+  // 6. Layout Style: Monochrome Ink-Saver (Pure B&W print-safe, zero fills, razor crisp)
+  if (layoutStyle === 'monochrome_ink_saver') {
+    return `
+      <header class="universal-pdf-header" style="padding: ${paddingY} 0 8px 0; margin-bottom: 12px; border-top: 2px solid #0f172a; border-bottom: 1px solid #0f172a; font-family: ${fontStack}; background: #ffffff; color: #0f172a;">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 14px; flex-direction: ${companyPosition === 'right' ? 'row-reverse' : 'row'};">
+          <div style="display: flex; align-items: center; gap: 10px; flex-direction: ${logoFlexDir};">
+            ${logoImgHtml}
+            <div>
+              <div style="font-size: 16px; font-weight: 800; color: #0f172a; text-transform: uppercase; letter-spacing: 0.03em;">${companyName}</div>
+              <div style="font-size: 8.5px; color: #334155; margin-top: 1px;">${factoryAddress}${phone ? ` | ${phone}` : ''}${email ? ` | ${email}` : ''}</div>
+            </div>
+          </div>
+          <div style="text-align: ${docCodePosition === 'left' ? 'left' : 'right'};">
+            <div style="font-size: 12.5px; font-weight: 800; color: #0f172a; text-transform: uppercase;">${docTitle}</div>
+            <div style="font-size: 8.5px; color: #334155; margin-top: 2px; font-family: ui-monospace, monospace;">
+              ${showDocumentMetadata ? `REF: <strong>${docCode}</strong> | DATE: <strong>${docDate}</strong>` : department}
+            </div>
+          </div>
+        </div>
+        ${(showIsoCertification || showConfidentialNotice) ? `
+          <div style="margin-top: 5px; padding-top: 4px; border-top: 1px dotted #94a3b8; display: flex; justify-content: space-between; font-size: 7.5px; color: #334155;">
+            <span>${showIsoCertification ? isoStandardBadge : department}</span>
+            <span style="font-weight: 700;">${showConfidentialNotice ? confidentialNoticeText : ''}</span>
+          </div>` : ''}
+      </header>
+    `;
+  }
+
+  // 7. Layout Style: Executive Centered
   if (layoutStyle === 'executive_centered') {
     return `
-      <header class="universal-pdf-header" style="padding: ${paddingY} 0; border-bottom: 2px solid ${accentColor}; margin-bottom: 14px; text-align: ${companyTextAlign}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+      <header class="universal-pdf-header" style="padding: ${paddingY} 0; border-bottom: 2px solid ${accentColor}; margin-bottom: 14px; text-align: ${companyTextAlign}; font-family: ${fontStack};">
         ${showLogo ? `<div style="margin-bottom: 6px; display: flex; justify-content: ${companyPosition === 'center' ? 'center' : companyPosition === 'right' ? 'flex-end' : 'flex-start'};">${logoImgHtml}</div>` : ''}
         <div style="font-size: 19px; font-weight: 900; color: ${accentColor}; letter-spacing: 0.5px; text-transform: uppercase;">${companyName}</div>
         ${companySubtitle ? `<div style="font-size: 11px; font-weight: 600; color: #475569; margin-top: 2px;">${companySubtitle}</div>` : ''}
@@ -976,11 +1220,11 @@ export function renderPdfHeaderHtml(
     `;
   }
 
-  // 2. Layout Style: Classic Bordered Factory
+  // 8. Layout Style: Classic Bordered Factory
   if (layoutStyle === 'classic_bordered') {
     const isCompanyCenter = companyPosition === 'center';
     return `
-      <header class="universal-pdf-header" style="padding: ${paddingY}; border: 2px solid ${accentColor}; border-radius: 6px; margin-bottom: 14px; background: #ffffff; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+      <header class="universal-pdf-header" style="padding: ${paddingY}; border: 2px solid ${accentColor}; border-radius: 6px; margin-bottom: 14px; background: #ffffff; font-family: ${fontStack};">
         <div style="display: flex; justify-content: ${isCompanyCenter ? 'center' : 'space-between'}; align-items: center; flex-direction: ${companyPosition === 'right' ? 'row-reverse' : 'row'}; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 8px;">
           <div style="display: flex; align-items: center; gap: 12px; ${logoFlexDir === 'row-reverse' ? 'flex-direction: row-reverse;' : ''}">
             ${logoImgHtml}
@@ -1009,11 +1253,11 @@ export function renderPdfHeaderHtml(
     `;
   }
 
-  // 3. Layout Style: Ribbon Accent Top
+  // 9. Layout Style: Ribbon Accent Top
   if (layoutStyle === 'ribbon_accent') {
     const isCompanyCenter = companyPosition === 'center';
     return `
-      <header class="universal-pdf-header" style="margin-bottom: 14px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+      <header class="universal-pdf-header" style="margin-bottom: 14px; font-family: ${fontStack};">
         <div style="height: 5px; background: linear-gradient(90deg, ${accentColor} 0%, ${secondaryColor} 100%); border-radius: 2px;"></div>
         <div style="padding: ${paddingY} 0; display: flex; ${isCompanyCenter ? 'flex-direction: column; align-items: center; text-align: center; gap: 8px;' : `justify-content: space-between; align-items: flex-start; flex-direction: ${companyPosition === 'right' ? 'row-reverse' : 'row'};`} border-bottom: 1px solid #cbd5e1;">
           <div style="display: flex; align-items: ${companyAlignItems}; gap: 12px; flex-direction: ${logoFlexDir}; text-align: ${companyTextAlign}; ${isCompanyCenter ? 'width: 100%; justify-content: center;' : ''}">
@@ -1037,10 +1281,10 @@ export function renderPdfHeaderHtml(
     `;
   }
 
-  // 4. Layout Style: Compact Clean (for multi-page floor sheets)
+  // 10. Layout Style: Compact Clean (for multi-page floor sheets)
   if (layoutStyle === 'compact_clean') {
     return `
-      <header class="universal-pdf-header" style="padding: 6px 0; border-bottom: 1.5px solid #0f172a; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; flex-direction: ${companyPosition === 'right' ? 'row-reverse' : 'row'}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+      <header class="universal-pdf-header" style="padding: 6px 0; border-bottom: 1.5px solid #0f172a; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; flex-direction: ${companyPosition === 'right' ? 'row-reverse' : 'row'}; font-family: ${fontStack};">
         <div style="display: flex; align-items: center; gap: 8px; ${logoFlexDir === 'row-reverse' ? 'flex-direction: row-reverse;' : ''}">
           ${logoImgHtml}
           <div style="text-align: ${companyTextAlign};">
@@ -1056,10 +1300,10 @@ export function renderPdfHeaderHtml(
     `;
   }
 
-  // 5. Default: Modern Split (Default standard high-impact split header)
+  // 11. Default: Modern Split (Default standard high-impact split header)
   const isCompanyCenter = companyPosition === 'center';
   return `
-    <header class="universal-pdf-header" style="padding: ${paddingY} 0; border-bottom: 2.5px solid ${accentColor}; margin-bottom: 14px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+    <header class="universal-pdf-header" style="padding: ${paddingY} 0; border-bottom: 2.5px solid ${accentColor}; margin-bottom: 14px; font-family: ${fontStack};">
       <div style="display: flex; ${isCompanyCenter ? 'flex-direction: column; align-items: center; text-align: center; gap: 8px;' : `justify-content: space-between; align-items: flex-start; flex-direction: ${companyPosition === 'right' ? 'row-reverse' : 'row'};`}">
         <!-- Logo & Company Identity -->
         <div style="display: flex; align-items: ${companyAlignItems}; gap: 14px; flex-direction: ${logoFlexDir}; text-align: ${companyTextAlign}; ${isCompanyCenter ? 'width: 100%; justify-content: center;' : 'max-width: 58%;'}">

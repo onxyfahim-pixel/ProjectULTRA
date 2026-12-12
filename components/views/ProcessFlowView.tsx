@@ -29,6 +29,7 @@ import { ProcessFlowBuilderPage } from '../modules/process-flow/ProcessFlowBuild
 import { ProcessFlowSingleExportModal } from '../modules/process-flow/ProcessFlowSingleExportModal';
 import { ProcessFlowExportModal } from '../modules/process-flow/ProcessFlowExportModal';
 import { DeleteProcessFlowModal } from '../modules/process-flow/DeleteProcessFlowModal';
+import { ModuleHeader } from '@/components/ui/ModuleHeader';
 import { useModulePermission } from '@/hooks/use-module-permission';
 import {
   trackEntityCreate,
@@ -213,82 +214,41 @@ export function ProcessFlowView() {
         />
       ) : (
         <>
-      {/* TOP HEADER: Clean, Restructured Navigation Bar */}
-      <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
-              ISO 9001:2026 Clause 8.1
-            </span>
-            <span className="text-xs text-slate-400">•</span>
-            <span className="text-xs font-semibold text-slate-500">
-              {flows.length} Flowcharts Registered
-            </span>
+      {/* Clean Universal Module Header */}
+      <ModuleHeader
+        title="Process Flow Studio"
+        activeView={activeTab}
+        onViewChange={(tab) => setActiveTab(tab as 'tree' | 'register')}
+        customTabs={[
+          { id: 'tree', label: 'Visual Tree' },
+          { id: 'register', label: 'Flow Register', count: flows.length },
+        ]}
+        actions={
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+            {canExport && (
+              <button
+                type="button"
+                onClick={() => setIsGlobalExportOpen(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-200 text-xs font-semibold transition-colors border border-slate-200/90 dark:border-slate-700 cursor-pointer shrink-0"
+                title="Export Register (PDF / Excel / CSV)"
+              >
+                <FileDown className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                <span>Export</span>
+              </button>
+            )}
+            {canCreate && (
+              <button
+                type="button"
+                onClick={() => setBuilderState({ mode: 'create' })}
+                className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors shadow-2xs cursor-pointer shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>New Flowchart</span>
+              </button>
+            )}
           </div>
-          <h1 className="text-xl font-extrabold text-slate-900 tracking-tight mt-0.5">
-            Process Flow Studio
-          </h1>
-          <p className="text-xs text-slate-500">
-            Interactive visual flowcharts, quality gates, and decision trees on a clean white canvas.
-          </p>
-        </div>
-
-        {/* Action Controls & Primary Tab Switcher */}
-        <div className="flex items-center gap-3 flex-wrap">
-          {/* Main 2-View Switcher: Visual Tree vs Directory */}
-          <div className="flex items-center bg-slate-100 p-1 rounded-2xl border border-slate-200 text-xs font-bold">
-            <button
-              type="button"
-              onClick={() => setActiveTab('tree')}
-              className={`flex items-center gap-1.5 px-4 py-2 rounded-xl transition-all cursor-pointer ${
-                activeTab === 'tree'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Network className="w-4 h-4" />
-              <span>Visual Flowchart Tree</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('register')}
-              className={`flex items-center gap-1.5 px-4 py-2 rounded-xl transition-all cursor-pointer ${
-                activeTab === 'register'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <ListOrdered className="w-4 h-4" />
-              <span>Flow Register Directory</span>
-            </button>
-          </div>
-
-          {/* Create New Flowchart Button */}
-          {canCreate && (
-            <button
-              type="button"
-              onClick={() => setBuilderState({ mode: 'create' })}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-xs hover:shadow cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>New Flowchart</span>
-            </button>
-          )}
-
-          {/* Export Register Button */}
-          {canExport && (
-            <button
-              type="button"
-              onClick={() => setIsGlobalExportOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors border border-slate-200 cursor-pointer"
-              title="Export Register (PDF / Excel / CSV)"
-            >
-              <FileDown className="w-4 h-4 text-slate-600" />
-              <span className="hidden sm:inline">Export</span>
-            </button>
-          )}
-        </div>
-      </div>
+        }
+      />
 
       {/* ========================================================================= */}
       {/* VIEW 1: VISUAL FLOWCHART STUDIO (INTERACTIVE TREE ON WHITE CANVAS)        */}

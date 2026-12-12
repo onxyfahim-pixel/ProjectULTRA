@@ -114,6 +114,12 @@ const PDF_COLOR_PRESETS = [
 ];
 
 const PDF_LAYOUT_OPTIONS: { id: PdfHeaderSettings['layoutStyle']; name: string; desc: string }[] = [
+  { id: 'swiss_minimal', name: 'Swiss Minimalist', desc: 'Ultra-clean hairline typography with zero clutter' },
+  { id: 'iso_control_grid', name: 'ISO Control Grid', desc: 'Structured ISO 9001 3-column controlled doc table' },
+  { id: 'buyer_dossier_clean', name: 'Buyer Audit Dossier', desc: 'Soft tint card + crisp white metadata block' },
+  { id: 'left_accent_stripe', name: 'Minimal Left Accent', desc: 'Pure white with 4px left brand stripe & pill' },
+  { id: 'editorial_letterhead', name: 'Editorial Letterhead', desc: 'Boardroom double-rule serif letterhead' },
+  { id: 'monochrome_ink_saver', name: 'Monochrome Ink-Saver', desc: 'Pure B&W laser-print friendly zero-fill layout' },
   { id: 'modern_split', name: 'Modern Split', desc: 'Logo & factory info left, doc code & QR right' },
   { id: 'classic_bordered', name: 'Classic Framed', desc: 'Formal bordered factory inspection header' },
   { id: 'executive_centered', name: 'Executive Centered', desc: 'Centered header crest for buyer reports' },

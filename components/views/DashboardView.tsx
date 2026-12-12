@@ -46,11 +46,11 @@ import {
   calculateRecordTargetQty,
   getProductionRecords,
 } from '@/lib/db/production-records-store';
-import { DashboardOnboardingChecklist } from './DashboardOnboardingChecklist';
 import {
   getDashboardDesignTheme,
   STRIPE_OVERLAY_STYLE,
 } from '@/lib/utils/dashboard-design-presets';
+import { DashboardTemplateLayouts } from '@/components/modules/dashboard/DashboardTemplateLayouts';
 
 export type TimeRangeOption =
   | 'all'
@@ -1691,25 +1691,9 @@ export function DashboardView({
   const kpiTeal = dashTheme.getKpiCard('teal');
   const kpiAmber = dashTheme.getKpiCard('amber');
   const isSolidKpi = appearance.dashboardCardStyle === 'solid_gradient';
+  const isClassicTemplate = dashTheme.template === 'classic_executive';
 
-  return (
-    <div
-      data-dashboard-template={dashTheme.template}
-      data-dashboard-cards={dashTheme.cardStyle}
-      data-dashboard-charts={dashTheme.chartStyle}
-      className={`${appearance.pageBgColor ? 'bg-transparent' : dashTheme.canvasBg
-        } w-full lg:h-full lg:min-h-0 flex flex-col gap-2.5 ${dashTheme.radiusClass} animate-in fade-in duration-200`}
-    >
-      <DashboardOnboardingChecklist
-        ordersCount={liveBuyerOrders.length}
-        inventoryCount={inventory.length}
-        inspectionsCount={inspections.length}
-        onNavigateTab={onNavigateTab}
-        can={can}
-        isSuperAdmin={Boolean(user?.isSuperAdmin)}
-      />
-
-      {/* COMPACT SINGLE-LINE DATE FILTER BAR */}
+  const dateFilterBar = (
       <div className={dashTheme.filterBarClass}>
         <div className="flex items-center gap-1.5 shrink-0">
           <Calendar className="w-3.5 h-3.5 text-blue-600 shrink-0" />
@@ -1783,9 +1767,9 @@ export function DashboardView({
           )}
         </div>
       </div>
+  );
 
-      {/* ROW 1: 5 EXECUTIVE KPI CARDS (DYNAMICALLY STYLED BY APPEARANCE TEMPLATE) */}
-      <div className="shrink-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+  const kpiCardOrders = (
         <button
           type="button"
           onClick={() => onNavigateTab('buyer_order')}
@@ -1821,8 +1805,9 @@ export function DashboardView({
             </div>
           </div>
         </button>
+  );
 
-        {/* Card 2: Total Sewing Quantity, Target, Efficiency, DHU & Reject */}
+  const kpiCardSewing = (
         <button
           type="button"
           onClick={() => onNavigateTab('production')}
@@ -1895,8 +1880,9 @@ export function DashboardView({
             </div>
           </div>
         </button>
+  );
 
-        {/* Card 3: Total Finishing Quantity, Target, Efficiency, DHU & Reject */}
+  const kpiCardFinishing = (
         <button
           type="button"
           onClick={() => onNavigateTab('production')}
@@ -1969,8 +1955,9 @@ export function DashboardView({
             </div>
           </div>
         </button>
+  );
 
-        {/* Card 4: Final Inspection Quantity, Pass, Recheck & Fail Quantity */}
+  const kpiCardInspection = (
         <button
           type="button"
           onClick={() => onNavigateTab('inspections')}
@@ -2012,8 +1999,9 @@ export function DashboardView({
             </div>
           </div>
         </button>
+  );
 
-        {/* Card 5: Audit Pass Rate */}
+  const kpiCardAudit = (
         <button
           type="button"
           onClick={() => onNavigateTab('audit')}
@@ -2042,11 +2030,10 @@ export function DashboardView({
             <MiniSparkline values={auditMetrics.sparkline} strokeColor={kpiAmber.sparkStroke} fillId="spark-audit" />
           </div>
         </button>
-      </div>
+  );
 
-      {/* ROW 3: EXPANDED HOURLY GROUPED BAR CHART + ALERTS */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 lg:flex-[1.25] lg:min-h-0">
-        <div className={`lg:col-span-9 ${dashTheme.panelClass} p-3.5 flex flex-col lg:h-full lg:min-h-0`}>
+  const hourlyProductionPanel = (
+        <div className={`${isClassicTemplate ? 'lg:col-span-9 ' : 'w-full flex-1 '}${dashTheme.panelClass} p-3.5 flex flex-col lg:h-full lg:min-h-0`}>
           {/* Unified Single-Line Header + Inline Filters + Legend */}
           <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 mb-2">
             <div className="flex items-center gap-2 min-w-0">
@@ -2298,8 +2285,10 @@ export function DashboardView({
             );
           })()}
         </div>
+  );
 
-        <div className={`lg:col-span-3 ${dashTheme.panelClass} p-3.5 flex flex-col lg:h-full lg:min-h-0`}>
+  const alertsPanel = (
+        <div className={`${isClassicTemplate ? 'lg:col-span-3 ' : 'w-full flex-1 '}${dashTheme.panelClass} p-3.5 flex flex-col lg:h-full lg:min-h-0`}>
           <div className="shrink-0 flex items-center justify-between gap-2 mb-2">
             <div className="flex items-center gap-2">
               <Bell className="w-4 h-4 text-rose-500" />
@@ -2370,11 +2359,10 @@ export function DashboardView({
             )}
           </div>
         </div>
-      </div>
+  );
 
-      {/* ROW 4: TOP 5 DEFECTS + QUALITY TREND + AUDIT SUMMARY + QUICK ACTIONS */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-2.5 lg:flex-1 lg:min-h-0">
-        <div className={`lg:col-span-4 ${dashTheme.panelClass} p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0 overflow-hidden`}>
+  const top5DefectsPanel = (
+        <div className={`${isClassicTemplate ? 'lg:col-span-4 ' : 'w-full flex-1 '}${dashTheme.panelClass} p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0 overflow-hidden`}>
           <div className="shrink-0 flex items-center justify-between gap-2 mb-2">
             <div className="flex items-center gap-2 min-w-0">
               <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
@@ -2458,8 +2446,10 @@ export function DashboardView({
             </span>
           </div>
         </div>
+  );
 
-        <div className={`lg:col-span-3 ${dashTheme.panelClass} p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0`}>
+  const qualityTrendPanel = (
+        <div className={`${isClassicTemplate ? 'lg:col-span-3 ' : 'w-full flex-1 '}${dashTheme.panelClass} p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0`}>
           <div className="shrink-0 flex items-center justify-between gap-2 mb-1">
             <div className="flex items-center gap-1.5 min-w-0">
               <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -2659,10 +2649,12 @@ export function DashboardView({
             )}
           </div>
         </div>
+  );
 
+  const auditSummaryPanel = (
         <div
           onClick={() => onNavigateTab('audit')}
-          className={`lg:col-span-3 ${dashTheme.panelClass} p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0 hover:border-blue-300 dark:hover:border-blue-800 transition-colors cursor-pointer`}
+          className={`${isClassicTemplate ? 'lg:col-span-3 ' : 'w-full flex-1 '}${dashTheme.panelClass} p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0 hover:border-blue-300 dark:hover:border-blue-800 transition-colors cursor-pointer`}
         >
           <div className="shrink-0 flex items-center justify-between gap-2 mb-1.5">
             <div className="flex items-center gap-2">
@@ -2765,8 +2757,10 @@ export function DashboardView({
             </div>
           </div>
         </div>
+  );
 
-        <div className={`lg:col-span-2 ${dashTheme.panelClass} p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0 overflow-hidden`}>
+  const quickActionsPanel = (
+        <div className={`${isClassicTemplate ? 'lg:col-span-2 ' : 'w-full flex-1 '}${dashTheme.panelClass} p-3.5 flex flex-col justify-between lg:h-full lg:min-h-0 overflow-hidden`}>
           <div className="shrink-0 flex items-center gap-1.5 mb-2">
             <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
             <h2 className={`text-xs sm:text-sm font-extrabold ${dashTheme.panelTitleClass}`}>Quick Actions</h2>
@@ -2810,13 +2804,12 @@ export function DashboardView({
             </button>
           </div>
         </div>
-      </div>
+  );
 
-      {/* ROW 5: KEY INSIGHTS + FACTORY KPIS (FROM KPI MODULE) + TOGETHER FOR EXCELLENCE BANNER */}
-      <div className="shrink-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+  const keyInsightsKpiPanel = (
         <div
           onClick={() => onNavigateTab('kpi_management')}
-          className={`lg:col-span-7 ${dashTheme.panelClass} hover:border-blue-300 dark:hover:border-blue-800 px-4 py-2.5 grid grid-cols-1 md:grid-cols-12 gap-3 items-center transition-colors cursor-pointer`}
+          className={`${isClassicTemplate ? 'lg:col-span-7 ' : 'w-full '}${dashTheme.panelClass} hover:border-blue-300 dark:hover:border-blue-800 px-4 py-2.5 grid grid-cols-1 md:grid-cols-12 gap-3 items-center transition-colors cursor-pointer`}
         >
           <div className="md:col-span-6 space-y-1">
             <div className="flex items-center justify-between gap-2">
@@ -2899,7 +2892,9 @@ export function DashboardView({
             )}
           </div>
         </div>
+  );
 
+  const excellenceBanner = (
         <div className={dashTheme.heroBannerClass}>
           <div className="relative z-10 flex items-center gap-3 px-4 py-2 max-w-[72%]">
             <div className="w-9 h-9 rounded-xl bg-amber-400/20 border border-amber-300/35 flex items-center justify-center shrink-0 shadow-inner">
@@ -2922,7 +2917,75 @@ export function DashboardView({
             <FactorySkylineArt variant="banner" />
           </div>
         </div>
-      </div>
+  );
+
+  return (
+    <div
+      data-dashboard-template={dashTheme.template}
+      data-dashboard-cards={dashTheme.cardStyle}
+      data-dashboard-charts={dashTheme.chartStyle}
+      className={`${appearance.pageBgColor ? 'bg-transparent' : dashTheme.canvasBg
+        } w-full ${isClassicTemplate ? 'lg:h-full lg:min-h-0' : ''} flex flex-col gap-2.5 ${dashTheme.radiusClass} animate-in fade-in duration-200`}
+    >
+      {isClassicTemplate ? (
+        <>
+          {dateFilterBar}
+
+          {/* ROW 1: 5 EXECUTIVE KPI CARDS */}
+          <div className="shrink-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+            {kpiCardOrders}
+            {kpiCardSewing}
+            {kpiCardFinishing}
+            {kpiCardInspection}
+            {kpiCardAudit}
+          </div>
+
+          {/* ROW 3: EXPANDED HOURLY GROUPED BAR CHART + ALERTS */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 lg:flex-[1.25] lg:min-h-0">
+            {hourlyProductionPanel}
+            {alertsPanel}
+          </div>
+
+          {/* ROW 4: TOP 5 DEFECTS + QUALITY TREND + AUDIT SUMMARY + QUICK ACTIONS */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-2.5 lg:flex-1 lg:min-h-0">
+            {top5DefectsPanel}
+            {qualityTrendPanel}
+            {auditSummaryPanel}
+            {quickActionsPanel}
+          </div>
+
+          {/* ROW 5: KEY INSIGHTS + FACTORY KPIS + TOGETHER FOR EXCELLENCE BANNER */}
+          <div className="shrink-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+            {keyInsightsKpiPanel}
+            {excellenceBanner}
+          </div>
+        </>
+      ) : (
+        <DashboardTemplateLayouts
+          dashTheme={dashTheme}
+          onNavigateTab={onNavigateTab}
+          buyerOrderMetrics={buyerOrderMetrics}
+          sewingSummary={sewingSummary}
+          finishingSummary={finishingSummary}
+          inspectionMetrics={inspectionMetrics}
+          auditMetrics={auditMetrics}
+          dateFilterBar={dateFilterBar}
+          kpiCardOrders={kpiCardOrders}
+          kpiCardSewing={kpiCardSewing}
+          kpiCardFinishing={kpiCardFinishing}
+          kpiCardInspection={kpiCardInspection}
+          kpiCardAudit={kpiCardAudit}
+          hourlyProductionPanel={hourlyProductionPanel}
+          alertsPanel={alertsPanel}
+          top5DefectsPanel={top5DefectsPanel}
+          qualityTrendPanel={qualityTrendPanel}
+          auditSummaryPanel={auditSummaryPanel}
+          quickActionsPanel={quickActionsPanel}
+          keyInsightsKpiPanel={keyInsightsKpiPanel}
+          excellenceBanner={excellenceBanner}
+          skylineArt={<FactorySkylineArt variant="banner" />}
+        />
+      )}
     </div>
   );
 }

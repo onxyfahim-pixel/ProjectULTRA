@@ -59,6 +59,7 @@ import {
 import { DEMO_USERS } from '../lib/auth/jwt';
 import { STANDARD_11_CHECKING_POINTS } from '../lib/db/machine-maintenance-mock-data';
 import { getDefaultSectionTargets } from '../lib/utils/section-target-utils';
+import { resolveInspectionSizeBreakdown } from '../components/modules/inspection/inspection-size-utils';
 
 const SNAPSHOT_PATH = path.join(process.cwd(), 'lib', 'db', 'demo-seed-snapshot.json');
 const LOCAL_STORE_PATH = path.join(process.cwd(), 'data', 'erp-central-store.json');
@@ -589,6 +590,39 @@ function main() {
     if (stageOverrides[ord.orderNumber]) {
       ord.status = stageOverrides[ord.orderNumber];
     }
+    // Reconcile colorSizeBreakdown sums to match ord.orderQuantity 1:1
+    if (Array.isArray(ord.colorSizeBreakdown) && ord.colorSizeBreakdown.length > 0 && ord.orderQuantity > 0) {
+      const currentTotal = ord.colorSizeBreakdown.reduce((sum, c) => {
+        const sSum = (c.sizeBreakdown || []).reduce((a, b) => a + (Number(b.quantity) || 0), 0);
+        return sum + (sSum || Number(c.totalQuantity) || 0);
+      }, 0);
+      if (currentTotal > 0 && currentTotal !== ord.orderQuantity) {
+        const scale = ord.orderQuantity / currentTotal;
+        let allocated = 0;
+        const cloned = ord.colorSizeBreakdown.map((c) => ({
+          ...c,
+          sizeBreakdown: (c.sizeBreakdown || []).map((sr) => ({ ...sr })),
+        }));
+        const allCells: Array<{ cIdx: number; sIdx: number; val: number }> = [];
+        cloned.forEach((c, cIdx) => {
+          c.sizeBreakdown.forEach((sr, sIdx) => {
+            allCells.push({ cIdx, sIdx, val: Number(sr.quantity) || 0 });
+          });
+        });
+        allCells.forEach((cell, idx) => {
+          const nextVal =
+            idx === allCells.length - 1
+              ? Math.max(0, ord.orderQuantity - allocated)
+              : Math.round(cell.val * scale);
+          allocated += nextVal;
+          cloned[cell.cIdx].sizeBreakdown[cell.sIdx].quantity = nextVal;
+        });
+        cloned.forEach((c) => {
+          c.totalQuantity = c.sizeBreakdown.reduce((a, b) => a + (Number(b.quantity) || 0), 0);
+        });
+        ord.colorSizeBreakdown = cloned;
+      }
+    }
   }
 
   // Ensure at least 6 orders are in active selectable stages (PLANNED/CUTTING/SEWING/PACKING/READY_AUDIT)
@@ -1090,6 +1124,11 @@ function main() {
   // NOTE: Keep most new inspections INLINE / END_LINE / PRE_FINAL so active Buyer Orders remain selectable for Final Inspection!
   const existingInsp: InspectionRecord[] = Array.isArray(rawSnap.inspections)
     ? rawSnap.inspections
+        .filter((insp: InspectionRecord) => !String(insp.id || '').startsWith('insp-demo-'))
+        .map((insp: InspectionRecord) => ({
+          ...insp,
+          sizeBreakdown: resolveInspectionSizeBreakdown(insp, buyerOrders),
+        }))
     : [];
   const inspTemplate = existingInsp[0];
   const inspections: InspectionRecord[] = [...existingInsp];
@@ -1127,9 +1166,17 @@ function main() {
     const isHold = cfg.status === 'CONDITIONAL_PASS';
     const major = isFail ? 8 : isHold ? 4 : i % 3;
     const minor = isFail ? 9 : 3 + (i % 4);
-    const sampleSize = cfg.type === 'FINAL' || cfg.type === 'PRE_FINAL' ? 200 : 80;
+    const lotQty = cfg.type === 'FINAL' ? ord.orderQuantity : Math.round(ord.orderQuantity * 0.5);
+    const sampleSize =
+      cfg.type === 'FINAL'
+        ? lotQty > 10000
+          ? 315
+          : 200
+        : cfg.type === 'PRE_FINAL'
+        ? 200
+        : 80;
 
-    inspections.push({
+    const draftInsp: InspectionRecord = {
       ...(inspTemplate || {}),
       id: `insp-demo-${seq}`,
       inspectionCode: `INSP-2026-${String(400 + seq)}`,
@@ -1144,14 +1191,15 @@ function main() {
       stage: cfg.stage,
       sampleSize,
       orderQuantity: ord.orderQuantity,
-      lotQuantity: Math.round(ord.orderQuantity * 0.5),
-      aqlCodeLetter: sampleSize >= 200 ? 'L' : 'J',
-      maxAllowedMajor: sampleSize >= 200 ? 10 : 5,
-      majorRejectionPoint: sampleSize >= 200 ? 11 : 6,
-      maxAllowedMinor: sampleSize >= 200 ? 14 : 7,
-      minorRejectionPoint: sampleSize >= 200 ? 15 : 8,
+      lotQuantity: lotQty,
+      sizeBreakdown: [],
+      aqlCodeLetter: sampleSize >= 315 ? 'M' : sampleSize >= 200 ? 'L' : 'J',
+      maxAllowedMajor: sampleSize >= 315 ? 14 : sampleSize >= 200 ? 10 : 5,
+      majorRejectionPoint: sampleSize >= 315 ? 15 : sampleSize >= 200 ? 11 : 6,
+      maxAllowedMinor: sampleSize >= 315 ? 21 : sampleSize >= 200 ? 14 : 7,
+      minorRejectionPoint: sampleSize >= 315 ? 22 : sampleSize >= 200 ? 15 : 8,
       maxAllowedCritical: 0,
-      cartonCount: Math.max(10, Math.round(ord.orderQuantity / 48)),
+      cartonCount: Math.max(10, Math.round(lotQty / 48)),
       packedPercent: cfg.type === 'FINAL' ? 100 : 85,
       aqlLevel: '2.5 / 4.0',
       passCount: sampleSize - major - minor,
@@ -1186,6 +1234,10 @@ function main() {
             },
           ]
         : [],
+    };
+    inspections.push({
+      ...draftInsp,
+      sizeBreakdown: resolveInspectionSizeBreakdown(draftInsp, buyerOrders),
     });
   }
 
