@@ -25,6 +25,7 @@ import {
 import { LabTestRecord, LabTestType, BuyerOrder } from '@/lib/types/modules';
 import { InventoryItem } from '@/lib/types/erp';
 import { getClientAuthHeaders } from '@/lib/auth/client-auth';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 
 interface TestEntryPageProps {
   mode?: 'add' | 'edit';
@@ -267,6 +268,7 @@ export function TestEntryPage({
   };
 
   return (
+    <EntryPageStickyGuard onSafeExit={onCancel}>
     <form onSubmit={handleSubmit} className="space-y-6 animate-in fade-in duration-200 pb-12">
       {/* TOP HEADER - Matching Buyer & Order Module */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
@@ -813,5 +815,6 @@ export function TestEntryPage({
         </button>
       </div>
     </form>
+    </EntryPageStickyGuard>
   );
 }

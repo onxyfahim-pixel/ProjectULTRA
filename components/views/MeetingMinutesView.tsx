@@ -144,8 +144,8 @@ export function MeetingMinutesView() {
     trackEntityCreate('MeetingMinutes', duplicated.id, duplicated.meetingCode, duplicated, {
       userName: duplicated.chairperson || 'Meeting Secretary',
       userRole: 'QA_MANAGER',
-      moduleName: 'Meeting Minutes',
-      summary: `Duplicated meeting minutes ${duplicated.meetingCode} (${duplicated.title})`,
+      moduleName: 'MRM',
+      summary: `Duplicated MRM ${duplicated.meetingCode} (${duplicated.title})`,
     });
     showToast(`Created duplicate template ${duplicated.meetingCode}`);
   };
@@ -157,8 +157,8 @@ export function MeetingMinutesView() {
       trackEntityDelete('MeetingMinutes', m.id, m.meetingCode, m, {
         userName: m.chairperson || 'Meeting Secretary',
         userRole: 'QA_MANAGER',
-        moduleName: 'Meeting Minutes',
-        summary: `Deleted meeting minutes ${m.meetingCode} (${m.title})`,
+        moduleName: 'MRM',
+        summary: `Deleted MRM ${m.meetingCode} (${m.title})`,
       });
     }
     const updated = meetings.filter((m) => !idsToDelete.has(m.id));
@@ -179,8 +179,8 @@ export function MeetingMinutesView() {
       trackEntityUpdate('MeetingMinutes', updatedMeeting.id, updatedMeeting.meetingCode, existing, updatedMeeting, {
         userName: updatedMeeting.chairperson || 'Meeting Secretary',
         userRole: 'QA_MANAGER',
-        moduleName: 'Meeting Minutes',
-        summary: `Updated meeting minutes ${updatedMeeting.meetingCode} (${updatedMeeting.title})`,
+        moduleName: 'MRM',
+        summary: `Updated MRM ${updatedMeeting.meetingCode} (${updatedMeeting.title})`,
       });
     }
   };
@@ -431,7 +431,7 @@ export function MeetingMinutesView() {
       },
     }] : []),
     ...(canExport ? [{
-      label: 'Export MOM Register',
+      label: 'Export MRM Register',
       icon: <FileDown className="w-4 h-4" />,
       onClick: (selected: MeetingMinutesItem[]) => {
         setSelectedMeetingsForExport(selected);
@@ -473,7 +473,7 @@ export function MeetingMinutesView() {
       {subView.type !== 'details' && (
         <ModuleHeader
           id="meeting-minutes-module"
-          title="Meeting Minutes"
+          title="MRM"
           activeView={subView.type !== 'none' ? 'list' : viewMode}
           onViewChange={(mode) => {
             setSubView({ type: 'none' });
@@ -481,7 +481,7 @@ export function MeetingMinutesView() {
           }}
           customTabs={[
             { id: 'summary', label: 'Summary' },
-            { id: 'list', label: 'Meeting Minutes', count: meetings.length },
+            { id: 'list', label: 'MRM Register', count: meetings.length },
             { id: 'actions', label: 'Action Tracker', count: pendingActions },
           ]}
           actions={
@@ -494,7 +494,7 @@ export function MeetingMinutesView() {
                     setIsGlobalExportModalOpen(true);
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition-colors shadow-2xs cursor-pointer"
-                  title="Export Meeting Minutes Master Register"
+                  title="Export MRM Master Register"
                 >
                   <FileDown className="w-3.5 h-3.5 text-teal-600" />
                   <span className="hidden sm:inline">Export Register</span>
@@ -507,7 +507,7 @@ export function MeetingMinutesView() {
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-teal-600 hover:bg-teal-700 text-white transition-colors shadow-xs cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>New Minutes</span>
+                  <span>New MRM</span>
                 </button>
               )}
             </div>
@@ -542,11 +542,11 @@ export function MeetingMinutesView() {
             trackEntityCreate('MeetingMinutes', newMeeting.id, newMeeting.meetingCode, newMeeting, {
               userName: newMeeting.chairperson || 'Meeting Secretary',
               userRole: 'QA_MANAGER',
-              moduleName: 'Meeting Minutes',
-              summary: `Created meeting minutes ${newMeeting.meetingCode} (${newMeeting.title})`,
+              moduleName: 'MRM',
+              summary: `Created MRM ${newMeeting.meetingCode} (${newMeeting.title})`,
             });
             setSubView({ type: 'details', meeting: newMeeting });
-            showToast(`Created meeting minutes ${newMeeting.meetingCode}`);
+            showToast(`Created MRM ${newMeeting.meetingCode}`);
           }}
           onCancel={() => setSubView({ type: 'none' })}
           showToast={showToast}
@@ -557,7 +557,7 @@ export function MeetingMinutesView() {
           onSave={(updatedMeeting) => {
             handleUpdateMeeting(updatedMeeting);
             setSubView({ type: 'details', meeting: updatedMeeting });
-            showToast(`Updated meeting minutes ${updatedMeeting.meetingCode}`);
+            showToast(`Updated MRM ${updatedMeeting.meetingCode}`);
           }}
           onCancel={() => setSubView({ type: 'details', meeting: subView.meeting })}
           showToast={showToast}
@@ -685,7 +685,7 @@ export function MeetingMinutesView() {
               </div>
 
               <SwitchToListBanner
-                label="Open Complete QA Meeting Minutes Register &amp; Action Tracker"
+                label="Open Complete MRM Register &amp; Action Tracker"
                 recordCount={meetings.length}
                 onSwitchToList={() => setViewMode('list')}
               />
@@ -696,6 +696,7 @@ export function MeetingMinutesView() {
           {viewMode === 'list' && (
             <div className="space-y-4 animate-in fade-in duration-200">
               <DataTable
+                hideExport
                 id="meeting-minutes-table"
                 data={filteredMeetings}
                 columns={columns}
@@ -764,7 +765,7 @@ export function MeetingMinutesView() {
                       className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors shadow-xs cursor-pointer shrink-0"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>Add Minutes</span>
+                      <span>Add MRM</span>
                     </button>
                   ) : undefined
                 }

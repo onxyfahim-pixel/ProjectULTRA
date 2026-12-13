@@ -34,6 +34,7 @@ import {
   DefectDefinition,
 } from '@/lib/types/modules';
 import { getClientAuthHeaders } from '@/lib/auth/client-auth';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 
 interface RcaEntryPageProps {
   mode: 'create' | 'edit';
@@ -426,6 +427,7 @@ export function RcaEntryPage({
   const isFishboneActive = appliedMethods.includes('FISHBONE');
 
   return (
+    <EntryPageStickyGuard onSafeExit={onBack}>
     <form onSubmit={handleSubmit} className="space-y-6 animate-in fade-in duration-200">
       {/* Top Header & Action Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200">
@@ -1215,5 +1217,6 @@ export function RcaEntryPage({
         </button>
       </div>
     </form>
+    </EntryPageStickyGuard>
   );
 }

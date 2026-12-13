@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { NotificationService } from '@/lib/notifications/notification-service';
 import {
   AlertTriangle,
   DollarSign,
@@ -167,6 +168,14 @@ export function CustomerComplaintView() {
         }
       );
       showToast(`Logged new customer claim ${newComplaint.complaintNumber}`);
+      NotificationService.triggerAlert({
+        alertTypeId: 'customer_claim_alert',
+        title: `Customer Complaint Logged — ${newComplaint.complaintNumber} (${newComplaint.buyerName})`,
+        message: `${newComplaint.severity} buyer claim for ${newComplaint.affectedQuantityPcs || 0} pcs ($${Number(newComplaint.claimAmountUSD || 0).toLocaleString()}).`,
+        module: 'customer_complaint',
+        severity: 'urgent',
+        linkId: newComplaint.id,
+      });
     }
     setIsAddModalOpen(false);
     setComplaintToEdit(null);
@@ -668,6 +677,7 @@ export function CustomerComplaintView() {
           {viewMode === 'list' && (
             <div className="space-y-4 animate-in fade-in duration-200">
               <DataTable
+                hideExport
                 id="customer-complaints-table"
                 data={filteredComplaints}
                 columns={columns}
@@ -991,6 +1001,7 @@ export function CustomerComplaintView() {
               {/* TABLE VIEW RENDERING WITH DATATABLE SORTING & CSV EXPORT */}
               {capaViewType === 'table' && (
                 <DataTable
+                  hideExport
                   id="customer-complaints-capa-table"
                   data={complaints}
                   columns={columns}

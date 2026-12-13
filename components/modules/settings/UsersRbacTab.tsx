@@ -60,6 +60,10 @@ import {
   FileBarChart,
   Sliders,
   Settings,
+  Wrench,
+  Wand2,
+  ChevronsUpDown,
+  ArrowRight,
 } from 'lucide-react';
 import { AppUser, Role } from '@/lib/types/erp';
 import { useErpAuth } from '@/hooks/use-erp-auth';
@@ -67,8 +71,14 @@ import { erpToast, useErpFeedback } from '@/components/ui/ErpFeedbackProvider';
 import {
   RoleDefinition,
   ModulePermission,
+  RbacPermissionAction,
   ERP_MODULE_CATALOG,
   ALL_MODULE_IDS,
+  MODULE_WORKFLOW_META,
+  getSupportedActionsForModule,
+  isActionSupportedForModule,
+  buildModulePermission,
+  sanitizePermissionsForCatalog,
   createFullPermissions,
   createEmptyPermissions,
   DEFAULT_SYSTEM_ROLES,
@@ -81,6 +91,7 @@ const MODULE_ICON_MAP: Record<string, React.ComponentType<{ className?: string }
   sub_supplier: Truck,
   inventory: Inbox,
   customer_complaint: MessageSquareWarning,
+  ppm_meeting: ClipboardList,
   incoming_qc: CheckSquare,
   production: Factory,
   inspections: ClipboardCheck,
@@ -105,11 +116,205 @@ const MODULE_ICON_MAP: Record<string, React.ComponentType<{ className?: string }
   events: CalendarDays,
   communication: Send,
   texpedia: Lightbulb,
+  machine_maintenance: Wrench,
   kpi_management: BarChart3,
   quality_goals: Target,
   report_analysis: FileBarChart,
   settings: Settings,
 };
+
+interface MatrixColumnDef {
+  key: RbacPermissionAction;
+  label: string;
+  shortLabel: string;
+  group: 'core' | 'workflow';
+  defaultTooltip: string;
+  activeBg: string;
+  headerTint?: string;
+}
+
+const MATRIX_COLUMNS: MatrixColumnDef[] = [
+  {
+    key: 'view',
+    label: 'View',
+    shortLabel: 'View',
+    group: 'core',
+    defaultTooltip: 'View module pages and records',
+    activeBg: 'bg-indigo-600 border-indigo-600 text-white shadow-xs shadow-indigo-600/25',
+  },
+  {
+    key: 'create',
+    label: 'Create',
+    shortLabel: 'Create',
+    group: 'core',
+    defaultTooltip: 'Create new records in this module',
+    activeBg: 'bg-indigo-600 border-indigo-600 text-white shadow-xs shadow-indigo-600/25',
+  },
+  {
+    key: 'edit',
+    label: 'Edit',
+    shortLabel: 'Edit',
+    group: 'core',
+    defaultTooltip: 'Edit and update existing records',
+    activeBg: 'bg-indigo-600 border-indigo-600 text-white shadow-xs shadow-indigo-600/25',
+  },
+  {
+    key: 'delete',
+    label: 'Delete',
+    shortLabel: 'Delete',
+    group: 'core',
+    defaultTooltip: 'Delete records from this module',
+    activeBg: 'bg-rose-600 border-rose-600 text-white shadow-xs shadow-rose-600/25',
+  },
+  {
+    key: 'export',
+    label: 'Export',
+    shortLabel: 'Export',
+    group: 'core',
+    defaultTooltip: 'Export records to PDF / Excel',
+    activeBg: 'bg-sky-600 border-sky-600 text-white shadow-xs shadow-sky-600/25',
+  },
+  {
+    key: 'manage',
+    label: 'Manage Tab',
+    shortLabel: 'Manage',
+    group: 'workflow',
+    defaultTooltip: 'Access and configure the module Management tab',
+    activeBg: 'bg-amber-600 border-amber-600 text-white shadow-xs shadow-amber-600/25',
+    headerTint: 'text-amber-700 dark:text-amber-300 bg-amber-50/60 dark:bg-amber-950/30',
+  },
+  {
+    key: 'review',
+    label: 'Review',
+    shortLabel: 'Review',
+    group: 'workflow',
+    defaultTooltip: 'Review and sign off module records',
+    activeBg: 'bg-purple-600 border-purple-600 text-white shadow-xs shadow-purple-600/25',
+    headerTint: 'text-purple-700 dark:text-purple-300 bg-purple-50/60 dark:bg-purple-950/30',
+  },
+  {
+    key: 'approve',
+    label: 'Approve',
+    shortLabel: 'Approve',
+    group: 'workflow',
+    defaultTooltip: 'Final approval authority for module transactions',
+    activeBg: 'bg-emerald-600 border-emerald-600 text-white shadow-xs shadow-emerald-600/25',
+    headerTint: 'text-emerald-700 dark:text-emerald-300 bg-emerald-50/60 dark:bg-emerald-950/30',
+  },
+  {
+    key: 'startInspection',
+    label: 'Start Insp.',
+    shortLabel: 'Inspect',
+    group: 'workflow',
+    defaultTooltip: 'Start Final / Inline AQL Inspections',
+    activeBg: 'bg-blue-600 border-blue-600 text-white shadow-xs shadow-blue-600/25',
+    headerTint: 'text-blue-700 dark:text-blue-300 bg-blue-50/60 dark:bg-blue-950/30',
+  },
+];
+
+const CATEGORY_SHORT_LABELS: Record<string, string> = {
+  'Core Operations': 'Core',
+  'Supply & Orders': 'Supply',
+  'Quality & Inspection': 'Quality',
+  'Compliance & Standards': 'Compliance',
+  'Organization & Factory': 'Organization',
+  'Executive & Analytics': 'Analytics',
+  'System Administration': 'Admin',
+};
+
+function getModuleAccessState(
+  moduleId: string,
+  perm: ModulePermission | undefined,
+  isSuper: boolean
+): 'off' | 'view' | 'partial' | 'full' {
+  if (isSuper) return 'full';
+  const supported = getSupportedActionsForModule(moduleId);
+  if (!perm) return 'off';
+  const enabled = supported.filter((a) => Boolean(perm[a]));
+  if (enabled.length === 0) return 'off';
+  if (enabled.length === supported.length) return 'full';
+  if (enabled.length === 1 && enabled[0] === 'view') return 'view';
+  return 'partial';
+}
+
+function getModuleCapabilityHint(moduleId: string): string | null {
+  if (moduleId === 'dashboard') return 'View only';
+  if (moduleId === 'report_analysis') return 'View & Export only';
+  if (moduleId === 'settings') return 'View & Configure only';
+  return null;
+}
+
+function getActionTooltip(moduleId: string, col: MatrixColumnDef): string {
+  const wf = MODULE_WORKFLOW_META[moduleId];
+  if (col.key === 'manage' && wf?.manageTooltip) return wf.manageTooltip;
+  if (col.key === 'review' && wf?.reviewTooltip) return wf.reviewTooltip;
+  if (col.key === 'approve' && wf?.approveTooltip) return wf.approveTooltip;
+  if (col.key === 'startInspection' && wf?.startInspectionTooltip) return wf.startInspectionTooltip;
+  if (moduleId === 'settings' && col.key === 'edit') {
+    return 'Configure company profile, export templates, backup, and system settings';
+  }
+  return col.defaultTooltip;
+}
+
+function summarizeRolePermissions(role: RoleDefinition) {
+  const isSuper = Boolean(role.isSystemRole || role.id === 'super_admin');
+  let activeModules = 0;
+  let fullModules = 0;
+  let enabledActions = 0;
+  let totalSupportedActions = 0;
+
+  ALL_MODULE_IDS.forEach((modId) => {
+    const supported = getSupportedActionsForModule(modId);
+    totalSupportedActions += supported.length;
+    const perm = role.permissions?.[modId];
+    if (isSuper) {
+      activeModules += 1;
+      fullModules += 1;
+      enabledActions += supported.length;
+      return;
+    }
+    const count = supported.filter((a) => Boolean(perm?.[a])).length;
+    if (count > 0) activeModules += 1;
+    if (count === supported.length) fullModules += 1;
+    enabledActions += count;
+  });
+
+  const specialPowers: Array<{ label: string; tone: 'emerald' | 'purple' | 'indigo' | 'amber' }> = [];
+  if (isSuper || role.permissions?.production?.manage) {
+    specialPowers.push({ label: 'Production Mgmt', tone: 'amber' });
+  }
+  if (isSuper || role.permissions?.audit?.manage) {
+    specialPowers.push({ label: 'Audit Mgmt', tone: 'amber' });
+  }
+  if (isSuper || role.permissions?.inventory?.approve) {
+    specialPowers.push({ label: 'Inventory Approver', tone: 'emerald' });
+  }
+  if (isSuper || role.permissions?.production?.review || role.permissions?.production?.approve) {
+    specialPowers.push({ label: 'Production Sign-Off', tone: 'purple' });
+  }
+  if (isSuper || role.permissions?.buyer_order?.startInspection || role.permissions?.inspections?.startInspection) {
+    specialPowers.push({ label: 'Start Inspection', tone: 'indigo' });
+  }
+  if (!isSuper && (role.permissions?.training?.review || role.permissions?.training?.approve)) {
+    specialPowers.push({ label: 'Training Sign-Off', tone: 'purple' });
+  }
+  if (!isSuper && (role.permissions?.communication?.review || role.permissions?.communication?.approve)) {
+    specialPowers.push({ label: 'Notice Sign-Off', tone: 'purple' });
+  }
+  if (!isSuper && (role.permissions?.texpedia?.review || role.permissions?.texpedia?.approve)) {
+    specialPowers.push({ label: 'Texpedia Verify', tone: 'amber' });
+  }
+
+  return {
+    isSuper,
+    activeModules,
+    fullModules,
+    totalModules: ALL_MODULE_IDS.length,
+    enabledActions,
+    totalSupportedActions,
+    specialPowers,
+  };
+}
 
 export function UsersRbacTab() {
   const { user: currentUser, token, roles, refreshRoles, switchUser, switchRole } = useErpAuth();
@@ -169,7 +374,7 @@ export function UsersRbacTab() {
     permissions: createEmptyPermissions(),
   });
 
-  // Matrix accordion collapse state by category
+  // Matrix accordion collapse & filter state
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
     ERP_MODULE_CATALOG.forEach((cat) => {
@@ -177,6 +382,9 @@ export function UsersRbacTab() {
     });
     return init;
   });
+  const [roleMatrixSearch, setRoleMatrixSearch] = useState('');
+  const [roleMatrixCategoryFilter, setRoleMatrixCategoryFilter] = useState<string>('ALL');
+  const [roleMatrixFilterMode, setRoleMatrixFilterMode] = useState<'all' | 'enabled' | 'workflow'>('all');
 
   // Action notifications
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -276,8 +484,20 @@ export function UsersRbacTab() {
   // -------------------------------------------------------------
   // Role Matrix Actions
   // -------------------------------------------------------------
+  const resetMatrixFilters = () => {
+    setRoleMatrixSearch('');
+    setRoleMatrixCategoryFilter('ALL');
+    setRoleMatrixFilterMode('all');
+    const allOpen: Record<string, boolean> = {};
+    ERP_MODULE_CATALOG.forEach((cat) => {
+      allOpen[cat.category] = true;
+    });
+    setExpandedCategories(allOpen);
+  };
+
   const handleOpenCreateRole = () => {
     setEditingRole(null);
+    resetMatrixFilters();
     setRoleForm({
       id: '',
       name: '',
@@ -290,12 +510,36 @@ export function UsersRbacTab() {
 
   const handleOpenEditRole = (role: RoleDefinition) => {
     setEditingRole(role);
+    resetMatrixFilters();
+    const isSys = Boolean(role.isSystemRole || role.id === 'super_admin');
     setRoleForm({
       id: role.id,
       name: role.name,
       description: role.description,
-      isSystemRole: Boolean(role.isSystemRole || role.id === 'super_admin'),
-      permissions: role.permissions || (role.isSystemRole ? createFullPermissions() : createEmptyPermissions()),
+      isSystemRole: isSys,
+      permissions: isSys
+        ? createFullPermissions()
+        : sanitizePermissionsForCatalog(role.permissions || createEmptyPermissions(), false),
+    });
+    setIsRoleModalOpen(true);
+  };
+
+  const handleDuplicateRole = (role: RoleDefinition) => {
+    setEditingRole(null);
+    resetMatrixFilters();
+    const isSys = Boolean(role.isSystemRole || role.id === 'super_admin');
+    const clonedPerms: Record<string, ModulePermission> = {};
+    ALL_MODULE_IDS.forEach((modId) => {
+      clonedPerms[modId] = isSys
+        ? buildModulePermission(modId, 'full')
+        : { ...(role.permissions?.[modId] || buildModulePermission(modId, 'none')) };
+    });
+    setRoleForm({
+      id: '',
+      name: `${role.name} (Copy)`,
+      description: role.description,
+      isSystemRole: false,
+      permissions: sanitizePermissionsForCatalog(clonedPerms, false),
     });
     setIsRoleModalOpen(true);
   };
@@ -303,33 +547,42 @@ export function UsersRbacTab() {
   const handleToggleCategoryAccordion = (category: string) => {
     setExpandedCategories((prev) => ({
       ...prev,
-      [category]: !prev[category],
+      [category]: prev[category] === false ? true : false,
     }));
+  };
+
+  const handleToggleAllAccordions = (expand: boolean) => {
+    const next: Record<string, boolean> = {};
+    ERP_MODULE_CATALOG.forEach((cat) => {
+      next[cat.category] = expand;
+    });
+    setExpandedCategories(next);
   };
 
   const handlePermissionChange = (
     moduleId: string,
-    action: 'view' | 'create' | 'edit' | 'delete' | 'export' | 'approve' | 'review' | 'startInspection',
+    action: RbacPermissionAction,
     value: boolean
   ) => {
-    if (roleForm.isSystemRole || roleForm.id === 'super_admin') {
-      return; // Super admin permissions cannot be altered
-    }
+    if (roleForm.isSystemRole || roleForm.id === 'super_admin') return;
+    if (!isActionSupportedForModule(moduleId, action)) return;
 
     setRoleForm((prev) => {
-      const currentMod = prev.permissions[moduleId] || {
-        view: false,
-        create: false,
-        edit: false,
-        delete: false,
-        export: false,
-        approve: false,
-        review: false,
-        startInspection: false,
-      };
+      const currentMod = prev.permissions[moduleId] || buildModulePermission(moduleId, 'none');
 
-      const updatedMod = { ...currentMod, [action]: value };
-      // If creating/editing/deleting/exporting/approving/reviewing, view should automatically be true
+      // Turning OFF view clears all dependent permissions for this module
+      if (action === 'view' && !value) {
+        return {
+          ...prev,
+          permissions: {
+            ...prev.permissions,
+            [moduleId]: buildModulePermission(moduleId, 'none'),
+          },
+        };
+      }
+
+      const updatedMod: ModulePermission = { ...currentMod, [action]: value };
+      // Enabling any non-view action automatically enables view
       if (value && action !== 'view') {
         updatedMod.view = true;
       }
@@ -344,22 +597,130 @@ export function UsersRbacTab() {
     });
   };
 
-  const handleToggleCategoryAll = (categoryModules: Array<{ id: string; name: string }>, check: boolean) => {
+  const handleSetModuleLevel = (moduleId: string, level: 'none' | 'view' | 'full') => {
+    if (roleForm.isSystemRole || roleForm.id === 'super_admin') return;
+    setRoleForm((prev) => ({
+      ...prev,
+      permissions: {
+        ...prev.permissions,
+        [moduleId]: buildModulePermission(moduleId, level),
+      },
+    }));
+  };
+
+  const handleToggleCategoryLevel = (
+    categoryModules: Array<{ id: string; name: string }>,
+    level: 'none' | 'view' | 'full'
+  ) => {
     if (roleForm.isSystemRole || roleForm.id === 'super_admin') return;
 
     setRoleForm((prev) => {
       const nextPerms = { ...prev.permissions };
       categoryModules.forEach((m) => {
-        nextPerms[m.id] = {
-          view: check,
-          create: check,
-          edit: check,
-          delete: check,
-          export: check,
-          approve: check,
-          review: check,
-          startInspection: check,
-        };
+        nextPerms[m.id] = buildModulePermission(m.id, level);
+      });
+      return { ...prev, permissions: nextPerms };
+    });
+  };
+
+  const handleApplyRolePreset = (preset: 'full_ops' | 'qc_manager' | 'inspector' | 'viewer' | 'clear') => {
+    if (roleForm.isSystemRole || roleForm.id === 'super_admin') return;
+
+    if (preset === 'clear') {
+      setRoleForm((prev) => ({ ...prev, permissions: createEmptyPermissions() }));
+      return;
+    }
+
+    if (preset === 'full_ops') {
+      const next: Record<string, ModulePermission> = {};
+      ALL_MODULE_IDS.forEach((id) => {
+        next[id] = buildModulePermission(id, id === 'settings' ? 'view' : 'full');
+      });
+      setRoleForm((prev) => ({ ...prev, permissions: next }));
+      return;
+    }
+
+    const templateId =
+      preset === 'qc_manager' ? 'qc_manager' : preset === 'inspector' ? 'inspector' : 'viewer';
+    const templateRole = DEFAULT_SYSTEM_ROLES.find((r) => r.id === templateId);
+    if (templateRole) {
+      setRoleForm((prev) => ({
+        ...prev,
+        permissions: sanitizePermissionsForCatalog(templateRole.permissions, false),
+      }));
+    }
+  };
+
+  const filteredMatrixCatalog = useMemo(() => {
+    const q = roleMatrixSearch.trim().toLowerCase();
+    const isSuper = roleForm.isSystemRole || roleForm.id === 'super_admin';
+
+    return ERP_MODULE_CATALOG.filter(
+      (group) => roleMatrixCategoryFilter === 'ALL' || group.category === roleMatrixCategoryFilter
+    )
+      .map((group) => {
+        const modules = group.modules.filter((mod) => {
+          if (q) {
+            const hay = `${mod.name} ${mod.id} ${group.category} ${MODULE_WORKFLOW_META[mod.id]?.label || ''}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          if (roleMatrixFilterMode === 'enabled') {
+            return getModuleAccessState(mod.id, roleForm.permissions[mod.id], isSuper) !== 'off';
+          }
+          if (roleMatrixFilterMode === 'workflow') {
+            return Boolean(MODULE_WORKFLOW_META[mod.id]);
+          }
+          return true;
+        });
+        return { ...group, modules };
+      })
+      .filter((group) => group.modules.length > 0);
+  }, [roleMatrixSearch, roleMatrixCategoryFilter, roleMatrixFilterMode, roleForm.permissions, roleForm.isSystemRole, roleForm.id]);
+
+  const roleFormStats = useMemo(() => {
+    const isSuper = roleForm.isSystemRole || roleForm.id === 'super_admin';
+    let activeModules = 0;
+    let enabledActions = 0;
+    let totalSupported = 0;
+    ALL_MODULE_IDS.forEach((modId) => {
+      const supported = getSupportedActionsForModule(modId);
+      totalSupported += supported.length;
+      if (isSuper) {
+        activeModules += 1;
+        enabledActions += supported.length;
+      } else {
+        const perm = roleForm.permissions[modId];
+        const count = supported.filter((a) => Boolean(perm?.[a])).length;
+        if (count > 0) activeModules += 1;
+        enabledActions += count;
+      }
+    });
+    return { activeModules, totalModules: ALL_MODULE_IDS.length, enabledActions, totalSupported };
+  }, [roleForm.permissions, roleForm.isSystemRole, roleForm.id]);
+
+  const handleToggleColumnForVisible = (action: RbacPermissionAction) => {
+    if (roleForm.isSystemRole || roleForm.id === 'super_admin') return;
+    const eligibleIds = filteredMatrixCatalog
+      .flatMap((g) => g.modules.map((m) => m.id))
+      .filter((id) => isActionSupportedForModule(id, action));
+    if (eligibleIds.length === 0) return;
+
+    const allChecked = eligibleIds.every((id) => Boolean(roleForm.permissions[id]?.[action]));
+    const nextVal = !allChecked;
+
+    setRoleForm((prev) => {
+      const nextPerms = { ...prev.permissions };
+      eligibleIds.forEach((modId) => {
+        if (action === 'view' && !nextVal) {
+          nextPerms[modId] = buildModulePermission(modId, 'none');
+        } else {
+          const cur = nextPerms[modId] || buildModulePermission(modId, 'none');
+          nextPerms[modId] = {
+            ...cur,
+            [action]: nextVal,
+            view: nextVal ? true : cur.view,
+          };
+        }
       });
       return { ...prev, permissions: nextPerms };
     });
@@ -379,7 +740,7 @@ export function UsersRbacTab() {
         name: roleForm.name.trim(),
         description: roleForm.description.trim(),
         isSystemRole: roleForm.isSystemRole,
-        permissions: roleForm.isSystemRole ? createFullPermissions() : roleForm.permissions,
+        permissions: sanitizePermissionsForCatalog(roleForm.permissions, roleForm.isSystemRole),
       };
 
       const res = await fetch('/api/auth/roles', {
@@ -608,6 +969,32 @@ export function UsersRbacTab() {
     }
   };
 
+  const handleQuickChangeUserRole = async (targetUser: AppUser, nextRole: string) => {
+    if (targetUser.id === 'usr_admin') return;
+    if (!nextRole || nextRole === targetUser.role) return;
+    const isSuper = nextRole === 'Super Admin' || nextRole === 'ADMIN' || nextRole === 'super_admin';
+    try {
+      const res = await fetch('/api/auth/users', {
+        method: 'PATCH',
+        headers: getAuthHeaders(true),
+        body: JSON.stringify({
+          id: targetUser.id,
+          role: nextRole,
+          isSuperAdmin: isSuper,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        fetchUsers();
+        erpToast(`Updated ${targetUser.name}'s role to "${nextRole}".`, 'success', 'Role Assigned');
+      } else {
+        erpToast(data.error || 'Failed to update user role', 'error');
+      }
+    } catch (err: any) {
+      erpToast(err.message || 'Network error updating role', 'error');
+    }
+  };
+
   const handleQuickSwitchUser = async (user: AppUser) => {
     if (user.isActive === false) {
       erpToast('Cannot switch to a suspended user account. Activate the user first.', 'warning');
@@ -745,80 +1132,167 @@ export function UsersRbacTab() {
             </button>
           </div>
 
-          {/* Role Cards Grid matching Image 1 */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {/* Role Cards Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {roles.map((role) => {
               const assignedCount =
                 userCountByRole[role.name] ||
                 (role.id === 'super_admin' ? userCountByRole['Super Admin'] || 1 : 0);
 
-              const isSuper = role.id === 'super_admin' || role.isSystemRole;
+              const summary = summarizeRolePermissions(role);
+              const coveragePct = Math.round((summary.activeModules / Math.max(1, summary.totalModules)) * 100);
+              const isDefaultSystem = Boolean(role.isSystemRole || role.id === 'super_admin');
+
+              const powerToneClass = {
+                emerald:
+                  'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-800/70',
+                purple:
+                  'bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border-purple-200/80 dark:border-purple-800/70',
+                indigo:
+                  'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border-indigo-200/80 dark:border-indigo-800/70',
+                amber:
+                  'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/70',
+              };
 
               return (
                 <div
                   key={role.id}
-                  className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between group"
+                  className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-xs hover:shadow-md hover:border-indigo-200 dark:hover:border-indigo-800/80 transition-all flex flex-col justify-between group"
                 >
                   <div>
-                    {/* Top Row: Shield Icon + Title + Edit Icon */}
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-3">
-                        <div className="p-2 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900/50">
-                          <Shield className="w-5 h-5 stroke-[2]" />
+                    {/* Top Row: Shield + Title + Quick Actions */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          className={`p-2.5 rounded-xl border shrink-0 ${
+                            isDefaultSystem
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs shadow-indigo-600/20'
+                              : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border-indigo-100 dark:border-indigo-900/50'
+                          }`}
+                        >
+                          {isDefaultSystem ? (
+                            <ShieldCheck className="w-4 h-4 stroke-[2.2]" />
+                          ) : (
+                            <Shield className="w-4 h-4 stroke-[2]" />
+                          )}
                         </div>
-                        <h3 className="text-base font-bold text-slate-900 dark:text-white">{role.name}</h3>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                              {role.name}
+                            </h3>
+                            {isDefaultSystem && (
+                              <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800 shrink-0">
+                                System
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[11px] text-slate-400 dark:text-slate-500 font-medium">
+                            {assignedCount} {assignedCount === 1 ? 'assigned user' : 'assigned users'}
+                          </span>
+                        </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEditRole(role)}
-                        className="p-1 rounded-md text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                        title={`Edit ${role.name} Permissions`}
-                      >
-                        <Edit3 className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleDuplicateRole(role)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                          title={`Duplicate "${role.name}" into a new role`}
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditRole(role)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                          title={`Edit ${role.name} Permissions`}
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        {!isDefaultSystem && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteRole(role.id, role.name)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                            title={`Delete ${role.name}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
 
-                    {/* Role Description & Capabilities */}
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-4 leading-relaxed min-h-[38px]">
-                      {role.description || 'Custom role with defined module permissions.'}
+                    {/* Role Description */}
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-3 leading-relaxed line-clamp-2 min-h-[34px]">
+                      {role.description || 'Custom role with tailored module-level access permissions.'}
                     </p>
 
-                    {/* Inventory Approval & Production Review Indicator Badges */}
-                    <div className="mt-2.5 flex items-center gap-1.5 flex-wrap">
-                      {(isSuper || role.permissions?.inventory?.approve) && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                          <Check className="w-3 h-3 text-emerald-600" />
-                          Inventory Approver
+                    {/* Module Coverage Bar */}
+                    <div className="mt-4 p-3 rounded-xl bg-slate-50/90 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 space-y-2">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-semibold text-slate-700 dark:text-slate-300">
+                          Module Access
                         </span>
-                      )}
-                      {(isSuper || role.permissions?.production?.review || role.permissions?.production?.approve) && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
-                          <Check className="w-3 h-3 text-purple-600" />
-                          Production Reviewer
+                        <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                          {summary.activeModules} / {summary.totalModules}
+                          <span className="text-slate-400 font-normal ml-1">({coveragePct}%)</span>
                         </span>
-                      )}
-                      {(isSuper || role.permissions?.buyer_order?.startInspection) && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                          <Check className="w-3 h-3 text-indigo-600" />
-                          Start Inspection
-                        </span>
-                      )}
+                      </div>
+                      <div className="w-full h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-700 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${
+                            isDefaultSystem
+                              ? 'bg-indigo-600'
+                              : coveragePct >= 75
+                              ? 'bg-emerald-500'
+                              : coveragePct >= 30
+                              ? 'bg-indigo-500'
+                              : 'bg-slate-400'
+                          }`}
+                          style={{ width: `${coveragePct}%` }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
+                        <span>{summary.fullModules} full control</span>
+                        <span>{summary.enabledActions} active permissions</span>
+                      </div>
                     </div>
+
+                    {/* Special Workflow Capabilities */}
+                    {summary.specialPowers.length > 0 && (
+                      <div className="mt-3 flex items-center gap-1.5 flex-wrap">
+                        {summary.specialPowers.slice(0, 4).map((power) => (
+                          <span
+                            key={power.label}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${powerToneClass[power.tone]}`}
+                          >
+                            <Check className="w-2.5 h-2.5 shrink-0" />
+                            {power.label}
+                          </span>
+                        ))}
+                        {summary.specialPowers.length > 4 && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                            +{summary.specialPowers.length - 4} more
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
 
-                  {/* Bottom Row: User Count + View Permissions */}
-                  <div className="pt-4 mt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
-                    <span className="font-medium text-slate-700 dark:text-slate-300">
-                      {assignedCount} {assignedCount === 1 ? 'User' : 'Users'}
+                  {/* Bottom CTA */}
+                  <div className="pt-3.5 mt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                    <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                      {isDefaultSystem ? 'Unrestricted Policy' : 'Customizable Policy'}
                     </span>
 
                     <button
                       type="button"
                       onClick={() => handleOpenEditRole(role)}
-                      className="font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 hover:underline transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors cursor-pointer"
                     >
-                      View Permissions
+                      <span>{isDefaultSystem ? 'Inspect Matrix' : 'Edit Permissions'}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
@@ -935,16 +1409,39 @@ export function UsersRbacTab() {
                           </div>
                         </td>
 
-                        {/* Role: Pill with Shield outline + Role Name */}
+                        {/* Role: Inline Quick Role Selector for instant role assignment */}
                         <td className="py-3.5 px-4">
-                          <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border font-medium text-xs ${
-                            isSuperAdminAccount
-                              ? 'border-indigo-200 dark:border-indigo-800/80 bg-indigo-50/70 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
-                              : 'border-slate-200/90 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300'
-                          }`}>
-                            <Shield className={`w-3.5 h-3.5 ${isSuperAdminAccount ? 'text-indigo-500' : 'text-slate-400'}`} />
-                            {u.role || 'Viewer'}
-                          </span>
+                          {u.id === 'usr_admin' ? (
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border font-medium text-xs border-indigo-200 dark:border-indigo-800/80 bg-indigo-50/70 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300">
+                              <ShieldCheck className="w-3.5 h-3.5 text-indigo-500" />
+                              Super Admin
+                            </span>
+                          ) : (
+                            <div className="inline-flex items-center gap-1.5">
+                              <select
+                                aria-label={`Role for ${u.name}`}
+                                value={u.role || 'Viewer'}
+                                onChange={(e) => handleQuickChangeUserRole(u, e.target.value)}
+                                className={`px-2.5 py-1.5 rounded-lg border font-semibold text-xs outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer transition-colors ${
+                                  isSuperAdminAccount
+                                    ? 'border-indigo-200 dark:border-indigo-800/80 bg-indigo-50/70 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
+                                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-indigo-300'
+                                }`}
+                              >
+                                {!roles.some((r) => r.name === u.role) && u.role && (
+                                  <option value={u.role}>{u.role}</option>
+                                )}
+                                {roles.map((r) => {
+                                  const s = summarizeRolePermissions(r);
+                                  return (
+                                    <option key={r.id} value={r.name}>
+                                      {r.name} ({s.activeModules}/{s.totalModules} mod)
+                                    </option>
+                                  );
+                                })}
+                              </select>
+                            </div>
+                          )}
                         </td>
 
                         {/* Password: Encrypted with bcrypt; Reset via Edit User */}
@@ -1090,331 +1587,538 @@ export function UsersRbacTab() {
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL: ROLE DETAILS & ACCESS CONTROL MATRIX (Exact Match to Image 2)       */}
+      {/* MODAL: REDESIGNED ROLE DETAILS & SMART ACCESS CONTROL MATRIX              */}
       {/* ========================================================================= */}
-      {isRoleModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3 sm:p-5 overflow-y-auto">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-5xl xl:max-w-6xl max-h-[92vh] flex flex-col my-auto overflow-hidden animate-in zoom-in-95 duration-150">
-            {/* Modal Header */}
-            <div className="p-6 pb-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <div>
-                <h2 className="text-sm font-bold tracking-wider text-slate-800 dark:text-slate-200 uppercase">
-                  ROLE DETAILS
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Configure role metadata and module-level permission capabilities.
-                </p>
-              </div>
+      {isRoleModalOpen && (() => {
+        const isSuperAdminRole = roleForm.isSystemRole || roleForm.id === 'super_admin';
+        const allExpanded = ERP_MODULE_CATALOG.every((g) => expandedCategories[g.category] !== false);
+        const visibleModuleIds = filteredMatrixCatalog.flatMap((g) => g.modules.map((m) => m.id));
 
-              <button
-                type="button"
-                onClick={() => setIsRoleModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Modal Scrollable Body */}
-            <div className="p-6 overflow-y-auto space-y-6 flex-1">
-              {/* Form Inputs: Role Name & Description */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                    Role Name
-                  </label>
-                  <input
-                    type="text"
-                    value={roleForm.name}
-                    onChange={(e) => setRoleForm({ ...roleForm, name: e.target.value })}
-                    disabled={roleForm.isSystemRole || roleForm.id === 'super_admin'}
-                    placeholder="e.g. QC Supervisor"
-                    className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-60 disabled:bg-slate-50 dark:disabled:bg-slate-800/50"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                    Description
-                  </label>
-                  <input
-                    type="text"
-                    value={roleForm.description}
-                    onChange={(e) => setRoleForm({ ...roleForm, description: e.target.value })}
-                    placeholder="Short description of role responsibilities..."
-                    className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
-              </div>
-
-              {/* Notice Banner (Image 2) */}
-              {(roleForm.isSystemRole || roleForm.id === 'super_admin') && (
-                <div className="p-4 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/60 flex items-start gap-3 text-indigo-900 dark:text-indigo-200 text-xs">
-                  <ShieldAlert className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
-                  <div className="leading-relaxed">
-                    The Super Admin role is a system role. Its name and core permissions cannot be restricted. Super
-                    Admins can do anything without restrictions.
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-2 sm:p-4 overflow-y-auto">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-6xl max-h-[94vh] flex flex-col my-auto overflow-hidden animate-in zoom-in-95 duration-150">
+              {/* Sticky Top Header */}
+              <div className="px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-4 bg-white dark:bg-slate-900 shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900 shrink-0">
+                    <Shield className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h2 className="text-base font-bold text-slate-900 dark:text-white truncate">
+                        {editingRole ? `Edit Role: ${editingRole.name}` : 'Create New Role'}
+                      </h2>
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 tabular-nums">
+                        {roleFormStats.activeModules}/{roleFormStats.totalModules} modules • {roleFormStats.enabledActions} permissions
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Only permissions supported by each module are selectable. Unsupported actions are marked with —.
+                    </p>
                   </div>
                 </div>
-              )}
 
-              {/* ACCESS CONTROL MATRIX Section Header */}
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-xs font-bold tracking-wider text-slate-800 dark:text-slate-200 uppercase">
-                    ACCESS CONTROL MATRIX
-                  </h3>
-                  {!roleForm.isSystemRole && roleForm.id !== 'super_admin' && (
-                    <div className="text-[11px] text-slate-400 flex items-center gap-2">
-                      <span>Click category to expand/collapse</span>
-                    </div>
-                  )}
+                <button
+                  type="button"
+                  onClick={() => setIsRoleModalOpen(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:text-slate-200 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Scrollable Body */}
+              <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+                {/* Compact Role Identity Row */}
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-3 bg-slate-50/70 dark:bg-slate-800/40 p-3.5 rounded-xl border border-slate-200/70 dark:border-slate-800">
+                  <div className="md:col-span-4">
+                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                      Role Name <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={roleForm.name}
+                      onChange={(e) => setRoleForm({ ...roleForm, name: e.target.value })}
+                      disabled={isSuperAdminRole}
+                      placeholder="e.g. QC Supervisor"
+                      className="w-full px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-60 disabled:bg-slate-100 dark:disabled:bg-slate-800"
+                      required
+                    />
+                  </div>
+
+                  <div className="md:col-span-8">
+                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                      Description
+                    </label>
+                    <input
+                      type="text"
+                      value={roleForm.description}
+                      onChange={(e) => setRoleForm({ ...roleForm, description: e.target.value })}
+                      placeholder="Briefly describe what this role is responsible for..."
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
                 </div>
 
-                {/* Permissions Matrix Table matching Image 2 */}
-                <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto bg-white dark:bg-slate-900">
-                  <table className="w-full min-w-[720px] text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                        <th className="py-3 px-4 min-w-[220px]">Module</th>
-                        <th className="py-3 px-2.5 text-center min-w-[60px]">View</th>
-                        <th className="py-3 px-2.5 text-center min-w-[60px]">Create</th>
-                        <th className="py-3 px-2.5 text-center min-w-[60px]">Edit</th>
-                        <th className="py-3 px-2.5 text-center min-w-[95px]">Manage / Delete</th>
-                        <th className="py-3 px-2.5 text-center min-w-[60px]">Export</th>
-                        <th className="py-3 px-2.5 text-center min-w-[65px]">Approve</th>
-                        <th className="py-3 px-2.5 text-center min-w-[65px]">Review</th>
-                        <th className="py-3 px-2.5 text-center min-w-[80px]" title="Authorize starting Final/Inline Inspections from Buyer Orders & Inspections">Start Insp.</th>
+                {/* Super Admin Lock Banner OR Quick-Apply Templates */}
+                {isSuperAdminRole ? (
+                  <div className="px-4 py-3 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/70 dark:border-indigo-900/60 flex items-center gap-3 text-indigo-900 dark:text-indigo-200 text-xs">
+                    <ShieldAlert className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                    <span>
+                      <strong>Super Admin</strong> is a protected system role with unrestricted access across all modules and workflows.
+                    </span>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-indigo-50/40 dark:bg-indigo-950/20 border border-indigo-100 dark:border-indigo-900/40">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                      <Wand2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                      <span>Quick Fill Preset:</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {[
+                        { id: 'full_ops' as const, label: 'Full Operations' },
+                        { id: 'qc_manager' as const, label: 'QC Manager' },
+                        { id: 'inspector' as const, label: 'Floor Inspector' },
+                        { id: 'viewer' as const, label: 'Read-Only Viewer' },
+                      ].map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => handleApplyRolePreset(preset.id)}
+                          className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors cursor-pointer"
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => handleApplyRolePreset('clear')}
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-transparent hover:border-rose-200 dark:hover:border-rose-800 transition-colors cursor-pointer"
+                      >
+                        Clear All
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Matrix Filter & Search Toolbar */}
+                <div className="space-y-2.5">
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+                    {/* Module Search */}
+                    <div className="relative flex-1 max-w-sm">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={roleMatrixSearch}
+                        onChange={(e) => setRoleMatrixSearch(e.target.value)}
+                        placeholder="Search modules (e.g. Inventory, MRM, Production)..."
+                        className="w-full pl-8 pr-7 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                      {roleMatrixSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setRoleMatrixSearch('')}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Filter Mode Pills + Expand/Collapse */}
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700">
+                        {[
+                          { id: 'all' as const, label: 'All Modules' },
+                          { id: 'enabled' as const, label: 'Enabled Only' },
+                          { id: 'workflow' as const, label: 'Manage / Sign-Off' },
+                        ].map((tab) => (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setRoleMatrixFilterMode(tab.id)}
+                            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+                              roleMatrixFilterMode === tab.id
+                                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleAllAccordions(!allExpanded)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                      >
+                        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+                        <span>{allExpanded ? 'Collapse All' : 'Expand All'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Category Filter Pills */}
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setRoleMatrixCategoryFilter('ALL')}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors shrink-0 cursor-pointer border ${
+                        roleMatrixCategoryFilter === 'ALL'
+                          ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white'
+                          : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300'
+                      }`}
+                    >
+                      All ({ALL_MODULE_IDS.length})
+                    </button>
+                    {ERP_MODULE_CATALOG.map((cat) => {
+                      const activeInCat = cat.modules.filter(
+                        (m) => getModuleAccessState(m.id, roleForm.permissions[m.id], isSuperAdminRole) !== 'off'
+                      ).length;
+                      const isSelected = roleMatrixCategoryFilter === cat.category;
+                      return (
+                        <button
+                          key={cat.category}
+                          type="button"
+                          onClick={() => setRoleMatrixCategoryFilter(cat.category)}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors shrink-0 cursor-pointer border inline-flex items-center gap-1.5 ${
+                            isSelected
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-300'
+                          }`}
+                        >
+                          <span>{CATEGORY_SHORT_LABELS[cat.category] || cat.category}</span>
+                          <span
+                            className={`text-[10px] tabular-nums px-1 rounded-full ${
+                              isSelected
+                                ? 'bg-white/20 text-white'
+                                : activeInCat > 0
+                                ? 'bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300'
+                                : 'text-slate-400'
+                            }`}
+                          >
+                            {activeInCat}/{cat.modules.length}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Smart Permissions Matrix Table */}
+                <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto bg-white dark:bg-slate-900 shadow-2xs">
+                  <table className="w-full min-w-[930px] text-left border-collapse">
+                    <thead className="sticky top-0 z-10">
+                      <tr className="bg-slate-50 dark:bg-slate-800/95 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                        <th className="py-3 px-4 min-w-[240px]">Module</th>
+                        <th className="py-3 px-2.5 text-center min-w-[126px]">Quick Access</th>
+                        {MATRIX_COLUMNS.map((col, idx) => {
+                          const eligibleIds = visibleModuleIds.filter((id) => isActionSupportedForModule(id, col.key));
+                          const checkedCount = eligibleIds.filter((id) =>
+                            isSuperAdminRole ? true : Boolean(roleForm.permissions[id]?.[col.key])
+                          ).length;
+                          const allChecked = eligibleIds.length > 0 && checkedCount === eligibleIds.length;
+                          const isFirstWorkflow = col.group === 'workflow' && MATRIX_COLUMNS[idx - 1]?.group === 'core';
+
+                          return (
+                            <th
+                              key={col.key}
+                              className={`py-2.5 px-2 text-center min-w-[66px] ${
+                                isFirstWorkflow ? 'border-l border-slate-200 dark:border-slate-700' : ''
+                              } ${col.headerTint || ''}`}
+                            >
+                              <button
+                                type="button"
+                                disabled={isSuperAdminRole || eligibleIds.length === 0}
+                                onClick={() => handleToggleColumnForVisible(col.key)}
+                                title={
+                                  eligibleIds.length === 0
+                                    ? `No visible modules support ${col.label}`
+                                    : `${allChecked ? 'Uncheck' : 'Check'} ${col.label} for all ${eligibleIds.length} supported visible modules`
+                                }
+                                className="inline-flex flex-col items-center gap-0.5 group/col disabled:cursor-default cursor-pointer"
+                              >
+                                <span className="group-hover/col:text-indigo-600 dark:group-hover/col:text-indigo-400 transition-colors">
+                                  {col.label}
+                                </span>
+                                <span className="text-[9px] font-medium text-slate-400 dark:text-slate-500 tabular-nums">
+                                  {eligibleIds.length > 0 ? `${checkedCount}/${eligibleIds.length}` : '—'}
+                                </span>
+                              </button>
+                            </th>
+                          );
+                        })}
                       </tr>
                     </thead>
+
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs">
-                      {ERP_MODULE_CATALOG.map((group) => {
-                        const isExpanded = expandedCategories[group.category] !== false;
-                        const isSuperAdminRole = roleForm.isSystemRole || roleForm.id === 'super_admin';
-
-                        return (
-                          <React.Fragment key={group.category}>
-                            {/* Category Accordion Header Row */}
-                            <tr
-                              onClick={() => handleToggleCategoryAccordion(group.category)}
-                              className="bg-slate-50/70 dark:bg-slate-800/40 hover:bg-slate-100/60 dark:hover:bg-slate-800/80 cursor-pointer select-none transition-colors border-t border-slate-200 dark:border-slate-800"
+                      {filteredMatrixCatalog.length === 0 ? (
+                        <tr>
+                          <td colSpan={11} className="py-12 text-center text-slate-400 text-xs">
+                            No modules match your current filter.{' '}
+                            <button
+                              type="button"
+                              onClick={resetMatrixFilters}
+                              className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline cursor-pointer"
                             >
-                              <td colSpan={9} className="py-2.5 px-4 font-bold text-slate-700 dark:text-slate-200">
-                                <div className="flex items-center justify-between">
-                                  <div className="flex items-center gap-2">
-                                    {isExpanded ? (
-                                      <ChevronDown className="w-4 h-4 text-slate-400" />
-                                    ) : (
-                                      <ChevronRight className="w-4 h-4 text-slate-400" />
-                                    )}
-                                    <span>{group.category}</span>
-                                    <span className="text-[10px] font-normal text-slate-400">
-                                      ({group.modules.length} {group.modules.length === 1 ? 'module' : 'modules'})
-                                    </span>
-                                  </div>
+                              Reset filters
+                            </button>
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredMatrixCatalog.map((group) => {
+                          const isExpanded = expandedCategories[group.category] !== false;
+                          const activeInGroup = group.modules.filter(
+                            (m) => getModuleAccessState(m.id, roleForm.permissions[m.id], isSuperAdminRole) !== 'off'
+                          ).length;
 
-                                  {!isSuperAdminRole && (
-                                    <div
-                                      onClick={(e) => e.stopPropagation()}
-                                      className="flex items-center gap-2 text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold"
-                                    >
-                                      <button
-                                        type="button"
-                                        onClick={() => handleToggleCategoryAll(group.modules, true)}
-                                        className="hover:underline cursor-pointer"
-                                      >
-                                        Select All
-                                      </button>
-                                      <span>•</span>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleToggleCategoryAll(group.modules, false)}
-                                        className="hover:underline text-slate-400 hover:text-slate-600 cursor-pointer"
-                                      >
-                                        Clear All
-                                      </button>
-                                    </div>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-
-                            {/* Category Module Rows */}
-                            {isExpanded &&
-                              group.modules.map((mod) => {
-                                const IconComponent = MODULE_ICON_MAP[mod.id] || CheckSquare;
-                                const perm = roleForm.permissions[mod.id] || {
-                                  view: false,
-                                  create: false,
-                                  edit: false,
-                                  delete: false,
-                                  export: false,
-                                  approve: false,
-                                  review: false,
-                                  startInspection: false,
-                                };
-
-                                return (
-                                  <tr
-                                    key={mod.id}
-                                    className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors"
-                                  >
-                                    {/* Module Name + Icon */}
-                                    <td className="py-2.5 px-4 pl-8">
-                                      <div className="flex items-center gap-2.5">
-                                        <IconComponent className="w-4 h-4 text-slate-400 shrink-0" />
-                                        <div className="flex items-center gap-2">
-                                          <span className="font-semibold text-slate-800 dark:text-slate-200">
-                                            {mod.name}
-                                          </span>
-                                          {mod.id === 'buyer_order' && (
-                                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800">
-                                              Start Inspection
-                                            </span>
-                                          )}
-                                          {mod.id === 'inventory' && (
-                                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800">
-                                              GRN &amp; SIV Approval
-                                            </span>
-                                          )}
-                                          {mod.id === 'production' && (
-                                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800">
-                                              Production Review
-                                            </span>
-                                          )}
-                                        </div>
-                                      </div>
-                                    </td>
-
-                                    {/* View Checkbox */}
-                                    <td className="py-2.5 px-3 text-center">
-                                      <input
-                                        type="checkbox"
-                                        checked={isSuperAdminRole || Boolean(perm.view)}
-                                        disabled={isSuperAdminRole}
-                                        onChange={(e) => handlePermissionChange(mod.id, 'view', e.target.checked)}
-                                        className="w-4 h-4 rounded text-indigo-600 accent-indigo-600 focus:ring-indigo-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                                      />
-                                    </td>
-
-                                    {/* Create Checkbox */}
-                                    <td className="py-2.5 px-3 text-center">
-                                      <input
-                                        type="checkbox"
-                                        checked={isSuperAdminRole || Boolean(perm.create)}
-                                        disabled={isSuperAdminRole}
-                                        onChange={(e) => handlePermissionChange(mod.id, 'create', e.target.checked)}
-                                        className="w-4 h-4 rounded text-indigo-600 accent-indigo-600 focus:ring-indigo-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                                      />
-                                    </td>
-
-                                    {/* Edit Checkbox */}
-                                    <td className="py-2.5 px-3 text-center">
-                                      <input
-                                        type="checkbox"
-                                        checked={isSuperAdminRole || Boolean(perm.edit)}
-                                        disabled={isSuperAdminRole}
-                                        onChange={(e) => handlePermissionChange(mod.id, 'edit', e.target.checked)}
-                                        className="w-4 h-4 rounded text-indigo-600 accent-indigo-600 focus:ring-indigo-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                                      />
-                                    </td>
-
-                                    {/* Manage / Delete Checkbox */}
-                                    <td className="py-2.5 px-3 text-center">
-                                      <input
-                                        type="checkbox"
-                                        checked={isSuperAdminRole || Boolean(perm.delete)}
-                                        disabled={isSuperAdminRole}
-                                        onChange={(e) => handlePermissionChange(mod.id, 'delete', e.target.checked)}
-                                        className="w-4 h-4 rounded text-indigo-600 accent-indigo-600 focus:ring-indigo-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                                      />
-                                    </td>
-
-                                    {/* Export Checkbox */}
-                                    <td className="py-2.5 px-3 text-center">
-                                      <input
-                                        type="checkbox"
-                                        checked={isSuperAdminRole || Boolean(perm.export)}
-                                        disabled={isSuperAdminRole}
-                                        onChange={(e) => handlePermissionChange(mod.id, 'export', e.target.checked)}
-                                        className="w-4 h-4 rounded text-indigo-600 accent-indigo-600 focus:ring-indigo-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                                      />
-                                    </td>
-
-                                    {/* Approve Checkbox */}
-                                    <td className="py-2.5 px-3 text-center">
-                                      <input
-                                        type="checkbox"
-                                        checked={isSuperAdminRole || Boolean(perm.approve)}
-                                        disabled={isSuperAdminRole}
-                                        onChange={(e) => handlePermissionChange(mod.id, 'approve', e.target.checked)}
-                                        className="w-4 h-4 rounded text-indigo-600 accent-indigo-600 focus:ring-indigo-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                                        title={mod.id === 'inventory' ? 'Inventory Approval: Authorize Receive (GRN) and Issue (SIV) transactions' : 'Approve capability'}
-                                      />
-                                    </td>
-
-                                    {/* Review Checkbox */}
-                                    <td className="py-2.5 px-3 text-center">
-                                      <input
-                                        type="checkbox"
-                                        checked={isSuperAdminRole || Boolean(perm.review)}
-                                        disabled={isSuperAdminRole}
-                                        onChange={(e) => handlePermissionChange(mod.id, 'review', e.target.checked)}
-                                        className="w-4 h-4 rounded text-purple-600 accent-purple-600 focus:ring-purple-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                                        title={mod.id === 'production' ? 'Production & Quality Review: Sign off and verify production and quality records' : 'Review capability'}
-                                      />
-                                    </td>
-
-                                    {/* Start Inspection Checkbox */}
-                                    <td className="py-2.5 px-3 text-center">
-                                      {mod.id === 'buyer_order' || mod.id === 'inspections' ? (
-                                        <input
-                                          type="checkbox"
-                                          checked={isSuperAdminRole || Boolean(perm.startInspection)}
-                                          disabled={isSuperAdminRole}
-                                          onChange={(e) => handlePermissionChange(mod.id, 'startInspection', e.target.checked)}
-                                          className="w-4 h-4 rounded text-indigo-600 accent-indigo-600 focus:ring-indigo-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                                          title="Authorize starting Final/Inline Inspections from Buyer Orders and Inspections"
-                                        />
+                          return (
+                            <React.Fragment key={group.category}>
+                              {/* Category Accordion Header Row */}
+                              <tr
+                                onClick={() => handleToggleCategoryAccordion(group.category)}
+                                className="bg-slate-50/90 dark:bg-slate-800/50 hover:bg-slate-100/70 dark:hover:bg-slate-800/80 cursor-pointer select-none transition-colors border-t border-slate-200/80 dark:border-slate-800"
+                              >
+                                <td colSpan={11} className="py-2 px-4">
+                                  <div className="flex items-center justify-between gap-3">
+                                    <div className="flex items-center gap-2">
+                                      {isExpanded ? (
+                                        <ChevronDown className="w-4 h-4 text-slate-400" />
                                       ) : (
-                                        <span className="text-slate-300 dark:text-slate-700 select-none">—</span>
+                                        <ChevronRight className="w-4 h-4 text-slate-400" />
                                       )}
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                          </React.Fragment>
-                        );
-                      })}
+                                      <span className="font-bold text-slate-800 dark:text-slate-100 text-xs">
+                                        {group.category}
+                                      </span>
+                                      <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 border border-slate-200/80 dark:border-slate-700 tabular-nums">
+                                        {activeInGroup}/{group.modules.length} active
+                                      </span>
+                                    </div>
+
+                                    {!isSuperAdminRole && (
+                                      <div
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="flex items-center gap-1 text-[10px] font-semibold"
+                                      >
+                                        <button
+                                          type="button"
+                                          onClick={() => handleToggleCategoryLevel(group.modules, 'full')}
+                                          className="px-2 py-0.5 rounded-md text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 transition-colors cursor-pointer"
+                                        >
+                                          Full
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleToggleCategoryLevel(group.modules, 'view')}
+                                          className="px-2 py-0.5 rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                                        >
+                                          View Only
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleToggleCategoryLevel(group.modules, 'none')}
+                                          className="px-2 py-0.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                                        >
+                                          Clear
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+
+                              {/* Category Module Rows */}
+                              {isExpanded &&
+                                group.modules.map((mod) => {
+                                  const IconComponent = MODULE_ICON_MAP[mod.id] || CheckSquare;
+                                  const perm = roleForm.permissions[mod.id] || buildModulePermission(mod.id, 'none');
+                                  const accessState = getModuleAccessState(mod.id, perm, isSuperAdminRole);
+                                  const workflowMeta = MODULE_WORKFLOW_META[mod.id];
+                                  const capabilityHint = getModuleCapabilityHint(mod.id);
+
+                                  const wfBadgeStyles = {
+                                    indigo: 'bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800',
+                                    emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800',
+                                    purple: 'bg-purple-50 text-purple-700 border-purple-200/80 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800',
+                                    amber: 'bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800',
+                                  };
+
+                                  return (
+                                    <tr
+                                      key={mod.id}
+                                      className={`transition-colors ${
+                                        accessState === 'off'
+                                          ? 'hover:bg-slate-50/70 dark:hover:bg-slate-800/30'
+                                          : 'bg-indigo-50/15 dark:bg-indigo-950/10 hover:bg-indigo-50/35 dark:hover:bg-indigo-950/20'
+                                      }`}
+                                    >
+                                      {/* Module Name + Icon + Workflow Tag */}
+                                      <td className="py-2.5 px-4 pl-7">
+                                        <div className="flex items-center gap-2.5">
+                                          <div
+                                            className={`p-1.5 rounded-lg shrink-0 ${
+                                              accessState !== 'off'
+                                                ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400'
+                                                : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
+                                            }`}
+                                          >
+                                            <IconComponent className="w-3.5 h-3.5" />
+                                          </div>
+                                          <div className="min-w-0">
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                              <span
+                                                className={`font-semibold ${
+                                                  accessState !== 'off'
+                                                    ? 'text-slate-900 dark:text-white'
+                                                    : 'text-slate-600 dark:text-slate-400'
+                                                }`}
+                                              >
+                                                {mod.name}
+                                              </span>
+                                              {workflowMeta && (
+                                                <span
+                                                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${wfBadgeStyles[workflowMeta.tone]}`}
+                                                >
+                                                  {workflowMeta.label}
+                                                </span>
+                                              )}
+                                            </div>
+                                            {capabilityHint && (
+                                              <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                                                {capabilityHint}
+                                              </span>
+                                            )}
+                                          </div>
+                                        </div>
+                                      </td>
+
+                                      {/* 1-Click Row Access Segmented Control */}
+                                      <td className="py-2 px-2 text-center">
+                                        <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/80">
+                                          {(['none', 'view', 'full'] as const).map((lvl) => {
+                                            const isActive =
+                                              (lvl === 'none' && accessState === 'off') ||
+                                              (lvl === 'view' && accessState === 'view') ||
+                                              (lvl === 'full' && accessState === 'full');
+                                            const label = lvl === 'none' ? 'Off' : lvl === 'view' ? 'View' : 'Full';
+                                            return (
+                                              <button
+                                                key={lvl}
+                                                type="button"
+                                                disabled={isSuperAdminRole}
+                                                onClick={() => handleSetModuleLevel(mod.id, lvl)}
+                                                className={`px-2 py-0.5 rounded-md text-[10px] font-semibold transition-all cursor-pointer disabled:cursor-not-allowed ${
+                                                  isActive
+                                                    ? lvl === 'full'
+                                                      ? 'bg-indigo-600 text-white shadow-2xs'
+                                                      : lvl === 'view'
+                                                      ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                                                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 shadow-2xs'
+                                                    : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                                                }`}
+                                              >
+                                                {label}
+                                              </button>
+                                            );
+                                          })}
+                                        </div>
+                                      </td>
+
+                                      {/* Smart Per-Action Toggle Cells */}
+                                      {MATRIX_COLUMNS.map((col, idx) => {
+                                        const supported = isActionSupportedForModule(mod.id, col.key);
+                                        const checked = isSuperAdminRole || Boolean(perm[col.key]);
+                                        const isFirstWorkflow =
+                                          col.group === 'workflow' && MATRIX_COLUMNS[idx - 1]?.group === 'core';
+
+                                        return (
+                                          <td
+                                            key={col.key}
+                                            className={`py-2 px-2 text-center ${
+                                              isFirstWorkflow ? 'border-l border-slate-100 dark:border-slate-800' : ''
+                                            }`}
+                                          >
+                                            {supported ? (
+                                              <button
+                                                type="button"
+                                                role="checkbox"
+                                                aria-checked={checked}
+                                                aria-label={`${mod.name}: ${col.label}`}
+                                                disabled={isSuperAdminRole}
+                                                onClick={() => handlePermissionChange(mod.id, col.key, !checked)}
+                                                title={getActionTooltip(mod.id, col)}
+                                                className={`w-6 h-6 rounded-lg inline-flex items-center justify-center border transition-all cursor-pointer disabled:cursor-not-allowed ${
+                                                  checked
+                                                    ? `${col.activeBg} ${isSuperAdminRole ? 'opacity-65' : 'hover:brightness-110'}`
+                                                    : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-transparent hover:border-indigo-400 dark:hover:border-indigo-500 hover:bg-indigo-50/40 dark:hover:bg-indigo-950/30'
+                                                }`}
+                                              >
+                                                <Check className="w-3.5 h-3.5 stroke-[2.8]" />
+                                              </button>
+                                            ) : (
+                                              <span
+                                                title={`Not applicable to ${mod.name}`}
+                                                className="inline-flex items-center justify-center w-6 h-6 text-slate-300 dark:text-slate-700 select-none text-xs"
+                                              >
+                                                —
+                                              </span>
+                                            )}
+                                          </td>
+                                        );
+                                      })}
+                                    </tr>
+                                  );
+                                })}
+                            </React.Fragment>
+                          );
+                        })
+                      )}
                     </tbody>
                   </table>
                 </div>
               </div>
-            </div>
 
-            {/* Modal Sticky Footer matching Image 2 */}
-            <div className="p-4 px-6 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-end gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsRoleModalOpen(false)}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
+              {/* Modal Sticky Footer */}
+              <div className="px-5 py-3.5 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/90 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-flex items-center justify-center w-4 h-4 rounded bg-indigo-600 text-white">
+                      <Check className="w-2.5 h-2.5 stroke-[3]" />
+                    </span>
+                    Enabled
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-flex items-center justify-center w-4 h-4 text-slate-300 dark:text-slate-600 font-bold">
+                      —
+                    </span>
+                    Not applicable to module
+                  </span>
+                </div>
 
-              <button
-                type="button"
-                onClick={handleSaveRole}
-                disabled={isSaving}
-                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-md shadow-indigo-600/20 transition-all cursor-pointer disabled:opacity-50"
-              >
-                {isSaving ? 'Saving...' : 'Save Roles & Permissions'}
-              </button>
+                <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setIsRoleModalOpen(false)}
+                    className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleSaveRole}
+                    disabled={isSaving}
+                    className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-md shadow-indigo-600/20 transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    {isSaving ? 'Saving...' : 'Save Role & Permissions'}
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ========================================================================= */}
       {/* MODAL: ADD / EDIT USER                                                     */}
@@ -1594,11 +2298,16 @@ export function UsersRbacTab() {
                     {!roles.some((r) => r.name === 'Super Admin' || r.id === 'super_admin') && (
                       <option value="Super Admin">Super Admin</option>
                     )}
-                    {roles.map((r) => (
-                      <option key={r.id} value={r.name}>
-                        {r.name === 'Super Admin' || r.id === 'super_admin' ? '👑 Super Admin' : r.name}
-                      </option>
-                    ))}
+                    {roles.map((r) => {
+                      const s = summarizeRolePermissions(r);
+                      return (
+                        <option key={r.id} value={r.name}>
+                          {r.name === 'Super Admin' || r.id === 'super_admin'
+                            ? '👑 Super Admin (All Modules)'
+                            : `${r.name} (${s.activeModules}/${s.totalModules} modules)`}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
 

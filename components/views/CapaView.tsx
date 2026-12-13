@@ -750,6 +750,7 @@ export function CapaView() {
 
           {/* DataTable */}
           <DataTable<CapaItem>
+            hideExport
             id="capa-registry-table"
             title="Corrective & Preventive Action (CAPA) Master Registry"
             subtitle="ISO 9001:2026 Clause 10.2 compliant resolution workflows with 8D root cause verification"

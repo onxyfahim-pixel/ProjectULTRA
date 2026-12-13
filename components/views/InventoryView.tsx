@@ -1854,6 +1854,7 @@ export function InventoryView({
 
               {/* Master Stock DataTable with Search, Secondary Filters & Actions */}
               <DataTable
+                hideExport
                 id="warehouse-master-stock-ledger"
           emptyTitle="No warehouse stock items yet"
           emptyMessage="Receive your first fabric lot, yarn batch, or trim shipment to initialize warehouse stock ledgers."
@@ -1911,7 +1912,7 @@ export function InventoryView({
                         className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors shadow-2xs cursor-pointer whitespace-nowrap"
                       >
                         <Plus className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                        <span>+ Add Item</span>
+                        <span>Add Item</span>
                       </button>
 
                       <button
@@ -1951,6 +1952,7 @@ export function InventoryView({
           {viewMode === 'receive' && (
             <div className="space-y-4 animate-in fade-in duration-200">
               <DataTable
+                hideExport
                 id="warehouse-receive-grn-register"
                 data={receiveRecords}
                 columns={receiveColumns}
@@ -2004,6 +2006,7 @@ export function InventoryView({
           {viewMode === 'issue' && (
             <div className="space-y-4 animate-in fade-in duration-200">
               <DataTable
+                hideExport
                 id="warehouse-issue-siv-register"
                 data={issueRecords}
                 columns={issueColumns}

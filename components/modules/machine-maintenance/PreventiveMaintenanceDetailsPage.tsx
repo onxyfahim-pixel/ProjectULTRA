@@ -65,7 +65,7 @@ export function PreventiveMaintenanceDetailsPage({
     <div className="fixed inset-0 z-[45] overflow-y-auto bg-slate-50 dark:bg-slate-950 p-3 sm:p-5 lg:p-7 xl:p-8 animate-in fade-in duration-150">
       <div className="w-full max-w-[1920px] mx-auto space-y-6 pb-20">
       {/* Top Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+      <div className="sticky top-0 z-30 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-4 py-3 rounded-2xl border border-slate-200 shadow-sm dark:border-slate-800">
         <div className="flex items-center gap-3">
           <button
             type="button"

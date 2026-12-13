@@ -654,6 +654,7 @@ export function DefectsLibraryView() {
               {layoutMode === 'table' ? (
                 /* TABLE VIEW WITH DATA TABLE */
                 <DataTable
+                  hideExport
                   id="defects-library-table"
                   data={filteredDefects}
                   columns={columns}

@@ -842,6 +842,7 @@ export function PpmMeetingView({ orders = [] }: PpmMeetingViewProps) {
           </div>
 
           <DataTable
+            hideExport
             data={filteredMeetings}
             columns={columns}
             searchPlaceholder="Search by style, PO, buyer, product description, or meeting code..."

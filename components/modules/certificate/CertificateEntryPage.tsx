@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { FactoryCertificate, CertificateAttachment } from '@/lib/types/modules';
 import { CertificatePdfPreviewModal } from './CertificatePdfPreviewModal';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 
 interface CertificateEntryPageProps {
   initialCert?: FactoryCertificate | null;
@@ -243,6 +244,7 @@ export function CertificateEntryPage({
   };
 
   return (
+    <EntryPageStickyGuard onSafeExit={onBack}>
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* ─── TOP BAR (Clean, Crisp Header styled like Audit Module) ─────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
@@ -732,5 +734,6 @@ export function CertificateEntryPage({
         />
       )}
     </div>
+    </EntryPageStickyGuard>
   );
 }

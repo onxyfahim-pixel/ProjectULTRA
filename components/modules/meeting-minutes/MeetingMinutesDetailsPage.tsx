@@ -253,13 +253,13 @@ export function MeetingMinutesDetailsPage({
     <div className="fixed inset-0 z-[45] overflow-y-auto bg-slate-50 p-3 sm:p-5 lg:p-7 xl:p-8 animate-in fade-in duration-150">
       <div className="w-full max-w-[1920px] mx-auto space-y-6 pb-20">
         {/* Top Navigation & Action Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs print:hidden">
+      <div className="sticky top-0 z-30 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-4 rounded-2xl border border-slate-200 shadow-sm print:hidden">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={onBack}
             className="p-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200 transition-colors cursor-pointer"
-            title="Back to Meeting Minutes List"
+            title="Back to MRM List"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
@@ -317,7 +317,7 @@ export function MeetingMinutesDetailsPage({
               type="button"
               onClick={() => setIsExportModalOpen(true)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer shadow-2xs"
-              title="Export Meeting Minutes Dossier"
+              title="Export MRM Dossier"
             >
               <FileDown className="w-3.5 h-3.5 text-teal-600" />
               <span className="hidden md:inline">Export Dossier</span>
@@ -332,7 +332,7 @@ export function MeetingMinutesDetailsPage({
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors cursor-pointer shadow-xs"
             >
               <Edit className="w-3.5 h-3.5" />
-              <span>Edit Minutes</span>
+              <span>Edit MRM</span>
             </button>
           )}
 
@@ -342,7 +342,7 @@ export function MeetingMinutesDetailsPage({
               type="button"
               onClick={() => onDelete(currentMeeting)}
               className="p-1.5 rounded-xl text-rose-600 hover:bg-rose-50 border border-rose-200 transition-colors cursor-pointer"
-              title="Delete Meeting Minutes"
+              title="Delete MRM"
             >
               <Trash2 className="w-4 h-4" />
             </button>
@@ -935,7 +935,7 @@ export function MeetingMinutesDetailsPage({
 
       {/* Universal Audit Trail & Live View Dossier */}
       <RecordAuditHistory
-        moduleName="Meeting Minutes"
+        moduleName="MRM"
         recordId={currentMeeting.id}
         recordCode={currentMeeting.meetingCode || currentMeeting.title}
         data={currentMeeting}

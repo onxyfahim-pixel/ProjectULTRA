@@ -48,6 +48,7 @@ import { InspectionRecord, InspectionStatus, InspectionStage, InspectionType } f
 import { BuyerOrder } from '@/lib/types/modules';
 import { INITIAL_INSPECTIONS } from '@/lib/db/mock-data';
 import { useErpAuth } from '@/hooks/use-erp-auth';
+import { NotificationService } from '@/lib/notifications/notification-service';
 import { useModulePermission } from '@/hooks/use-module-permission';
 import {
   trackEntityCreate,
@@ -1012,6 +1013,18 @@ export function InspectionsView({
 
     // Persist locally and trigger reactive cross-module sync
     broadcastInspectionsSync(updatedList);
+
+    const statusUpper = String(reconciledData.status || '').toUpperCase();
+    if (statusUpper === 'FAILED' || statusUpper === 'FAIL' || statusUpper === 'REJECTED') {
+      NotificationService.triggerAlert({
+        alertTypeId: 'aql_critical_failure',
+        title: `AQL Inspection Failed — ${reconciledData.inspectionCode} (${reconciledData.styleNumber || reconciledData.orderNumber || 'Style'})`,
+        message: `${reconciledData.inspectionType || reconciledData.stage || 'QC'} inspection failed for ${reconciledData.styleNumber || reconciledData.orderNumber || 'Order'} (Critical: ${reconciledData.criticalDefects || 0}, Major: ${reconciledData.majorDefects || 0}).`,
+        module: 'inspections',
+        severity: 'urgent',
+        linkId: reconciledData.id,
+      });
+    }
 
     // Auto-update matched Buyer Order(s) Production Stage Status to FINAL_AUDIT_PASS whenever a Final Inspection PASSES
     // (covers both single PO and all POs inside a Combined Inspection; preserves SHIPPED if already shipped)
@@ -3233,6 +3246,7 @@ export function InspectionsView({
               </div>
 
               <DataTable
+                hideExport
                 id="qms-inspections-table"
             emptyTitle="No QC inspections recorded yet"
             emptyMessage="Launch an inline sewing check, 4-point fabric roll audit, or final AQL 2.5 inspection to begin live DHU monitoring."

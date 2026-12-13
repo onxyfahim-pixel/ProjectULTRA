@@ -42,7 +42,7 @@ import {
   trackEntityDelete,
 } from '@/lib/services/audit-trail-service';
 import {
-  getStoredAuditTypes,
+  STORAGE_KEY_AUDIT_TYPES,
   convertManagedQuestionToChecklistItem,
 } from '../modules/audit/audit-management-data';
 
@@ -68,8 +68,15 @@ type AuditSubView =
 
 export function AuditView() {
   const { user } = useErpAuth();
-  const { canCreate, canEdit, canDelete, canExport } = useModulePermission('audit');
+  const { canCreate, canEdit, canDelete, canExport, canManage } = useModulePermission('audit');
   const [viewMode, setViewMode] = useState<ModuleViewMode>('summary');
+
+  // Ensure users without Audit Management permission never remain on the Management tab
+  React.useEffect(() => {
+    if (viewMode === 'management' && !canManage) {
+      setViewMode('summary');
+    }
+  }, [viewMode, canManage]);
   const [audits, setAudits] = useLiveModuleData<QualityAudit[]>('audit_records', MOCK_AUDITS);
 
   // Dedicated Separate Pages (Details, Add, Edit)
@@ -151,7 +158,12 @@ export function AuditView() {
       a.standard?.toLowerCase().includes('45001')
   ).length;
 
-  const storedAuditTypesCount = getStoredAuditTypes().length;
+  const [storedAuditTypes] = useLiveModuleData<AuditTypeDefinition[]>(
+    'audit_types',
+    [],
+    STORAGE_KEY_AUDIT_TYPES
+  );
+  const storedAuditTypesCount = storedAuditTypes.length;
 
   // Scheduled audits count
   const scheduledCount = audits.filter((a) => a.nextAuditDate).length;
@@ -608,12 +620,16 @@ export function AuditView() {
             icon: Calendar,
             count: `${scheduledCount}`,
           },
-          {
-            id: 'management',
-            label: 'Management',
-            icon: Sliders,
-            count: `${storedAuditTypesCount} Types`,
-          },
+          ...(canManage
+            ? [
+                {
+                  id: 'management',
+                  label: 'Management',
+                  icon: Sliders,
+                  count: `${storedAuditTypesCount} Types`,
+                },
+              ]
+            : []),
         ]}
         actions={
           <div className="flex items-center gap-2">
@@ -766,6 +782,7 @@ export function AuditView() {
 
           {/* Data Table */}
           <DataTable<QualityAudit>
+            hideExport
             id="audits-compliance-table"
             title="Quality & Compliance Audits Register"
             data={filteredAudits}
@@ -777,7 +794,7 @@ export function AuditView() {
       )}
 
       {/* ─── VIEW 4: AUDIT MANAGEMENT TAB ─────────────────────────────────── */}
-      {viewMode === 'management' && (
+      {viewMode === 'management' && canManage && (
         <AuditManagementTab
           onConductAudit={(auditType, managedQuestions) => {
             const checklistItems = managedQuestions.map((q, idx) =>

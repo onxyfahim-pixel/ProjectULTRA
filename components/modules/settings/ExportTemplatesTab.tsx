@@ -2686,6 +2686,7 @@ export function ExportTemplatesTab() {
             {/* Paper Canvas Container (Simulates authentic high-grade A4 export paper) */}
             <div className="p-4 sm:p-6 bg-slate-100/90 dark:bg-slate-950 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-inner overflow-x-auto">
               <div
+                data-keep-light="true"
                 className={`mx-auto bg-white text-slate-900 shadow-2xl rounded-sm p-6 sm:p-8 transition-all duration-200 border border-slate-200 ${
                   canvasViewMode === 'landscape' ? 'min-w-[580px] max-w-2xl' : 'min-w-[420px] max-w-lg'
                 }`}

@@ -30,13 +30,15 @@ export interface ModuleHeaderProps {
   layout?: 'auto' | 'inline' | 'stacked';
 }
 
+/**
+ * Option A — Frameless Executive Module Header
+ * Clean title + crisp right-aligned actions sitting directly on the workspace canvas,
+ * paired with a full-width underline tab bar below (zero stacked card bloat, zero noisy subtitles).
+ */
 export function ModuleHeader({
   id = 'module-header',
   className = '',
   title,
-  subtitle,
-  moduleCode,
-  badge,
   activeView,
   onViewChange,
   summaryLabel = 'Summary',
@@ -45,168 +47,93 @@ export function ModuleHeader({
   listCount,
   customTabs,
   actions,
-  layout = 'auto',
 }: ModuleHeaderProps) {
-  const tabsToRender: ModuleTabOption[] = customTabs && customTabs.length > 0
-    ? customTabs
-    : [
-      {
-        id: 'summary',
-        label: summaryLabel,
-        icon: LayoutDashboard,
-        count: summaryCount,
-      },
-      {
-        id: 'list',
-        label: listLabel,
-        icon: Table2,
-        count: listCount,
-      },
-    ];
-
-  const isStacked = layout === 'stacked' || (layout === 'auto' && tabsToRender.length > 3);
-
-  if (isStacked) {
-    return (
-      <div id={id} className={`bg-white dark:bg-slate-900 rounded-xl border border-[#e6e8ec] dark:border-slate-800 px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-2xs space-y-2.5 ${className}`}>
-        {/* Top: Clean Module Name Only & Action Buttons */}
-        <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3">
-          <h2 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
-            {title}
-          </h2>
-
-          {actions && (
-            <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 shrink-0">
-              {actions}
-            </div>
-          )}
-        </div>
-
-        {/* Bottom: Clean Segmented Tab Navigation Row */}
-        <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
-          <div
-            id={`${id}-tabs`}
-            className="inline-flex max-w-full items-center p-1 bg-slate-100/90 dark:bg-slate-800/90 rounded-xl border border-slate-200/70 dark:border-slate-700/70 gap-1 overflow-x-auto no-scrollbar scroll-px-2"
-            role="tablist"
-          >
-            {tabsToRender.map((tab) => {
-              const isActive = activeView === tab.id;
-              const IconComp = tab.icon;
-              return (
-                <button
-                  key={tab.id}
-                  id={`${id}-${tab.id}-btn`}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => onViewChange(tab.id)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all duration-150 cursor-pointer shrink-0 whitespace-nowrap ${isActive
-                      ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-xs border border-slate-200/80 dark:border-slate-700 font-bold'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-700/60'
-                    }`}
-                >
-                  {IconComp && <IconComp className="w-3.5 h-3.5 shrink-0" />}
-                  <span>{tab.label}</span>
-                  {tab.count !== undefined && (
-                    <span
-                      className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full font-semibold shrink-0 ${isActive
-                          ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-100 dark:border-blue-800'
-                          : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                        }`}
-                    >
-                      {tab.count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const tabsToRender: ModuleTabOption[] =
+    customTabs && customTabs.length > 0
+      ? customTabs
+      : [
+          {
+            id: 'summary',
+            label: summaryLabel,
+            icon: LayoutDashboard,
+            count: summaryCount,
+          },
+          {
+            id: 'list',
+            label: listLabel,
+            icon: Table2,
+            count: listCount,
+          },
+        ];
 
   return (
-    <div id={id} className={`bg-white dark:bg-slate-900 rounded-xl border border-[#e6e8ec] dark:border-slate-800 p-3 sm:p-4 shadow-2xs ${className}`}>
-      <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-2.5 gap-y-2.5 lg:gap-4">
-        {/* 1. Title & Metadata (Mobile: Row 1 Left | Desktop: Left flex-1) */}
-        <div className={`min-w-[140px] flex-1 order-1 ${subtitle || moduleCode || badge ? 'space-y-0.5 sm:space-y-1' : ''}`}>
-          {(moduleCode || badge) && (
-            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-              {moduleCode && (
-                <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 shrink-0">
-                  {moduleCode}
-                </span>
-              )}
-              {badge && (
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 shrink-0">
-                  {badge}
-                </span>
-              )}
-            </div>
-          )}
-          <h2 className="text-base sm:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 leading-snug">
-            {title}
-          </h2>
-          {subtitle && (
-            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xl leading-relaxed line-clamp-2 sm:line-clamp-none">
-              {subtitle}
-            </p>
-          )}
-        </div>
+    <div id={id} className={`w-full space-y-3 ${className}`}>
+      {/* Row 1: Frameless Bold Title + Clean Right Action Cluster */}
+      <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 sm:gap-4">
+        <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white leading-tight truncate">
+          {title}
+        </h2>
 
-        {/* 2. Actions (Mobile: Row 1 Right beside Title | Desktop: Far Right after Tabs) */}
         {actions && (
-          <div className="order-2 lg:order-3 flex items-center flex-wrap gap-1.5 sm:gap-2 shrink-0 justify-end">
+          <div className="flex items-center flex-wrap gap-2 shrink-0 justify-end">
             {actions}
           </div>
         )}
+      </div>
 
-        {/* 3. Segmented Top View Toggle Tabs (Mobile: Full-width scrollable Row 2 | Desktop: Inline right before Actions) */}
-        <div className="order-3 lg:order-2 w-full lg:w-auto min-w-0">
-          <div
-            id={`${id}-tabs`}
-            className="flex items-center p-1 pr-2 sm:pr-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-2xs gap-1 overflow-x-auto no-scrollbar scroll-px-2 max-w-full"
-            role="tablist"
-          >
-            {tabsToRender.map((tab) => {
-              const isActive = activeView === tab.id;
-              const IconComp = tab.icon;
-              return (
-                <button
-                  key={tab.id}
-                  id={`${id}-${tab.id}-btn`}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => onViewChange(tab.id)}
-                  className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all duration-150 cursor-pointer shrink-0 whitespace-nowrap ${isActive
-                      ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-xs border border-slate-200/80 dark:border-slate-700 font-bold'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-700/60'
+      {/* Row 2: Full-Width Clean Underline Tab Bar */}
+      <div className="border-b border-slate-200/90 dark:border-slate-800">
+        <div
+          id={`${id}-tabs`}
+          className="flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar -mb-px"
+          role="tablist"
+        >
+          {tabsToRender.map((tab) => {
+            const isActive = activeView === tab.id;
+            const IconComp = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                id={`${id}-${tab.id}-btn`}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => onViewChange(tab.id)}
+                className={`relative inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-2.5 text-xs sm:text-[13px] transition-colors duration-150 cursor-pointer shrink-0 whitespace-nowrap border-b-2 ${
+                  isActive
+                    ? 'border-blue-600 dark:border-blue-400 text-blue-600 dark:text-blue-400 font-bold'
+                    : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:border-slate-300 dark:hover:border-slate-700 font-medium'
+                }`}
+              >
+                {IconComp && (
+                  <IconComp
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      isActive
+                        ? 'text-blue-600 dark:text-blue-400'
+                        : 'text-slate-400 dark:text-slate-500'
                     }`}
-                >
-                  {IconComp && <IconComp className="w-3.5 h-3.5 shrink-0" />}
-                  <span>{tab.label}</span>
-                  {tab.count !== undefined && (
-                    <span
-                      className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full font-semibold shrink-0 ${isActive
-                          ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-100 dark:border-blue-800'
-                          : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                        }`}
-                    >
-                      {tab.count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+                  />
+                )}
+                <span>{tab.label}</span>
+                {tab.count !== undefined && (
+                  <span
+                    className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full font-semibold leading-none shrink-0 ${
+                      isActive
+                        ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200/60 dark:border-slate-700/80'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
     </div>
   );
 }
-
 
 export function SwitchToListBanner({
   label = 'View Detailed Records in Data List',
@@ -218,17 +145,19 @@ export function SwitchToListBanner({
   recordCount?: number;
 }) {
   return (
-    <div className="p-4 rounded-xl bg-blue-50/50 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/70 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-      <div className="text-xs text-blue-900 dark:text-blue-200">
-        <span className="font-semibold">Looking for the full register?</span>{' '}
-        <span className="text-blue-700 dark:text-blue-300">
-          {recordCount ? `Showing summary analytics across all ${recordCount} records.` : 'Switch to full list to filter, search, and perform bulk actions.'}
+    <div className="px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-2xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div className="text-xs text-slate-700 dark:text-slate-300">
+        <span className="font-bold text-slate-900 dark:text-white">Full Register Ready — </span>
+        <span className="text-slate-500 dark:text-slate-400">
+          {recordCount
+            ? `Showing summary analytics across all ${recordCount} records.`
+            : 'Switch to full list to filter, search, and perform bulk actions.'}
         </span>
       </div>
       <button
         type="button"
         onClick={onSwitchToList}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors shadow-xs shrink-0 cursor-pointer"
+        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-blue-600 text-white hover:bg-blue-700 transition-colors shadow-2xs shrink-0 cursor-pointer"
       >
         <span>{label}</span>
         <ArrowRight className="w-3.5 h-3.5" />

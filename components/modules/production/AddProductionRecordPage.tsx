@@ -73,6 +73,7 @@ import {
   SECTION_METADATA,
 } from '@/lib/utils/section-target-utils';
 import { filterActiveOrdersForEntry } from '@/lib/utils/order-lifecycle-utils';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 
 export interface AddProductionRecordPageProps {
   initialOrder?: ProductionOrder | null;
@@ -1089,6 +1090,7 @@ export function AddProductionRecordPage({
   };
 
   return (
+    <EntryPageStickyGuard onSafeExit={onCancel} hideBottomBar>
     <div className="space-y-6 pb-24 animate-in fade-in duration-200">
       {/* Top Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs">
@@ -2746,5 +2748,6 @@ export function AddProductionRecordPage({
         </div>
       </div>
     </div>
+    </EntryPageStickyGuard>
   );
 }

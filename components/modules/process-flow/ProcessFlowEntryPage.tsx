@@ -27,6 +27,7 @@ import {
   INITIAL_PROCESS_FLOW_CHARTS,
 } from './process-flow-data';
 import { ProcessFlowVisualTree } from './ProcessFlowVisualTree';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 
 interface ProcessFlowEntryPageProps {
   initialFlow?: ProcessFlowChart | null;
@@ -527,6 +528,7 @@ export function ProcessFlowEntryPage({
   };
 
   return (
+    <EntryPageStickyGuard onSafeExit={onCancel}>
     <div className="space-y-5 animate-in fade-in duration-200">
       {/* TOP HEADER & ACTION BAR (EXACT STYLE OF BUYER & ORDER ADD PAGE) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
@@ -1290,5 +1292,6 @@ export function ProcessFlowEntryPage({
         </div>
       )}
     </div>
+    </EntryPageStickyGuard>
   );
 }

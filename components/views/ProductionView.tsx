@@ -36,6 +36,7 @@ import {
   ClipboardCheck,
   RotateCcw,
   ChevronDown,
+  Tv,
 } from 'lucide-react';
 import { DataTable, ColumnDef, BatchAction } from '@/components/ui/DataTable';
 import { StatCard } from '@/components/ui/StatCard';
@@ -53,6 +54,7 @@ import { ProductionExportModal } from '@/components/modules/production/Productio
 import { ProductionSingleExportModal } from '@/components/modules/production/ProductionSingleExportModal';
 import { ProductionReviewModal } from '@/components/modules/production/ProductionReviewModal';
 import { ProductionQualityCharts } from '@/components/modules/production/ProductionQualityCharts';
+import { FloorTvAndonMode } from '@/components/modules/production/FloorTvAndonMode';
 import { useModulePermission } from '@/hooks/use-module-permission';
 import { useErpAuth } from '@/hooks/use-erp-auth';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
@@ -144,8 +146,15 @@ export function ProductionView({
   onDeleteRecords,
 }: ProductionViewProps = {}) {
   const { user } = useErpAuth();
-  const { canCreate, canEdit, canDelete, canExport, canReview, canApprove } = useModulePermission('production');
+  const { canCreate, canEdit, canDelete, canExport, canManage, canReview, canApprove } = useModulePermission('production');
   const [viewMode, setViewMode] = useState<ModuleViewMode>('summary');
+
+  // Ensure users without Management permission never remain on the Management tab
+  React.useEffect(() => {
+    if (viewMode === 'section' && !canManage) {
+      setViewMode('summary');
+    }
+  }, [viewMode, canManage]);
   const [orders, setOrders] = useState<ProductionOrder[]>(() => {
     if (propOrders !== undefined) return propOrders.filter((o) => !o.id.startsWith('po-rec-'));
     if (typeof window !== 'undefined' && localStorage.getItem('erp_zero_state') === 'true') return [];
@@ -175,6 +184,7 @@ export function ProductionView({
   const [isAddOrderOpen, setIsAddOrderOpen] = useState(false);
   const [recordToEdit, setRecordToEdit] = useState<ProductionOrder | null>(null);
   const [isLogOutputOpen, setIsLogOutputOpen] = useState(false);
+  const [isTvAndonOpen, setIsTvAndonOpen] = useState(false);
   const [logTargetOrderId, setLogTargetOrderId] = useState<string | null>(null);
   const [outputLogs, setOutputLogs] = useState<OutputLogEntry[]>([]);
   const [orderForReview, setOrderForReview] = useState<ProductionOrder | null>(null);
@@ -1255,9 +1265,8 @@ export function ProductionView({
             </div>
             <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
               <div
-                className={`h-full rounded-full transition-all duration-500 ${
-                  pct >= 85 ? 'bg-emerald-500' : pct >= 65 ? 'bg-blue-600' : 'bg-amber-500'
-                }`}
+                className={`h-full rounded-full transition-all duration-500 ${pct >= 85 ? 'bg-emerald-500' : pct >= 65 ? 'bg-blue-600' : 'bg-amber-500'
+                  }`}
                 style={{ width: `${Math.min(pct, 100)}%` }}
               />
             </div>
@@ -1392,11 +1401,10 @@ export function ProductionView({
             <button
               type="button"
               onClick={() => setOrderForReview(row)}
-              className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                row.isReviewed || row.reviewStatus === 'REVIEWED'
-                  ? 'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100'
-                  : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
-              }`}
+              className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${row.isReviewed || row.reviewStatus === 'REVIEWED'
+                ? 'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100'
+                : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
+                }`}
               title={
                 row.isReviewed || row.reviewStatus === 'REVIEWED'
                   ? `Reviewed by ${row.reviewedBy} (${row.reviewedByRole}) - Click to update`
@@ -1499,10 +1507,19 @@ export function ProductionView({
           customTabs={[
             { id: 'summary', label: 'Summary' },
             { id: 'list', label: 'Production Records', count: orders.length },
-            { id: 'section', label: 'Management', count: managementLinesCount },
+            ...(canManage ? [{ id: 'section', label: 'Management', count: managementLinesCount }] : []),
           ]}
           actions={
             <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setIsTvAndonOpen(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200/90 dark:border-slate-700 rounded-lg transition-colors cursor-pointer shrink-0"
+                title="Launch Fullscreen Factory Floor TV / Andon Live Board"
+              >
+                <Tv className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                <span>TV Andon</span>
+              </button>
               {canExport && (
                 <button
                   type="button"
@@ -1616,11 +1633,10 @@ export function ProductionView({
                         key={p.id}
                         type="button"
                         onClick={() => handleSelectDatePreset(p.id)}
-                        className={`px-2.5 py-1 text-[11.5px] font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap ${
-                          dateRangePreset === p.id
-                            ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-2xs'
-                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                        }`}
+                        className={`px-2.5 py-1 text-[11.5px] font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap ${dateRangePreset === p.id
+                          ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-2xs'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                          }`}
                       >
                         {p.label}
                       </button>
@@ -1639,11 +1655,10 @@ export function ProductionView({
                         aria-label="Filter by Unit"
                         value={unitFilter}
                         onChange={(e) => handleUnitFilterChange(e.target.value)}
-                        className={`appearance-none pl-7 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[160px] truncate ${
-                          unitFilter !== 'ALL'
-                            ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
-                            : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
-                        }`}
+                        className={`appearance-none pl-7 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[160px] truncate ${unitFilter !== 'ALL'
+                          ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                          : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
+                          }`}
                       >
                         <option value="ALL">All Units ({availableUnits.length})</option>
                         {availableUnits.map((u) => (
@@ -1662,11 +1677,10 @@ export function ProductionView({
                         aria-label="Filter by Section"
                         value={sectionFilter}
                         onChange={(e) => handleSectionFilterChange(e.target.value)}
-                        className={`appearance-none pl-7 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[165px] truncate ${
-                          sectionFilter !== 'ALL'
-                            ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
-                            : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
-                        }`}
+                        className={`appearance-none pl-7 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[165px] truncate ${sectionFilter !== 'ALL'
+                          ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                          : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
+                          }`}
                       >
                         <option value="ALL">All Sections ({availableSections.length})</option>
                         {availableSections.map((s) => (
@@ -1685,11 +1699,10 @@ export function ProductionView({
                         aria-label="Filter by Line"
                         value={lineFilter}
                         onChange={(e) => setLineFilter(e.target.value)}
-                        className={`appearance-none pl-7 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[165px] truncate ${
-                          lineFilter !== 'ALL'
-                            ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
-                            : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
-                        }`}
+                        className={`appearance-none pl-7 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[165px] truncate ${lineFilter !== 'ALL'
+                          ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                          : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
+                          }`}
                       >
                         <option value="ALL">All Lines ({availableLines.length})</option>
                         {availableLines.map((l) => (
@@ -2169,11 +2182,10 @@ export function ProductionView({
                         key={p.id}
                         type="button"
                         onClick={() => handleSelectDatePreset(p.id)}
-                        className={`px-2.5 py-1 text-[11.5px] font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap ${
-                          dateRangePreset === p.id
-                            ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-2xs'
-                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                        }`}
+                        className={`px-2.5 py-1 text-[11.5px] font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap ${dateRangePreset === p.id
+                          ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-2xs'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                          }`}
                       >
                         {p.label}
                       </button>
@@ -2221,11 +2233,10 @@ export function ProductionView({
                       aria-label="Filter by Unit"
                       value={unitFilter}
                       onChange={(e) => handleUnitFilterChange(e.target.value)}
-                      className={`appearance-none pl-7 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[155px] truncate ${
-                        unitFilter !== 'ALL'
-                          ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
-                          : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
-                      }`}
+                      className={`appearance-none pl-7 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[155px] truncate ${unitFilter !== 'ALL'
+                        ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                        : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
+                        }`}
                     >
                       <option value="ALL">All Units ({availableUnits.length})</option>
                       {availableUnits.map((u) => (
@@ -2244,11 +2255,10 @@ export function ProductionView({
                       aria-label="Filter by Floor"
                       value={floorFilter}
                       onChange={(e) => handleFloorFilterChange(e.target.value)}
-                      className={`appearance-none pl-7 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[155px] truncate ${
-                        floorFilter !== 'ALL'
-                          ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
-                          : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
-                      }`}
+                      className={`appearance-none pl-7 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[155px] truncate ${floorFilter !== 'ALL'
+                        ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                        : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
+                        }`}
                     >
                       <option value="ALL">All Floors ({availableFloors.length})</option>
                       {availableFloors.map((fl) => (
@@ -2267,11 +2277,10 @@ export function ProductionView({
                       aria-label="Filter by Section"
                       value={sectionFilter}
                       onChange={(e) => handleSectionFilterChange(e.target.value)}
-                      className={`appearance-none pl-7 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[155px] truncate ${
-                        sectionFilter !== 'ALL'
-                          ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
-                          : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
-                      }`}
+                      className={`appearance-none pl-7 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[155px] truncate ${sectionFilter !== 'ALL'
+                        ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                        : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
+                        }`}
                     >
                       <option value="ALL">All Sections ({availableSections.length})</option>
                       {availableSections.map((s) => (
@@ -2290,11 +2299,10 @@ export function ProductionView({
                       aria-label="Filter by Line"
                       value={lineFilter}
                       onChange={(e) => setLineFilter(e.target.value)}
-                      className={`appearance-none pl-7 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[155px] truncate ${
-                        lineFilter !== 'ALL'
-                          ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
-                          : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
-                      }`}
+                      className={`appearance-none pl-7 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[155px] truncate ${lineFilter !== 'ALL'
+                        ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                        : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
+                        }`}
                     >
                       <option value="ALL">All Lines ({availableLines.length})</option>
                       {availableLines.map((l) => (
@@ -2312,11 +2320,10 @@ export function ProductionView({
                       aria-label="Filter by Buyer"
                       value={buyerFilter}
                       onChange={(e) => setBuyerFilter(e.target.value)}
-                      className={`appearance-none pl-2.5 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[150px] truncate ${
-                        buyerFilter !== 'ALL'
-                          ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
-                          : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
-                      }`}
+                      className={`appearance-none pl-2.5 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer max-w-[150px] truncate ${buyerFilter !== 'ALL'
+                        ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                        : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
+                        }`}
                     >
                       <option value="ALL">All Buyers ({uniqueBuyers.length})</option>
                       {uniqueBuyers.map((b) => (
@@ -2334,11 +2341,10 @@ export function ProductionView({
                       aria-label="Filter by Status"
                       value={statusFilter}
                       onChange={(e) => setStatusFilter(e.target.value)}
-                      className={`appearance-none pl-2.5 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer ${
-                        statusFilter !== 'ALL'
-                          ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
-                          : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
-                      }`}
+                      className={`appearance-none pl-2.5 pr-6 py-1.5 text-[11.5px] font-medium rounded-lg border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 cursor-pointer ${statusFilter !== 'ALL'
+                        ? 'bg-blue-50/60 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                        : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
+                        }`}
                     >
                       <option value="ALL">All Statuses</option>
                       <option value="RUNNING">Running</option>
@@ -2370,6 +2376,7 @@ export function ProductionView({
               </div>
 
               <DataTable
+                hideExport
                 id="production-quality-records-table"
                 emptyTitle="No production & quality records yet"
                 emptyMessage="Create a sewing line production batch or hourly floor QC record to track line efficiency and DHU."
@@ -2408,7 +2415,7 @@ export function ProductionView({
           )}
 
           {/* TAB 3: MANAGEMENT (UNITS, SECTIONS & PRODUCTION LINES WITH ASSIGNED ROLES) */}
-          {viewMode === 'section' && (
+          {viewMode === 'section' && canManage && (
             <ProductionManagementView showToast={showToast} />
           )}
         </>
@@ -2432,6 +2439,18 @@ export function ProductionView({
         orders={logTargetOrderId ? orders.filter((o) => o.id === logTargetOrderId) : orders}
         onSave={handleSaveOutputLog}
       />
+
+      {/* Fullscreen Factory Floor TV / Andon Live Display Mode */}
+      {isTvAndonOpen && (
+        <FloorTvAndonMode
+          orders={orders}
+          onOrdersSynced={(fresh) => {
+            setOrders(fresh);
+            onUpdateOrders?.(fresh);
+          }}
+          onClose={() => setIsTvAndonOpen(false)}
+        />
+      )}
 
       {/* Delete Confirmation Modal styled like Buyer & Order */}
       {recordDeleteModal && (

@@ -23,6 +23,7 @@ import {
   GoalMilestone,
   GoalActionPlan,
 } from '@/lib/types/modules';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 
 interface QualityGoalEntryPageProps {
   initialGoal?: QualityGoal | null;
@@ -198,6 +199,7 @@ export function QualityGoalEntryPage({
   };
 
   return (
+    <EntryPageStickyGuard onSafeExit={onCancel}>
     <div className="space-y-6 pb-16 animate-in fade-in duration-200">
       {/* Top Header & Sticky Action Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
@@ -545,5 +547,6 @@ export function QualityGoalEntryPage({
         </div>
       </form>
     </div>
+    </EntryPageStickyGuard>
   );
 }

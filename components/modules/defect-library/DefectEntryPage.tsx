@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { DefectDefinition } from '@/lib/types/modules';
 import { DefectSeverity } from '@/lib/types/erp';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 
 interface DefectEntryPageProps {
   mode?: 'add' | 'edit';
@@ -191,6 +192,7 @@ export function DefectEntryPage({
   };
 
   return (
+    <EntryPageStickyGuard onSafeExit={onCancel}>
     <form onSubmit={handleSubmit} className="space-y-5 animate-in fade-in duration-200">
       {/* Top Navigation Bar - Identical to Buyer & Order Module */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
@@ -715,5 +717,6 @@ export function DefectEntryPage({
         </div>
       </div>
     </form>
+    </EntryPageStickyGuard>
   );
 }

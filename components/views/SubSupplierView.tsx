@@ -680,6 +680,7 @@ export function SubSupplierView() {
           {viewMode === 'list' && (
             <div className="space-y-4 animate-in fade-in duration-200">
               <DataTable
+                hideExport
                 id="sub-suppliers-table"
                 data={filteredSuppliers}
                 columns={columns}
@@ -1032,6 +1033,7 @@ export function SubSupplierView() {
               {/* TABLE VIEW RENDERING WITH DATATABLE SORTING & CSV EXPORT */}
               {profileViewType === 'table' && (
                 <DataTable
+                  hideExport
                   id="sub-suppliers-profile-table"
                   data={suppliers}
                   columns={columns}

@@ -685,6 +685,7 @@ export function OrganogramView() {
           {viewMode === 'list' && (
             <div className="animate-in fade-in duration-200">
               <DataTable
+                hideExport
                 id="organogram-table"
                 title="Organogram Register"
                 data={filteredNodes}

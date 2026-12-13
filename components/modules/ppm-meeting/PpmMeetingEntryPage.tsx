@@ -59,6 +59,7 @@ import {
   getCachedPpmMeetingsSafe,
   isOrderPpmGatePassed,
 } from '@/lib/utils/order-lifecycle-utils';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 
 interface PpmMeetingEntryPageProps {
   initialMeeting?: PpmMeetingItem | null;
@@ -854,6 +855,7 @@ export function PpmMeetingEntryPage({
   const checklistPercent = checklist.length > 0 ? Math.round((totalApproved / checklist.length) * 100) : 0;
 
   return (
+    <EntryPageStickyGuard onSafeExit={onCancel}>
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* Top Header & Save Actions - Exactly matching Buyer & Order module */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
@@ -2258,5 +2260,6 @@ export function PpmMeetingEntryPage({
         </div>
       )}
     </div>
+    </EntryPageStickyGuard>
   );
 }

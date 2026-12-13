@@ -31,7 +31,8 @@ export function clearBrowserErpDataCaches(mode: 'blank' | 'defaults'): void {
         k.startsWith('erp_') ||
         k.startsWith('buyer_orders') ||
         k.startsWith('production_') ||
-        k.startsWith('garments_erp_cloud_')
+        k.startsWith('garments_erp_cloud_') ||
+        k === 'garments_erp_notifications_items_v2'
       ) {
         if (k !== 'garments_erp_cloud_config_v1') {
           keysToRemove.push(k);

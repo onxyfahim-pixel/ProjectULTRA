@@ -1039,6 +1039,7 @@ export function TrainingView() {
           {viewMode === 'records' && (
             <div className="animate-in fade-in duration-200">
               <DataTable
+                hideExport
                 id="training-courses-table"
                 title="Training Records"
                 data={filteredCourses}
@@ -1114,6 +1115,7 @@ export function TrainingView() {
           {viewMode === 'exam_papers' && (
             <div className="animate-in fade-in duration-200">
               <DataTable
+                hideExport
                 id="exam-papers-table"
                 title="Examination Papers"
                 data={examPapers}
@@ -1154,6 +1156,7 @@ export function TrainingView() {
           {viewMode === 'evaluations' && (
             <div className="animate-in fade-in duration-200">
               <DataTable
+                hideExport
                 id="evaluations-table"
                 title="Evaluation Records"
                 data={evaluations}

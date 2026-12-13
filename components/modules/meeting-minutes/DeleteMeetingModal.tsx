@@ -49,10 +49,10 @@ export function DeleteMeetingModal({
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900">
-                Confirm Minutes Deletion
+                Confirm MRM Deletion
               </h3>
               <p className="text-xs text-rose-700 font-medium mt-0.5">
-                {count > 1 ? `${count} meeting minutes records selected` : `1 meeting record selected`}
+                {count > 1 ? `${count} MRM records selected` : `1 MRM record selected`}
               </p>
             </div>
           </div>

@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 import {
   ArrowLeft,
   Smartphone,
@@ -2557,7 +2558,9 @@ export function MobileProductionEntryPage({
   if (isMobileBrowser || forceDesktopFullscreen) {
     return createPortal(
       <div className="fixed inset-0 z-[999999] w-screen h-[100dvh] bg-slate-100 text-slate-800 flex flex-col overflow-hidden touch-manipulation pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]">
-        {terminalInner}
+        <EntryPageStickyGuard hideBottomBar onSafeExit={onBack} className="flex-1 flex flex-col min-h-0">
+          {terminalInner}
+        </EntryPageStickyGuard>
       </div>,
       document.body
     );
@@ -2595,7 +2598,9 @@ export function MobileProductionEntryPage({
 
       {/* Simulated handheld mobile screen on desktop */}
       <div className="w-full max-w-md h-[92vh] max-h-[860px] rounded-[32px] border border-slate-300 bg-white shadow-2xl flex flex-col overflow-hidden">
-        {terminalInner}
+        <EntryPageStickyGuard hideBottomBar onSafeExit={onBack} className="flex-1 flex flex-col min-h-0">
+          {terminalInner}
+        </EntryPageStickyGuard>
       </div>
     </div>,
     document.body

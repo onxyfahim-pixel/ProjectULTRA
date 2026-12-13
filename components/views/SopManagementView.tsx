@@ -833,6 +833,7 @@ export function SopManagementView() {
 
           {/* DataTable matching Document Control Module - NO redundant title/subtitle, and NO revision column */}
           <DataTable<SopItem>
+            hideExport
             id="sop-library-table"
             data={filteredSops}
             columns={columns}

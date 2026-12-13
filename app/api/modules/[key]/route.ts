@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { erpStore } from '@/lib/db/store';
 import { isAdminRole } from '@/lib/auth/jwt';
-import { requireAuth, hasModulePermissionForUser } from '@/lib/auth/server-auth';
+import { requireAuth, hasModulePermissionForUser, scopeRecordsForBuyerRep } from '@/lib/auth/server-auth';
 import { ALL_MODULE_IDS, resolveRbacModuleId } from '@/lib/auth/rbac-rules';
 import { UserSession } from '@/lib/types/erp';
 
@@ -21,6 +21,23 @@ const ADMIN_ONLY_WRITE_KEYS = new Set([
   'erp_setup_state',
   'appearance_settings',
 ]);
+const MANAGEMENT_TAB_MODULE_KEYS = new Set([
+  'production_floors',
+  'production_units',
+  'production_sections',
+  'production_lines',
+  'production_defects',
+  'audit_types',
+  'audit_questions',
+]);
+const BUYER_SCOPED_MODULE_KEYS = new Set([
+  'buyer_orders',
+  'erp_buyers_list',
+  'ppm_meetings',
+  'testing_records',
+  'traceability_records',
+  'customer_complaints',
+]);
 
 export async function GET(
   req: NextRequest,
@@ -38,14 +55,21 @@ export async function GET(
     }
     const defaultFallback =
       key === 'inventory_receive_records' || key === 'inventory_issue_records' ? [] : null;
-    const data = erpStore.getModuleData(key, defaultFallback);
-    return NextResponse.json({
-      success: true,
-      moduleKey: key,
-      data,
-      isZeroState: erpStore.isZeroState(),
-      isMysqlConnected: erpStore.isMysqlActive(),
-    });
+    const rawData = erpStore.getModuleData(key, defaultFallback);
+    const data =
+      BUYER_SCOPED_MODULE_KEYS.has(key) && Array.isArray(rawData)
+        ? scopeRecordsForBuyerRep(user, rawData)
+        : rawData;
+    return NextResponse.json(
+      {
+        success: true,
+        moduleKey: key,
+        data,
+        isZeroState: erpStore.isZeroState(),
+        isMysqlConnected: erpStore.isMysqlActive(),
+      },
+      { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
+    );
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
@@ -54,7 +78,7 @@ export async function GET(
 function authorizeModuleWrite(
   req: NextRequest,
   key: string,
-  requiredActions: ('create' | 'edit' | 'delete' | 'approve' | 'review')[] = ['create', 'edit']
+  requiredActions: ('create' | 'edit' | 'delete' | 'manage' | 'approve' | 'review')[] = ['create', 'edit']
 ): { errorResponse: NextResponse; user?: never } | { errorResponse?: never; user: UserSession } {
   const auth = requireAuth(req);
   if (auth.errorResponse) {
@@ -75,6 +99,20 @@ function authorizeModuleWrite(
   }
 
   const rbacModuleId = resolveRbacModuleId(key);
+  if (MANAGEMENT_TAB_MODULE_KEYS.has(key)) {
+    if (!hasModulePermissionForUser(user, rbacModuleId, 'manage')) {
+      return {
+        errorResponse: NextResponse.json(
+          {
+            success: false,
+            error: `RBAC Forbidden: Role '${user.role}' requires 'manage' (Management Tab) permission for '${rbacModuleId}'.`,
+          },
+          { status: 403 }
+        ),
+      };
+    }
+    return { user };
+  }
   if (ALL_MODULE_IDS.includes(rbacModuleId)) {
     if (!hasModulePermissionForUser(user, rbacModuleId, requiredActions)) {
       return {

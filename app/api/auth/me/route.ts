@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyToken } from '@/lib/auth/server-auth';
+import { isAdminRole } from '@/lib/auth/jwt';
 import { UserStorageManager } from '@/lib/auth/user-storage';
 
 export async function GET(req: NextRequest) {
@@ -35,8 +36,14 @@ export async function GET(req: NextRequest) {
       {
         success: true,
         user: latestUser
-          ? UserStorageManager.sanitizeUser(latestUser)
-          : decoded,
+          ? {
+              ...UserStorageManager.sanitizeUser(latestUser),
+              isSuperAdmin: Boolean(latestUser.isSuperAdmin === true || isAdminRole(latestUser.role)),
+            }
+          : {
+              ...decoded,
+              isSuperAdmin: Boolean(decoded.isSuperAdmin === true || isAdminRole(decoded.role)),
+            },
       },
       {
         headers: {

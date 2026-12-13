@@ -177,8 +177,8 @@ export function RiskAssessmentDetailsPage({
         </div>
       )}
 
-      {/* ─── NON-STICKY TOPBAR HEADER ───────────────────────────────────────── */}
-      <div className="bg-white rounded-2xl border border-slate-200 px-6 py-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* ─── STICKY TOPBAR HEADER ───────────────────────────────────────── */}
+      <div className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-2xl border border-slate-200 px-6 py-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <button
             type="button"

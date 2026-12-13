@@ -46,6 +46,7 @@ import {
   AuditCategory,
   AuditPhotoEvidence,
   AuditTypeDefinition,
+  ManagedAuditQuestion,
   SubSupplier,
 } from '@/lib/types/modules';
 import { MOCK_SUB_SUPPLIERS } from '@/lib/db/modules-mock-data';
@@ -54,10 +55,12 @@ import {
   calculateAuditScore,
 } from './iso9001ChecklistData';
 import {
-  getStoredAuditTypes,
-  getStoredAuditQuestions,
+  STORAGE_KEY_AUDIT_TYPES,
+  STORAGE_KEY_AUDIT_QUESTIONS,
   convertManagedQuestionToChecklistItem,
 } from './audit-management-data';
+import { useLiveModuleData } from '@/hooks/use-live-module-data';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 
 interface AuditEntryPageProps {
   initialAudit?: QualityAudit | null;
@@ -341,7 +344,16 @@ export function AuditEntryPage({
   onSave,
   showToast,
 }: AuditEntryPageProps) {
-  const storedAuditTypes = useMemo(() => getStoredAuditTypes(), []);
+  const [storedAuditTypes] = useLiveModuleData<AuditTypeDefinition[]>(
+    'audit_types',
+    [],
+    STORAGE_KEY_AUDIT_TYPES
+  );
+  const [storedAuditQuestions] = useLiveModuleData<ManagedAuditQuestion[]>(
+    'audit_questions',
+    [],
+    STORAGE_KEY_AUDIT_QUESTIONS
+  );
 
   const defaultCategory: AuditCategory =
     initialAuditType?.category ||
@@ -432,22 +444,19 @@ export function AuditEntryPage({
       return initialAudit.checklist;
     }
     if (initialAuditType) {
-      const allStored = getStoredAuditQuestions();
-      const typeQuestions = allStored.filter((q) => q.auditTypeId === initialAuditType.id);
+      const typeQuestions = storedAuditQuestions.filter((q) => q.auditTypeId === initialAuditType.id);
       if (typeQuestions.length > 0) {
         return typeQuestions.map((q, idx) => convertManagedQuestionToChecklistItem(q, idx));
       }
     }
     if (defaultCategory === 'SAFETY') {
-      const allStored = getStoredAuditQuestions();
-      const safetyQs = allStored.filter((q) => q.auditTypeId === 'type-safety-ehs');
+      const safetyQs = storedAuditQuestions.filter((q) => q.auditTypeId === 'type-safety-ehs');
       if (safetyQs.length > 0) {
         return safetyQs.map((q, idx) => convertManagedQuestionToChecklistItem(q, idx));
       }
     }
     if (defaultCategory === 'SUB_SUPPLIER') {
-      const allStored = getStoredAuditQuestions();
-      const subQs = allStored.filter((q) => q.auditTypeId === 'type-sub-supplier');
+      const subQs = storedAuditQuestions.filter((q) => q.auditTypeId === 'type-sub-supplier');
       if (subQs.length > 0) {
         return subQs.map((q, idx) => convertManagedQuestionToChecklistItem(q, idx));
       }
@@ -840,6 +849,7 @@ export function AuditEntryPage({
   }, [distinctClauses, checklist]);
 
   return (
+    <EntryPageStickyGuard onSafeExit={onBack}>
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* ─── TOP BAR (Clean, Crisp Header) ─────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
@@ -906,8 +916,8 @@ export function AuditEntryPage({
                   `AUD-${type.code}-${Date.now().toString().slice(-4)}`
                 );
 
-                // Load questions for this audit type
-                const allStored = getStoredAuditQuestions();
+                // Load live server-synced questions for this audit type
+                const allStored = storedAuditQuestions;
                 const typeQuestions = allStored.filter((q) => q.auditTypeId === type.id);
                 if (typeQuestions.length > 0) {
                   setChecklist(
@@ -1757,5 +1767,6 @@ export function AuditEntryPage({
         selectedSupplierName={supplierName}
       />
     </div>
+    </EntryPageStickyGuard>
   );
 }

@@ -3,60 +3,191 @@
 import { GlobalCommandPalette } from '@/components/layout/GlobalCommandPalette';
 
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import { ShieldAlert } from 'lucide-react';
 import { ErpAuthProvider, useErpAuth } from '@/hooks/use-erp-auth';
 import { getClientAuthHeaders } from '@/lib/auth/client-auth';
 import { AppearanceProvider, useAppearance } from '@/hooks/use-appearance';
-import { SetupWizard } from '@/components/setup/SetupWizard';
 import { useLiveSync } from '@/hooks/use-live-sync';
+import { NotificationService } from '@/lib/notifications/notification-service';
 import { ErpHeader } from '@/components/layout/ErpHeader';
 import { ErpSidebar, NavTab } from '@/components/layout/ErpSidebar';
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
 import { LoginPage } from '@/components/auth/LoginPage';
 
-// Core Primary Views
-import { DashboardView } from '@/components/views/DashboardView';
-import { InventoryView } from '@/components/views/InventoryView';
-import { InspectionsView } from '@/components/views/InspectionsView';
-import { ProductionView } from '@/components/views/ProductionView';
-import { BuyerOrderView } from '@/components/views/BuyerOrderView';
+const ModuleLoadingFallback = () => (
+  <div className="w-full space-y-4 animate-pulse p-1">
+    <div className="h-14 rounded-xl bg-slate-200/70 dark:bg-slate-800/70" />
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="h-24 rounded-xl bg-slate-200/60 dark:bg-slate-800/60" />
+      <div className="h-24 rounded-xl bg-slate-200/60 dark:bg-slate-800/60" />
+      <div className="h-24 rounded-xl bg-slate-200/60 dark:bg-slate-800/60" />
+      <div className="h-24 rounded-xl bg-slate-200/60 dark:bg-slate-800/60" />
+    </div>
+    <div className="h-80 rounded-2xl bg-slate-200/50 dark:bg-slate-800/50" />
+  </div>
+);
 
-// Specialized QMS Views (Statically imported for instant zero-chunk-error navigation)
-import { ReportAndAnalysisView } from '@/components/views/ReportAndAnalysisView';
-import { MachineMaintenanceView } from '@/components/views/MachineMaintenanceView';
-import { SubSupplierView } from '@/components/views/SubSupplierView';
-import { CustomerComplaintView } from '@/components/views/CustomerComplaintView';
-import { IncomingQcView } from '@/components/views/IncomingQcView';
-import { DefectsLibraryView } from '@/components/views/DefectsLibraryView';
-import { TestingView } from '@/components/views/TestingView';
-import { CalibrationView } from '@/components/views/CalibrationView';
-import { KpiManagementView } from '@/components/views/KpiManagementView';
-import { QualityGoalsView } from '@/components/views/QualityGoalsView';
-import { AuditView } from '@/components/views/AuditView';
-import { CapaView } from '@/components/views/CapaView';
-import { RootCauseAnalysisView } from '@/components/views/RootCauseAnalysisView';
-import { RiskAssessmentView } from '@/components/views/RiskAssessmentView';
-import { TraceabilityAuditView } from '@/components/views/TraceabilityAuditView';
-import { CertificateView } from '@/components/views/CertificateView';
-import { DocumentControlView } from '@/components/views/DocumentControlView';
-import { SopManagementView } from '@/components/views/SopManagementView';
-import { QualityManualView } from '@/components/views/QualityManualView';
-import { ProcedureView } from '@/components/views/ProcedureView';
-import { ProcessFlowView } from '@/components/views/ProcessFlowView';
-import { OrganogramView } from '@/components/views/OrganogramView';
-import { JobDescriptionView } from '@/components/views/JobDescriptionView';
-import { TrainingView } from '@/components/views/TrainingView';
-import { MeetingMinutesView } from '@/components/views/MeetingMinutesView';
-import { PpmMeetingView } from '@/components/views/PpmMeetingView';
-import { EventsView } from '@/components/views/EventsView';
-import { CommunicationPortalView } from '@/components/views/CommunicationPortalView';
-import { TexpediaView } from '@/components/views/TexpediaView';
-import { SettingsView } from '@/components/views/SettingsView';
+const SetupWizard = dynamic(() => import('@/components/setup/SetupWizard').then((m) => m.SetupWizard), {
+  ssr: false,
+  loading: ModuleLoadingFallback,
+});
 
-// Modals
-import { StockAdjustModal } from '@/components/modals/StockAdjustModal';
-import { NewInspectionModal } from '@/components/modals/NewInspectionModal';
-import { InwardBatchModal } from '@/components/modals/InwardBatchModal';
+// Lazy-Loaded ERP Module Views (loaded on-demand per active tab for fast initial load & mobile performance)
+const DashboardView = dynamic(() => import('@/components/views/DashboardView').then((m) => m.DashboardView), {
+  ssr: false,
+  loading: ModuleLoadingFallback,
+});
+const InventoryView = dynamic(() => import('@/components/views/InventoryView').then((m) => m.InventoryView), {
+  ssr: false,
+  loading: ModuleLoadingFallback,
+});
+const InspectionsView = dynamic(() => import('@/components/views/InspectionsView').then((m) => m.InspectionsView), {
+  ssr: false,
+  loading: ModuleLoadingFallback,
+});
+const ProductionView = dynamic(() => import('@/components/views/ProductionView').then((m) => m.ProductionView), {
+  ssr: false,
+  loading: ModuleLoadingFallback,
+});
+const BuyerOrderView = dynamic(() => import('@/components/views/BuyerOrderView').then((m) => m.BuyerOrderView), {
+  ssr: false,
+  loading: ModuleLoadingFallback,
+});
+const ReportAndAnalysisView = dynamic(
+  () => import('@/components/views/ReportAndAnalysisView').then((m) => m.ReportAndAnalysisView),
+  { ssr: false, loading: ModuleLoadingFallback }
+);
+const MachineMaintenanceView = dynamic(
+  () => import('@/components/views/MachineMaintenanceView').then((m) => m.MachineMaintenanceView),
+  { ssr: false, loading: ModuleLoadingFallback }
+);
+const SubSupplierView = dynamic(() => import('@/components/views/SubSupplierView').then((m) => m.SubSupplierView), {
+  ssr: false,
+  loading: ModuleLoadingFallback,
+});
+const CustomerComplaintView = dynamic(
+  () => import('@/components/views/CustomerComplaintView').then((m) => m.CustomerComplaintView),
+  { ssr: false, loading: ModuleLoadingFallback }
+);
+const IncomingQcView = dynamic(() => import('@/components/views/IncomingQcView').then((m) => m.IncomingQcView), {
+  ssr: false,
+  loading: ModuleLoadingFallback,
+});
+const DefectsLibraryView = dynamic(
+  () => import('@/components/views/DefectsLibraryView').then((m) => m.DefectsLibraryView),
+  { ssr: false, loading: ModuleLoadingFallback }
+);
+const TestingView = dynamic(() => import('@/components/views/TestingView').then((m) => m.TestingView), {
+  ssr: false,
+  loading: ModuleLoadingFallback,
+});
+const CalibrationView = dynamic(() => import('@/components/views/CalibrationView').then((m) => m.CalibrationView), {
+  ssr: false,
+  loading: ModuleLoadingFallback,
+});
+const KpiManagementView = dynamic(
+  () => import('@/components/views/KpiManagementView').then((m) => m.KpiManagementView),
+  { ssr: false, loading: ModuleLoadingFallback }
+);
+const QualityGoalsView = dynamic(() => import('@/components/views/QualityGoalsView').then((m) => m.QualityGoalsView), {
+  ssr: false,
+  loading: ModuleLoadingFallback,
+});
+const AuditView = dynamic(() => import('@/components/views/AuditView').then((m) => m.AuditView), {
+  ssr: false,
+  loading: ModuleLoadingFallback,
+});
+const CapaView = dynamic(() => import('@/components/views/CapaView').then((m) => m.CapaView), {
+  ssr: false,
+  loading: ModuleLoadingFallback,
+});
+const RootCauseAnalysisView = dynamic(
+  () => import('@/components/views/RootCauseAnalysisView').then((m) => m.RootCauseAnalysisView),
+  { ssr: false, loading: ModuleLoadingFallback }
+);
+const RiskAssessmentView = dynamic(
+  () => import('@/components/views/RiskAssessmentView').then((m) => m.RiskAssessmentView),
+  { ssr: false, loading: ModuleLoadingFallback }
+);
+const TraceabilityAuditView = dynamic(
+  () => import('@/components/views/TraceabilityAuditView').then((m) => m.TraceabilityAuditView),
+  { ssr: false, loading: ModuleLoadingFallback }
+);
+const CertificateView = dynamic(() => import('@/components/views/CertificateView').then((m) => m.CertificateView), {
+  ssr: false,
+  loading: ModuleLoadingFallback,
+});
+const DocumentControlView = dynamic(
+  () => import('@/components/views/DocumentControlView').then((m) => m.DocumentControlView),
+  { ssr: false, loading: ModuleLoadingFallback }
+);
+const SopManagementView = dynamic(
+  () => import('@/components/views/SopManagementView').then((m) => m.SopManagementView),
+  { ssr: false, loading: ModuleLoadingFallback }
+);
+const QualityManualView = dynamic(
+  () => import('@/components/views/QualityManualView').then((m) => m.QualityManualView),
+  { ssr: false, loading: ModuleLoadingFallback }
+);
+const ProcedureView = dynamic(() => import('@/components/views/ProcedureView').then((m) => m.ProcedureView), {
+  ssr: false,
+  loading: ModuleLoadingFallback,
+});
+const ProcessFlowView = dynamic(() => import('@/components/views/ProcessFlowView').then((m) => m.ProcessFlowView), {
+  ssr: false,
+  loading: ModuleLoadingFallback,
+});
+const OrganogramView = dynamic(() => import('@/components/views/OrganogramView').then((m) => m.OrganogramView), {
+  ssr: false,
+  loading: ModuleLoadingFallback,
+});
+const JobDescriptionView = dynamic(
+  () => import('@/components/views/JobDescriptionView').then((m) => m.JobDescriptionView),
+  { ssr: false, loading: ModuleLoadingFallback }
+);
+const TrainingView = dynamic(() => import('@/components/views/TrainingView').then((m) => m.TrainingView), {
+  ssr: false,
+  loading: ModuleLoadingFallback,
+});
+const MeetingMinutesView = dynamic(
+  () => import('@/components/views/MeetingMinutesView').then((m) => m.MeetingMinutesView),
+  { ssr: false, loading: ModuleLoadingFallback }
+);
+const PpmMeetingView = dynamic(() => import('@/components/views/PpmMeetingView').then((m) => m.PpmMeetingView), {
+  ssr: false,
+  loading: ModuleLoadingFallback,
+});
+const EventsView = dynamic(() => import('@/components/views/EventsView').then((m) => m.EventsView), {
+  ssr: false,
+  loading: ModuleLoadingFallback,
+});
+const CommunicationPortalView = dynamic(
+  () => import('@/components/views/CommunicationPortalView').then((m) => m.CommunicationPortalView),
+  { ssr: false, loading: ModuleLoadingFallback }
+);
+const TexpediaView = dynamic(() => import('@/components/views/TexpediaView').then((m) => m.TexpediaView), {
+  ssr: false,
+  loading: ModuleLoadingFallback,
+});
+const SettingsView = dynamic(() => import('@/components/views/SettingsView').then((m) => m.SettingsView), {
+  ssr: false,
+  loading: ModuleLoadingFallback,
+});
+
+// Lazy-Loaded Modals
+const StockAdjustModal = dynamic(
+  () => import('@/components/modals/StockAdjustModal').then((m) => m.StockAdjustModal),
+  { ssr: false }
+);
+const NewInspectionModal = dynamic(
+  () => import('@/components/modals/NewInspectionModal').then((m) => m.NewInspectionModal),
+  { ssr: false }
+);
+const InwardBatchModal = dynamic(
+  () => import('@/components/modals/InwardBatchModal').then((m) => m.InwardBatchModal),
+  { ssr: false }
+);
 import {
   InventoryItem,
   InspectionRecord,
@@ -118,7 +249,7 @@ const ALL_APP_NAV_TABS: NavTab[] = [
 ];
 
 function ErpAppContent() {
-  const { token, can, user } = useErpAuth();
+  const { token, can, user, impersonatingFrom, returnToAdminSession } = useErpAuth();
 
   // Navigation State & Responsive Sidebar Collapse
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
@@ -1166,6 +1297,31 @@ function ErpAppContent() {
     };
 
     syncGlobalSettings();
+    // Sync shared multi-PC notification feed from Server/MySQL & run daily deduplicated deadline scan
+    NotificationService.syncFromServer().then(() => {
+      if (!active) return;
+      setTimeout(() => {
+        if (!active) return;
+        try {
+          const readJson = (key: string) => {
+            try {
+              const raw = localStorage.getItem(key);
+              const parsed = raw ? JSON.parse(raw) : [];
+              return Array.isArray(parsed) ? parsed : [];
+            } catch {
+              return [];
+            }
+          };
+          NotificationService.runAutomatedScan({
+            buyerOrders: ordersRef.current?.length ? ordersRef.current : readJson('erp_module_buyer_orders'),
+            inventory: inventoryRef.current?.length ? inventoryRef.current : readJson('erp_module_inventory_items'),
+            capas: readJson('erp_module_capa_records'),
+            calibrations: readJson('erp_module_calibration_records'),
+            audits: readJson('erp_module_audit_records'),
+          });
+        } catch {}
+      }, 2800);
+    }).catch(() => {});
     return () => {
       active = false;
     };
@@ -1680,6 +1836,26 @@ function ErpAppContent() {
 
   return (
     <div className="h-[100dvh] w-full overflow-hidden flex flex-col bg-slate-50 dark:bg-slate-950 font-sans antialiased text-slate-900 dark:text-slate-100 transition-colors">
+      {impersonatingFrom && (
+        <div className="shrink-0 z-50 bg-amber-500 text-slate-950 px-3 sm:px-5 py-1.5 flex items-center justify-between gap-3 text-xs font-semibold shadow-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <ShieldAlert className="w-4 h-4 shrink-0" />
+            <span className="truncate">
+              Testing Role View: <strong>{user?.name}</strong> ({user?.role})
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              await returnToAdminSession();
+              setActiveTab('settings');
+            }}
+            className="px-3 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 text-white text-[11px] font-bold transition-colors cursor-pointer shrink-0"
+          >
+            Return to {impersonatingFrom.name}
+          </button>
+        </div>
+      )}
       <div className="flex-1 flex overflow-hidden min-h-0">
         {/* Unified Standard Sidebar - Positioned full-height on the left */}
         <ErpSidebar

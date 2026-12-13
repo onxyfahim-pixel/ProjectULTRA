@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { erpStore } from '@/lib/db/store';
 import { isAdminRole } from '@/lib/auth/jwt';
-import { requireAuth, requireModulePermission } from '@/lib/auth/server-auth';
+import { requireAuth, requireModulePermission, scopeRecordsForBuyerRep } from '@/lib/auth/server-auth';
 import { RoleStorageManager } from '@/lib/auth/role-storage';
 
 export async function GET(req: NextRequest) {
   const auth = requireAuth(req);
   if (auth.errorResponse) return auth.errorResponse;
   await erpStore.waitForReady();
-  const records = erpStore.getInspections();
+  const records = scopeRecordsForBuyerRep(auth.user, erpStore.getInspections());
   return NextResponse.json({ success: true, records });
 }
 

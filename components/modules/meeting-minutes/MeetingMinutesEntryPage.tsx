@@ -27,6 +27,7 @@ import {
   MeetingActionItem,
   MeetingAttendee,
 } from '@/lib/types/modules';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 
 interface MeetingMinutesEntryPageProps {
   initialMeeting?: MeetingMinutesItem | null;
@@ -45,7 +46,7 @@ export function MeetingMinutesEntryPage({
 
   // Form State
   const [meetingCode, setMeetingCode] = useState(
-    initialMeeting?.meetingCode || `MOM-2026-${String(Math.floor(Math.random() * 900) + 100)}`
+    initialMeeting?.meetingCode || `MRM-2026-${String(Math.floor(Math.random() * 900) + 100)}`
   );
   const [title, setTitle] = useState(initialMeeting?.title || '');
   const [meetingType, setMeetingType] = useState<MeetingType>(
@@ -292,6 +293,7 @@ export function MeetingMinutesEntryPage({
   };
 
   return (
+    <EntryPageStickyGuard onSafeExit={onCancel}>
     <div className="space-y-6 pb-16 animate-in fade-in duration-200">
       {/* Top Header & Sticky Action Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
@@ -310,11 +312,11 @@ export function MeetingMinutesEntryPage({
                 {meetingCode}
               </span>
               <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-                {isEditing ? 'Edit Meeting Record' : 'New Meeting Entry'}
+                {isEditing ? 'Edit MRM Record' : 'New MRM Entry'}
               </span>
             </div>
             <h1 className="text-base sm:text-lg font-bold text-slate-900 mt-0.5">
-              {isEditing ? `Edit: ${initialMeeting?.title}` : 'Record Quality Assurance Meeting Minutes (MOM)'}
+              {isEditing ? `Edit MRM: ${initialMeeting?.title}` : 'Record Management Review Meeting (MRM)'}
             </h1>
           </div>
         </div>
@@ -334,7 +336,7 @@ export function MeetingMinutesEntryPage({
             className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors shadow-xs cursor-pointer"
           >
             <Save className="w-4 h-4" />
-            <span>{isEditing ? 'Save Changes' : 'Publish Meeting Minutes'}</span>
+            <span>{isEditing ? 'Save Changes' : 'Publish MRM'}</span>
           </button>
         </div>
       </div>
@@ -351,7 +353,7 @@ export function MeetingMinutesEntryPage({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
             <div>
-              <label className="font-semibold text-slate-700 block mb-1">Minutes Code *</label>
+              <label className="font-semibold text-slate-700 block mb-1">MRM Code *</label>
               <input
                 type="text"
                 value={meetingCode}
@@ -872,10 +874,11 @@ export function MeetingMinutesEntryPage({
             className="inline-flex items-center gap-2 px-6 py-2.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors shadow-xs cursor-pointer"
           >
             <Save className="w-4 h-4" />
-            <span>{isEditing ? 'Save Changes' : 'Publish Meeting Minutes'}</span>
+            <span>{isEditing ? 'Save Changes' : 'Publish MRM'}</span>
           </button>
         </div>
       </form>
     </div>
+    </EntryPageStickyGuard>
   );
 }

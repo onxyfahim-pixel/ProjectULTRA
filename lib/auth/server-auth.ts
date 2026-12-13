@@ -3,7 +3,7 @@ import { UserSession } from '../types/erp';
 import { isAdminRole } from './jwt';
 import { UserStorageManager } from './user-storage';
 import { RoleStorageManager } from './role-storage';
-import { RbacPermissionAction, resolveRbacModuleId } from './rbac-rules';
+import { RbacPermissionAction, resolveCanonicalRoleId, resolveRbacModuleId } from './rbac-rules';
 import { isClientIpAllowed } from './security-policy';
 import { verifyApiKeyToken } from '../services/cloud-integration-server';
 import {
@@ -115,6 +115,7 @@ export function requireAuth(
           username: storedUser.username,
           role: storedUser.role,
           department: storedUser.department,
+          assignedBuyer: storedUser.assignedBuyer,
           isSuperAdmin: Boolean(storedUser.isSuperAdmin || isAdminRole(storedUser.role)),
         }
       : verified,
@@ -201,4 +202,38 @@ export function requireModulePermission(
   }
 
   return auth;
+}
+
+/**
+ * Enforces server-side tenant/buyer isolation for external Buyer Representatives.
+ * If the user holds the buyer_rep role and has an assignedBuyer (e.g. "H&M"),
+ * filters array records to only those matching their assigned buyer.
+ */
+export function scopeRecordsForBuyerRep<T>(user: UserSession, records: T[]): T[] {
+  if (!Array.isArray(records) || records.length === 0) return records;
+  if (user.isSuperAdmin || isAdminRole(user.role)) return records;
+  const canonical = resolveCanonicalRoleId(user.role || '');
+  const assigned = (user.assignedBuyer || '').trim().toLowerCase();
+  if (canonical !== 'buyer_rep' || !assigned) {
+    return records;
+  }
+
+  return records.filter((item: any) => {
+    if (!item || typeof item !== 'object') return false;
+    const candidateFields = [
+      item.buyerName,
+      item.buyer,
+      item.customerName,
+      item.customer,
+      item.brand,
+      item.client,
+      item.name, // for erp_buyers_list entries
+    ]
+      .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+      .map((v) => v.toLowerCase());
+
+    // Records with no buyer field (e.g. generic factory certificates) stay visible if module is permitted
+    if (candidateFields.length === 0) return true;
+    return candidateFields.some((val) => val.includes(assigned) || assigned.includes(val));
+  });
 }

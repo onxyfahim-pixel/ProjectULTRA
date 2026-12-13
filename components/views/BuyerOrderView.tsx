@@ -1615,6 +1615,7 @@ export function BuyerOrderView({
           {viewMode === 'list' && (
             <div className="space-y-4 animate-in fade-in duration-200">
               <DataTable
+                hideExport
                 id="buyer-orders-table"
               emptyTitle="No buyer orders yet"
               emptyMessage="Create your first buyer PO with style numbers, GSM specs, and CRD dates to activate planning and QMS tracking."
@@ -1977,6 +1978,7 @@ export function BuyerOrderView({
               {/* TABLE VIEW RENDERING WITH DATATABLE SORTING & CSV EXPORT */}
               {buyerViewType === 'table' && (
                 <DataTable
+                  hideExport
                   id="buyers-data-table"
               emptyTitle="No buyer accounts listed yet"
               emptyMessage="Buyer directories automatically aggregate once buyer purchase orders are created."

@@ -1,20 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { erpStore } from '@/lib/db/store';
-import { hasPermission } from '@/lib/auth/jwt';
-import { requireAuth } from '@/lib/auth/server-auth';
+import { requireModulePermission } from '@/lib/auth/server-auth';
 
 export async function POST(req: NextRequest) {
   try {
-    const auth = requireAuth(req);
+    const auth = requireModulePermission(
+      req,
+      'inventory',
+      'approve',
+      'RBAC Violation: Only roles with Inventory Approve permission can batch-modify fabric quality grades.'
+    );
     if (auth.errorResponse) return auth.errorResponse;
     const user = auth.user;
-    // RBAC: Only QA_MANAGER and ADMIN can batch approve / reclassify quality grades
-    if (!hasPermission(user.role, ['ADMIN', 'QA_MANAGER'])) {
-      return NextResponse.json(
-        { error: `RBAC Violation: Only QA Managers and Admins can batch-modify fabric quality grades. Current role: ${user.role}` },
-        { status: 403 }
-      );
-    }
 
     const { ids, grade } = await req.json();
     if (!ids || !Array.isArray(ids) || !grade) {

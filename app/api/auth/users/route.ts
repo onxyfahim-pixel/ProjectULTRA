@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { UserStorageManager } from '@/lib/auth/user-storage';
 import { erpStore } from '@/lib/db/store';
 import { requireAdmin } from '@/lib/auth/server-auth';
+import { isAdminRole } from '@/lib/auth/jwt';
 import { validatePasswordComplexity } from '@/lib/auth/security-policy';
 import { Role } from '@/lib/types/erp';
 
@@ -94,9 +95,12 @@ export async function PATCH(req: NextRequest) {
       }
     }
 
-    const isSuper = (role === 'Super Admin' || role === 'ADMIN' || (role as string) === 'super_admin')
-      ? true
-      : isSuperAdmin;
+    const isSuper =
+      role !== undefined
+        ? Boolean(isAdminRole(role))
+        : isSuperAdmin !== undefined
+        ? Boolean(isSuperAdmin)
+        : undefined;
 
     const result = UserStorageManager.updateUser(id, {
       ...(username && { username }),

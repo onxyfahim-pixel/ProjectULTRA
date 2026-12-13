@@ -798,6 +798,7 @@ export function RootCauseAnalysisView() {
 
           {/* Data Table */}
           <DataTable
+            hideExport
             id="root-cause-cases-table"
             title="Root Cause Cases"
             data={filteredCases}

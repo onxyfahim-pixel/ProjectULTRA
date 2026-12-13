@@ -29,6 +29,7 @@ import {
   ControlledDocument,
 } from '@/lib/types/modules';
 import { getAvailableControlledDocuments } from './procedure-data';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 
 interface ProcedureEntryPageProps {
   initialProcedure?: ProcedureItem | null;
@@ -440,6 +441,7 @@ export function ProcedureEntryPage({
   });
 
   return (
+    <EntryPageStickyGuard onSafeExit={onCancel}>
     <div className="space-y-5 animate-in fade-in duration-200">
       {/* TOP HEADER & ACTION BAR (EXACT STYLE OF BUYER & ORDER ADD PAGE) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
@@ -1415,5 +1417,6 @@ export function ProcedureEntryPage({
         </div>
       )}
     </div>
+    </EntryPageStickyGuard>
   );
 }

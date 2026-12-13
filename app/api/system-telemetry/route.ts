@@ -2,10 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import os from 'os';
 import { erpStore } from '@/lib/db/store';
 import { mysqlManager } from '@/lib/db/mysql-client';
-import { requireAuth } from '@/lib/auth/server-auth';
+import { requireModulePermission } from '@/lib/auth/server-auth';
 
 export async function GET(req: NextRequest) {
-  const auth = requireAuth(req);
+  const auth = requireModulePermission(
+    req,
+    'settings',
+    'view',
+    'Forbidden: Host telemetry requires System Settings access.'
+  );
   if (auth.errorResponse) return auth.errorResponse;
   const startTime = Date.now();
   const interfaces = os.networkInterfaces();

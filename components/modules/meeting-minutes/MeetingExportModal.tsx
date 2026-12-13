@@ -62,8 +62,8 @@ export function MeetingExportModal({
       exportMeetingRegisterPdf(
         activeMeetings,
         exportScope === 'selected'
-          ? `Selected ${activeMeetings.length} Meetings`
-          : `All ${activeMeetings.length} Meetings`
+          ? `Selected ${activeMeetings.length} MRM Records`
+          : `All ${activeMeetings.length} MRM Records`
       );
     } finally {
       setIsExporting(null);
@@ -85,7 +85,7 @@ export function MeetingExportModal({
     setIsExporting('csv');
     try {
       const headers = [
-        'MOM Code',
+        'MRM Code',
         'Title',
         'Meeting Type',
         'Date',
@@ -125,7 +125,7 @@ export function MeetingExportModal({
       ]);
 
       downloadMeetingCsv(
-        `MOM_Register_${exportScope}_${new Date().toISOString().slice(0, 10)}.csv`,
+        `MRM_Register_${exportScope}_${new Date().toISOString().slice(0, 10)}.csv`,
         headers,
         rows
       );
@@ -145,10 +145,10 @@ export function MeetingExportModal({
             </div>
             <div>
               <h3 className="text-base font-semibold text-slate-900 dark:text-white">
-                Export Meeting Minutes &amp; Action Log
+                Export MRM Register &amp; Action Log
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Official corporate governance, MOM reports &amp; ISO 9001 Clause 9.3 audit logs
+                Official Management Review Meeting (MRM) reports &amp; ISO 9001 Clause 9.3 records
               </p>
             </div>
           </div>
@@ -194,9 +194,9 @@ export function MeetingExportModal({
                 }`}
               >
                 <div>
-                  <div className="text-xs font-bold">All Meetings</div>
+                  <div className="text-xs font-bold">All MRM Records</div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Complete MOM register ({allMeetings.length} records)
+                    Complete MRM register ({allMeetings.length} records)
                   </div>
                 </div>
                 {exportScope === 'all' && (
@@ -217,7 +217,7 @@ export function MeetingExportModal({
                 }`}
               >
                 <div>
-                  <div className="text-xs font-bold">Selected Meetings</div>
+                  <div className="text-xs font-bold">Selected MRM Records</div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400">
                     {selectedMeetings.length > 0
                       ? `${selectedMeetings.length} chosen records`

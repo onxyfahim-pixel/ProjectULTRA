@@ -1,14 +1,31 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { erpStore } from '@/lib/db/store';
 import { mysqlManager } from '@/lib/db/mysql-client';
-import { requireAuth } from '@/lib/auth/server-auth';
+import { requireAuth, hasModulePermissionForUser } from '@/lib/auth/server-auth';
+import { isAdminRole } from '@/lib/auth/jwt';
+import { ALL_MODULE_IDS, resolveRbacModuleId } from '@/lib/auth/rbac-rules';
 import { AuditLog } from '@/lib/types/erp';
 import { normalizeEntityName } from '@/lib/services/audit-trail-service';
+
+const SENSITIVE_AUDIT_ENTITIES = new Set([
+  'rbac',
+  'usermanagement',
+  'authentication',
+  'security',
+  'database',
+  'cloudintegration',
+  'systemsettings',
+]);
 
 export async function GET(req: NextRequest) {
   try {
     const auth = requireAuth(req);
     if (auth.errorResponse) return auth.errorResponse;
+    const user = auth.user;
+    const isAdminOrSettings =
+      Boolean(user.isSuperAdmin || isAdminRole(user.role)) ||
+      hasModulePermissionForUser(user, 'settings', 'view');
+
     const url = new URL(req.url);
     const entity = url.searchParams.get('entity');
     const entityId = url.searchParams.get('entityId');
@@ -16,6 +33,29 @@ export async function GET(req: NextRequest) {
     const search = url.searchParams.get('search');
     const limitParam = url.searchParams.get('limit');
     const limit = limitParam ? parseInt(limitParam, 10) : 200;
+
+    if (!isAdminOrSettings) {
+      if (!entity) {
+        return NextResponse.json(
+          { success: false, error: 'Forbidden: Global forensic audit logs require Administrator access.' },
+          { status: 403 }
+        );
+      }
+      const normClean = normalizeEntityName(entity).toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (SENSITIVE_AUDIT_ENTITIES.has(normClean)) {
+        return NextResponse.json(
+          { success: false, error: 'Forbidden: Security and administration audit logs require Administrator access.' },
+          { status: 403 }
+        );
+      }
+      const mappedMod = resolveRbacModuleId(entity.toLowerCase());
+      if (ALL_MODULE_IDS.includes(mappedMod) && !hasModulePermissionForUser(user, mappedMod, 'view')) {
+        return NextResponse.json(
+          { success: false, error: `RBAC Forbidden: Role "${user.role}" cannot view audit logs for "${mappedMod}".` },
+          { status: 403 }
+        );
+      }
+    }
 
     const mysqlLogs = mysqlManager.getConnectedStatus() ? await mysqlManager.loadAuditLogs() : [];
     const storeLogs = erpStore.getAuditLogs();

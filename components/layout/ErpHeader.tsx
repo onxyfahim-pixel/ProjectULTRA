@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAppearance, isDarkBackgroundColor } from '@/hooks/use-appearance';
 import {
   ShieldCheck,
@@ -40,6 +40,9 @@ import { openGlobalCommandPalette } from './command-palette-events';
 import {
   NotificationService,
   ErpNotificationItem,
+  formatRelativeTimestamp,
+  isNotificationReadForUser,
+  isWithinQuietHours,
 } from '@/lib/notifications/notification-service';
 
 export const SEARCHABLE_MODULES = [
@@ -75,7 +78,7 @@ export const SEARCHABLE_MODULES = [
   { id: 'communication', label: 'Communication Floor Portal', category: 'COMMUNITY' },
   { id: 'root_cause', label: 'Root Cause Analysis (Fishbone/5-Why)', category: 'COMMUNITY' },
   { id: 'organogram', label: 'Quality Organogram', category: 'COMMUNITY' },
-  { id: 'meeting_minutes', label: 'Quality Meeting Minutes', category: 'COMMUNITY' },
+  { id: 'meeting_minutes', label: 'MRM', category: 'COMMUNITY' },
   { id: 'events', label: 'Delegations & Events', category: 'COMMUNITY' },
   { id: 'settings', label: 'System Configuration & Limits', category: 'SYSTEM' },
 ];
@@ -118,14 +121,28 @@ export function ErpHeader({
   const canManageSystemSettings = canViewSettings && (isSuperAdmin || can('settings', 'edit'));
   const canViewEvents = can('events', 'view');
   const canViewBuyerNotifs = can('buyer_order', 'view');
-  const canViewProdNotifs = can('production', 'view');
+  const canViewProdNotifs = can('production', 'view') || can('machine_maintenance', 'view');
   const canViewQualityNotifs =
     can('inspections', 'view') ||
     can('defects_library', 'view') ||
     can('incoming_qc', 'view') ||
     can('testing', 'view') ||
     can('calibration', 'view') ||
-    can('capa', 'view');
+    can('ppm_meeting', 'view');
+  const canViewComplianceNotifs =
+    can('capa', 'view') ||
+    can('audit', 'view') ||
+    can('risk_assessment', 'view') ||
+    can('customer_complaint', 'view');
+  const canViewOpsNotifs =
+    can('inventory', 'view') ||
+    can('sub_supplier', 'view') ||
+    can('communication', 'view') ||
+    can('sop_management', 'view') ||
+    can('training', 'view');
+
+  const currentUserId = String(user?.id || user?.email || user?.name || '');
+  const notifContainerRef = useRef<HTMLDivElement>(null);
 
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
@@ -135,7 +152,7 @@ export function ErpHeader({
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const [allNotifications, setAllNotifications] = useState<ErpNotificationItem[]>([]);
   const [notifConfig, setNotifConfig] = useState(NotificationService.getConfig());
-  const [notifFilter, setNotifFilter] = useState<'all' | 'unread' | 'buyer' | 'production' | 'quality'>('all');
+  const [notifFilter, setNotifFilter] = useState<'all' | 'unread' | 'buyer' | 'production' | 'quality' | 'compliance' | 'ops'>('all');
 
   useEffect(() => {
     const load = () => {
@@ -144,7 +161,17 @@ export function ErpHeader({
     };
     load();
 
-    const handleNotifUpdate = () => load();
+    const handleNotifUpdate = (evt: Event) => {
+      load();
+      const remoteAlert = (evt as CustomEvent)?.detail?.remoteNewAlert as ErpNotificationItem | null | undefined;
+      if (remoteAlert && user) {
+        const cfg = NotificationService.getConfig();
+        const permitted = NotificationService.filterForUser([remoteAlert], user, can, cfg);
+        if (permitted.length > 0) {
+          NotificationService.playChime(remoteAlert.severity);
+        }
+      }
+    };
     window.addEventListener('erp_notifications_updated', handleNotifUpdate);
     window.addEventListener('erp_notification_config_updated', handleNotifUpdate);
 
@@ -152,7 +179,26 @@ export function ErpHeader({
       window.removeEventListener('erp_notifications_updated', handleNotifUpdate);
       window.removeEventListener('erp_notification_config_updated', handleNotifUpdate);
     };
-  }, []);
+  }, [user, can]);
+
+  // Close notification dropdown on outside click or ESC key
+  useEffect(() => {
+    if (!isNotificationOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (notifContainerRef.current && !notifContainerRef.current.contains(e.target as Node)) {
+        setIsNotificationOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsNotificationOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isNotificationOpen]);
 
   // Filter alerts specifically for this active user based on their role and module permissions
   const userNotifications = React.useMemo(() => {
@@ -160,26 +206,30 @@ export function ErpHeader({
   }, [allNotifications, user, can, notifConfig]);
 
   const displayedNotifications = React.useMemo(() => {
-    if (notifFilter === 'unread') return userNotifications.filter((n) => !n.read);
+    if (notifFilter === 'unread') return userNotifications.filter((n) => !isNotificationReadForUser(n, currentUserId));
     if (notifFilter === 'buyer') return userNotifications.filter((n) => n.module === 'buyer_order');
     if (notifFilter === 'production') {
-      return userNotifications.filter((n) => n.module === 'production');
+      return userNotifications.filter((n) => n.module === 'production' || n.module === 'machine_maintenance');
     }
     if (notifFilter === 'quality') {
-      return userNotifications.filter(
-        (n) =>
-          n.module === 'inspections' ||
-          n.module === 'defects_library' ||
-          n.module === 'incoming_qc' ||
-          n.module === 'testing' ||
-          n.module === 'calibration' ||
-          n.module === 'capa'
+      return userNotifications.filter((n) =>
+        ['inspections', 'defects_library', 'incoming_qc', 'testing', 'calibration', 'ppm_meeting'].includes(n.module)
+      );
+    }
+    if (notifFilter === 'compliance') {
+      return userNotifications.filter((n) =>
+        ['capa', 'audit', 'risk_assessment', 'customer_complaint'].includes(n.module)
+      );
+    }
+    if (notifFilter === 'ops') {
+      return userNotifications.filter((n) =>
+        ['inventory', 'sub_supplier', 'communication', 'sop_management', 'training'].includes(n.module)
       );
     }
     return userNotifications;
-  }, [userNotifications, notifFilter]);
+  }, [userNotifications, notifFilter, currentUserId]);
 
-  const unreadCount = userNotifications.filter((n) => !n.read).length;
+  const unreadCount = userNotifications.filter((n) => !isNotificationReadForUser(n, currentUserId)).length;
 
   // Listen to fullscreen changes across all browsers
   useEffect(() => {
@@ -250,14 +300,14 @@ export function ErpHeader({
   };
 
   const handleMarkAllRead = () => {
-    const userNotifIds = new Set(userNotifications.map((n) => n.id));
-    const updated = allNotifications.map((n) => (userNotifIds.has(n.id) ? { ...n, read: true } : n));
-    NotificationService.saveNotifications(updated);
+    NotificationService.markAllRead(
+      userNotifications.map((n) => n.id),
+      currentUserId
+    );
   };
 
   const handleNotificationClick = (notif: ErpNotificationItem) => {
-    const updated = allNotifications.map((n) => (n.id === notif.id ? { ...n, read: true } : n));
-    NotificationService.saveNotifications(updated);
+    NotificationService.markRead(notif.id, currentUserId);
     if (notif.module && can(notif.module, 'view') && onNavigateTab) {
       onNavigateTab(notif.module);
       setIsNotificationOpen(false);
@@ -266,14 +316,14 @@ export function ErpHeader({
 
   const handleDeleteNotification = (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
-    const updated = allNotifications.filter((n) => n.id !== id);
-    NotificationService.saveNotifications(updated);
+    NotificationService.dismiss(id, currentUserId);
   };
 
   const handleClearAll = () => {
-    const userNotifIds = new Set(userNotifications.map((n) => n.id));
-    const updated = allNotifications.filter((n) => !userNotifIds.has(n.id));
-    NotificationService.saveNotifications(updated);
+    NotificationService.clearAll(
+      userNotifications.map((n) => n.id),
+      currentUserId
+    );
   };
 
   const handleOpenNotificationSettings = () => {
@@ -550,7 +600,7 @@ export function ErpHeader({
               )}
 
               {/* Notifications Button & Dropdown with Role-Aware Filtering */}
-              <div className="relative">
+              <div ref={notifContainerRef} className="relative">
                 <button
                   type="button"
                   id="topbar-notifications-btn"
@@ -629,6 +679,8 @@ export function ErpHeader({
                           { id: 'buyer', label: 'Orders', visible: canViewBuyerNotifs },
                           { id: 'production', label: 'Production', visible: canViewProdNotifs },
                           { id: 'quality', label: 'Quality & QC', visible: canViewQualityNotifs },
+                          { id: 'compliance', label: 'Compliance', visible: canViewComplianceNotifs },
+                          { id: 'ops', label: 'Inventory & Ops', visible: canViewOpsNotifs },
                         ]
                           .filter((tab) => tab.visible)
                           .map((tab) => (
@@ -676,11 +728,12 @@ export function ErpHeader({
                             ? notif.module.replace(/_/g, ' ').toUpperCase()
                             : 'SYSTEM';
 
+                          const isRead = isNotificationReadForUser(notif, currentUserId);
                           return (
                             <div
                               key={notif.id}
                               onClick={() => handleNotificationClick(notif)}
-                              className={`p-3 rounded-xl transition-all cursor-pointer flex items-start gap-3 group relative ${!notif.read
+                              className={`p-3 rounded-xl transition-all cursor-pointer flex items-start gap-3 group relative ${!isRead
                                 ? 'bg-blue-50/60 dark:bg-blue-950/30 hover:bg-blue-50 dark:hover:bg-blue-950/50'
                                 : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
                                 }`}
@@ -698,7 +751,7 @@ export function ErpHeader({
                                     {moduleBadge}
                                   </span>
                                   <span className="text-[10px] text-slate-400 font-mono">
-                                    • {notif.timestamp}
+                                    • {formatRelativeTimestamp(notif.createdAt || notif.timestamp, clockNow?.getTime())}
                                   </span>
                                 </div>
 
@@ -726,7 +779,7 @@ export function ErpHeader({
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
 
-                              {!notif.read && (
+                              {!isRead && (
                                 <div className="w-2 h-2 rounded-full bg-blue-600 shrink-0 mt-2 absolute top-2 right-2.5 group-hover:opacity-0 transition-opacity" />
                               )}
                             </div>
@@ -748,7 +801,11 @@ export function ErpHeader({
                         </button>
 
                         <span className="text-[10px] text-slate-400">
-                          Auto-synced
+                          {notifConfig.inAppEnabled === false
+                            ? 'In-App Muted'
+                            : isWithinQuietHours(notifConfig)
+                              ? 'Quiet Hours Active'
+                              : 'Live Multi-PC Sync'}
                         </span>
                       </div>
                     )}

@@ -25,6 +25,7 @@ import {
   FileCheck2,
 } from 'lucide-react';
 import { SopItem, SopStep, DocumentAttachment } from '@/lib/types/modules';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 
 interface SopEntryPageProps {
   initialSop?: SopItem | null;
@@ -408,6 +409,7 @@ export function SopEntryPage({
   };
 
   return (
+    <EntryPageStickyGuard onSafeExit={onBack}>
     <form onSubmit={handleSubmit} className="space-y-6 animate-in fade-in duration-200">
       {/* ─── TOP BAR (Header matching Document Control module) ────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
@@ -1171,5 +1173,6 @@ export function SopEntryPage({
         </button>
       </div>
     </form>
+    </EntryPageStickyGuard>
   );
 }

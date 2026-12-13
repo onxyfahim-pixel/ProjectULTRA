@@ -62,6 +62,7 @@ import {
   ProductionFloor,
 } from '@/lib/types/production-management';
 import { getClientAuthHeaders } from '@/lib/auth/client-auth';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 
 interface CapaEntryPageProps {
   initialCapa?: CapaItem | null;
@@ -716,6 +717,7 @@ export function CapaEntryPage({
   });
 
   return (
+    <EntryPageStickyGuard onSafeExit={onBack}>
     <div className="space-y-6 animate-in fade-in duration-200 pb-16">
       {/* ─── TOP HEADER (Non-Sticky, Solid Background) ────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
@@ -1968,5 +1970,6 @@ export function CapaEntryPage({
         </div>
       )}
     </div>
+    </EntryPageStickyGuard>
   );
 }

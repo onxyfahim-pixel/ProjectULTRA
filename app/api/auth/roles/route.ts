@@ -8,7 +8,10 @@ export async function GET(req: NextRequest) {
     const auth = requireAuth(req);
     if (auth.errorResponse) return auth.errorResponse;
     const roles = RoleStorageManager.getRoles();
-    return NextResponse.json({ success: true, roles });
+    return NextResponse.json(
+      { success: true, roles },
+      { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
+    );
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }

@@ -9,6 +9,7 @@ export interface ModulePermissionsResult {
   canEdit: boolean;
   canDelete: boolean;
   canExport: boolean;
+  canManage: boolean;
   canApprove: boolean;
   canReview: boolean;
   canStartInspection: boolean;
@@ -17,7 +18,7 @@ export interface ModulePermissionsResult {
 
 /**
  * Reusable hook to evaluate active user permissions for a given ERP module.
- * Returns boolean flags: canView, canCreate, canEdit, canDelete, canExport, canApprove, canReview, isSuperAdmin.
+ * Returns boolean flags: canView, canCreate, canEdit, canDelete, canExport, canManage, canApprove, canReview, canStartInspection, isSuperAdmin.
  */
 export function useModulePermission(moduleKey: string): ModulePermissionsResult {
   const { can, user } = useErpAuth();
@@ -35,6 +36,7 @@ export function useModulePermission(moduleKey: string): ModulePermissionsResult 
     canEdit: can(moduleKey, 'edit'),
     canDelete: can(moduleKey, 'delete'),
     canExport: can(moduleKey, 'export'),
+    canManage: can(moduleKey, 'manage'),
     canApprove: can(moduleKey, 'approve'),
     canReview: can(moduleKey, 'review') || can(moduleKey, 'approve'),
     canStartInspection: can(moduleKey, 'startInspection'),
@@ -78,5 +80,11 @@ export function CanApprove({ module, children }: { module: string; children: Rea
 export function CanReview({ module, children }: { module: string; children: React.ReactNode }) {
   const { canReview } = useModulePermission(module);
   if (!canReview) return null;
+  return <>{children}</>;
+}
+
+export function CanManage({ module, children }: { module: string; children: React.ReactNode }) {
+  const { canManage } = useModulePermission(module);
+  if (!canManage) return null;
   return <>{children}</>;
 }

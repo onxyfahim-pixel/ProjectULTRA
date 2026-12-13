@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { NotificationService } from '@/lib/notifications/notification-service';
 import {
   ShieldAlert,
   ShieldCheck,
@@ -158,6 +159,16 @@ export function RiskAssessmentView() {
       });
     }
     persistRecords(updated);
+    if (Number(recordToSave.rpn || 0) > 150) {
+      NotificationService.triggerAlert({
+        alertTypeId: 'high_risk_fmea_alert',
+        title: `High FMEA Risk Detected (RPN ${recordToSave.rpn}) — ${recordToSave.fmeaCode}`,
+        message: `${recordToSave.styleNumber || recordToSave.department || 'Process'} scored RPN ${recordToSave.rpn} (> 150 threshold). Immediate mitigation required.`,
+        module: 'risk_assessment',
+        severity: 'warning',
+        linkId: recordToSave.id,
+      });
+    }
     setSubView({ type: 'details', record: recordToSave });
   };
 
@@ -974,6 +985,7 @@ export function RiskAssessmentView() {
 
           {/* DataTable */}
           <DataTable
+            hideExport
             id="risk-assessment-table"
             title="Risk Assessment Register"
             data={filteredRecords}

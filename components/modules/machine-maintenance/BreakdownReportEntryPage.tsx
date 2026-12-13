@@ -20,6 +20,7 @@ import {
 } from '@/lib/types/machine-maintenance';
 import { trackEntityCreate } from '@/lib/services/audit-trail-service';
 import { useErpAuth } from '@/hooks/use-erp-auth';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 
 interface BreakdownReportEntryPageProps {
   machines: MachineMasterRecord[];
@@ -122,6 +123,7 @@ export function BreakdownReportEntryPage({
   };
 
   return (
+    <EntryPageStickyGuard onSafeExit={onBack}>
     <div className="max-w-4xl mx-auto space-y-6 pb-20 animate-in fade-in duration-200">
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
@@ -364,5 +366,6 @@ export function BreakdownReportEntryPage({
         </div>
       </form>
     </div>
+    </EntryPageStickyGuard>
   );
 }

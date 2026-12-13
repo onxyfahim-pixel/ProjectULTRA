@@ -843,6 +843,7 @@ export function DocumentControlView() {
 
           {/* DataTable matching Certificate module */}
           <DataTable<ControlledDocument>
+            hideExport
             id="document-control-table"
             data={filteredDocs}
             columns={columns}

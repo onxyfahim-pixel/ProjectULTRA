@@ -4,9 +4,13 @@ import {
   DEFAULT_SYSTEM_ROLES,
   resolveCanonicalRoleId,
   resolveRbacModuleId,
+  getSupportedActionsForModule,
+  isActionSupportedForModule,
+  buildModulePermission,
+  sanitizePermissionsForCatalog,
 } from '../lib/auth/rbac-rules';
 import { signToken, verifyTokenDetailed } from '../lib/auth/token-core';
-import { hasModulePermissionForUser } from '../lib/auth/server-auth';
+import { hasModulePermissionForUser, scopeRecordsForBuyerRep } from '../lib/auth/server-auth';
 import { UserSession } from '../lib/types/erp';
 
 test('resolveCanonicalRoleId maps aliases to canonical role IDs', () => {
@@ -101,4 +105,92 @@ test('JWT signToken and verifyTokenDetailed round-trip and reject tampered token
   // Tampered token must fail verification
   const tampered = `${token.slice(0, -4)}xxxx`;
   assert.equal(verifyTokenDetailed(tampered), null);
+});
+
+test('per-module supported actions only expose capabilities each module implements', () => {
+  // Dashboard is view-only
+  assert.deepEqual(getSupportedActionsForModule('dashboard'), ['view']);
+  assert.equal(isActionSupportedForModule('dashboard', 'delete'), false);
+  assert.equal(isActionSupportedForModule('dashboard', 'approve'), false);
+
+  // Reports & Analysis supports view + export only
+  assert.deepEqual(getSupportedActionsForModule('report_analysis'), ['view', 'export']);
+
+  // Settings supports view + edit only
+  assert.deepEqual(getSupportedActionsForModule('settings'), ['view', 'edit']);
+
+  // Standard CRUD modules do not expose review/approve/startInspection
+  assert.equal(isActionSupportedForModule('defects_library', 'review'), false);
+  assert.equal(isActionSupportedForModule('defects_library', 'approve'), false);
+  assert.equal(isActionSupportedForModule('defects_library', 'startInspection'), false);
+  assert.equal(isActionSupportedForModule('capa', 'approve'), false);
+
+  // Workflow-enabled modules expose only their real workflow capabilities
+  assert.equal(isActionSupportedForModule('inventory', 'approve'), true);
+  assert.equal(isActionSupportedForModule('inventory', 'review'), false);
+  assert.equal(isActionSupportedForModule('inventory', 'manage'), false);
+  assert.equal(isActionSupportedForModule('production', 'manage'), true);
+  assert.equal(isActionSupportedForModule('production', 'review'), true);
+  assert.equal(isActionSupportedForModule('production', 'approve'), true);
+  assert.equal(isActionSupportedForModule('audit', 'manage'), true);
+  assert.equal(isActionSupportedForModule('audit', 'approve'), false);
+  assert.equal(isActionSupportedForModule('buyer_order', 'startInspection'), true);
+  assert.equal(isActionSupportedForModule('buyer_order', 'approve'), false);
+  assert.equal(isActionSupportedForModule('defects_library', 'manage'), false);
+
+  // buildModulePermission('full') and sanitizePermissionsForCatalog never enable unsupported actions
+  const fullDashboard = buildModulePermission('dashboard', 'full');
+  assert.equal(fullDashboard.view, true);
+  assert.equal(fullDashboard.delete, false);
+  assert.equal(fullDashboard.approve, false);
+
+  const sanitized = sanitizePermissionsForCatalog({
+    defects_library: {
+      view: true,
+      create: true,
+      edit: true,
+      delete: true,
+      export: true,
+      review: true,
+      approve: true,
+      startInspection: true,
+    },
+  });
+  assert.equal(sanitized.defects_library.review, false);
+  assert.equal(sanitized.defects_library.approve, false);
+  assert.equal(sanitized.defects_library.startInspection, false);
+  assert.equal(sanitized.defects_library.edit, true);
+});
+
+test('scopeRecordsForBuyerRep isolates external Buyer Rep data server-side', () => {
+  const buyerRep: UserSession = {
+    id: 'usr_buyer_hm',
+    name: 'Henrik QA',
+    email: 'henrik@hm.com',
+    role: 'Buyer Representative' as any,
+    department: 'Buyer Portal',
+    assignedBuyer: 'H&M',
+    isSuperAdmin: false,
+  };
+  const adminUser: UserSession = {
+    id: 'usr_admin',
+    name: 'Admin',
+    email: 'admin@factory.local',
+    role: 'Super Admin' as any,
+    department: 'QMS',
+    isSuperAdmin: true,
+  };
+
+  const sampleOrders = [
+    { id: '1', buyerName: 'H&M Group' },
+    { id: '2', buyerName: 'Inditex / Zara' },
+    { id: '3', buyerName: 'PVH Corp' },
+  ];
+
+  const scoped = scopeRecordsForBuyerRep(buyerRep, sampleOrders);
+  assert.equal(scoped.length, 1);
+  assert.equal(scoped[0].id, '1');
+
+  // Super Admin sees all records unrestricted
+  assert.equal(scopeRecordsForBuyerRep(adminUser, sampleOrders).length, 3);
 });

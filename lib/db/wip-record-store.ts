@@ -6,6 +6,7 @@ import {
   calculateRecordCheckedQty,
   SewingProductionTrackSummary,
 } from '@/lib/db/production-records-store';
+import { getClientAuthHeaders } from '@/lib/auth/client-auth';
 
 export const WIP_RECORDS_UPDATED_EVENT = 'erp_wip_records_updated';
 
@@ -35,9 +36,56 @@ export function getStoredInspections(): InspectionRecord[] {
 }
 
 /**
- * Save inspection records to storage
+ * Pull freshest inspection & production WIP sources from Central Server / MySQL
  */
-export function saveStoredInspections(records: InspectionRecord[]): void {
+export async function syncWipSourcesFromServer(): Promise<{
+  inspections: InspectionRecord[];
+}> {
+  if (typeof window === 'undefined' || !localStorage.getItem('erp_token')) {
+    return { inspections: getStoredInspections() };
+  }
+  try {
+    const [inspRes, prodRes] = await Promise.all([
+      fetch('/api/qms/inspections', { cache: 'no-store', headers: getClientAuthHeaders() }),
+      fetch('/api/production-records', { cache: 'no-store', headers: getClientAuthHeaders() }),
+    ]);
+
+    let inspections = getStoredInspections();
+    if (inspRes.ok) {
+      const data = await inspRes.json().catch(() => null);
+      if (Array.isArray(data?.records)) {
+        inspections = data.records;
+        saveStoredInspections(inspections);
+      }
+    }
+    if (prodRes.ok) {
+      const pData = await prodRes.json().catch(() => null);
+      const list = Array.isArray(pData?.orders)
+        ? pData.orders
+        : Array.isArray(pData?.records)
+        ? pData.records
+        : null;
+      if (list) {
+        try {
+          localStorage.setItem('erp_production_orders_v1', JSON.stringify(list));
+          window.dispatchEvent(new CustomEvent(WIP_RECORDS_UPDATED_EVENT));
+        } catch {}
+      }
+    }
+    return { inspections };
+  } catch (err) {
+    console.warn('[wip-record-store] Server sync failed:', err);
+    return { inspections: getStoredInspections() };
+  }
+}
+
+/**
+ * Save inspection records to local cache and optionally push an updated record to Server / MySQL
+ */
+export function saveStoredInspections(
+  records: InspectionRecord[],
+  syncRecordToServer?: { mode: 'create' | 'update'; record: InspectionRecord }
+): void {
   if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(STORAGE_KEYS.INSPECTIONS, JSON.stringify(records));
@@ -51,6 +99,15 @@ export function saveStoredInspections(records: InspectionRecord[]): void {
         bc.postMessage({ type: 'INSPECTIONS_UPDATED' });
         bc.close();
       } catch {}
+    }
+    if (syncRecordToServer && localStorage.getItem('erp_token')) {
+      fetch('/api/qms/inspections', {
+        method: syncRecordToServer.mode === 'create' ? 'POST' : 'PUT',
+        headers: getClientAuthHeaders(true),
+        body: JSON.stringify(syncRecordToServer.record),
+      }).catch((err) => {
+        console.warn('[wip-record-store] Failed syncing inspection to server:', err);
+      });
     }
   } catch (err) {
     console.error('Failed to save inspections to localStorage:', err);

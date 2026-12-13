@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { NotificationService } from '@/lib/notifications/notification-service';
 import {
   FlaskConical,
   CheckCircle2,
@@ -174,6 +175,18 @@ export function TestingView() {
       });
       showToast(`Registered lab test report ${savedTest.testReportNo}`);
       setSubView({ type: 'none' });
+    }
+
+    const verdictUpper = String(savedTest.verdict || '').toUpperCase();
+    if (verdictUpper === 'FAIL' || verdictUpper === 'FAILED') {
+      NotificationService.triggerAlert({
+        alertTypeId: 'lab_test_failure',
+        title: `Lab Test Failure — ${savedTest.testReportNo}`,
+        message: `${savedTest.styleNumber || savedTest.fabricBatch || 'Sample'} failed lab spec (${savedTest.actualResult || 'Out of tolerance'}).`,
+        module: 'testing',
+        severity: 'warning',
+        linkId: savedTest.id,
+      });
     }
   };
 
@@ -692,6 +705,7 @@ export function TestingView() {
               {layoutMode === 'table' ? (
                 /* TABLE VIEW WITH DATA TABLE */
                 <DataTable
+                  hideExport
                   id="testing-records-table"
                   data={filteredTests}
                   columns={columns}

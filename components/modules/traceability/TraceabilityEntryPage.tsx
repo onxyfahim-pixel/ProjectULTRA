@@ -53,6 +53,7 @@ import {
   STAGE_CONFIGS,
   STAGE_KEYS,
 } from './traceability-lifecycle-utils';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 
 interface TraceabilityEntryPageProps {
   initialRecord?: TraceabilityChain | null;
@@ -438,6 +439,7 @@ export function TraceabilityEntryPage({
   const stagesList = formData.lifecycleStages || [];
 
   return (
+    <EntryPageStickyGuard onSafeExit={onBack}>
     <div className="space-y-6">
       {/* Top Header */}
       <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs">
@@ -1511,5 +1513,6 @@ export function TraceabilityEntryPage({
         />
       )}
     </div>
+    </EntryPageStickyGuard>
   );
 }

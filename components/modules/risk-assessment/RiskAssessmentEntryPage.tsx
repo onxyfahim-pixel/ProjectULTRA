@@ -62,6 +62,7 @@ import {
 } from './riskAssessmentSections';
 import { StyleOrderSelectorModal } from './StyleOrderSelectorModal';
 import { RiskSectionPresetModal } from './RiskSectionPresetModal';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 
 interface RiskAssessmentEntryPageProps {
   initialRecord?: RiskFmeaItem | null;
@@ -547,6 +548,7 @@ export function RiskAssessmentEntryPage({
   };
 
   return (
+    <EntryPageStickyGuard onSafeExit={onBack}>
     <div className="space-y-6 pb-24 animate-in fade-in duration-200">
       {/* Lightbox Zoom Modal */}
       {previewImage && (
@@ -1714,5 +1716,6 @@ export function RiskAssessmentEntryPage({
         </div>
       </form>
     </div>
+    </EntryPageStickyGuard>
   );
 }

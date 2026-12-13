@@ -4,6 +4,7 @@ export interface ModulePermission {
   edit: boolean;
   delete: boolean;
   export: boolean;
+  manage?: boolean;
   approve?: boolean;
   review?: boolean;
   startInspection?: boolean;
@@ -78,7 +79,7 @@ export const ERP_MODULE_CATALOG: ModuleCategoryGroup[] = [
       { id: 'organogram', name: 'Organogram' },
       { id: 'job_description', name: 'Job Descriptions' },
       { id: 'training', name: 'Training & Exams' },
-      { id: 'meeting_minutes', name: 'Meeting Minutes' },
+      { id: 'meeting_minutes', name: 'MRM' },
       { id: 'events', name: 'Factory Events' },
       { id: 'communication', name: 'Communication Portal' },
       { id: 'texpedia', name: 'Texpedia' },
@@ -103,6 +104,238 @@ export const ERP_MODULE_CATALOG: ModuleCategoryGroup[] = [
 
 export const ALL_MODULE_IDS = ERP_MODULE_CATALOG.flatMap((g) => g.modules.map((m) => m.id));
 
+export type RbacPermissionAction =
+  | 'view'
+  | 'create'
+  | 'edit'
+  | 'delete'
+  | 'export'
+  | 'manage'
+  | 'approve'
+  | 'review'
+  | 'startInspection';
+
+export const STANDARD_CRUD_ACTIONS: RbacPermissionAction[] = [
+  'view',
+  'create',
+  'edit',
+  'delete',
+  'export',
+];
+
+/**
+ * Canonical per-module supported RBAC actions grounded strictly in the features
+ * each module actually implements. Actions omitted here are not applicable to
+ * the module and should not be shown as selectable toggles in the Role Matrix.
+ */
+export const MODULE_SUPPORTED_ACTIONS: Record<string, RbacPermissionAction[]> = {
+  // Core Operations
+  dashboard: ['view'],
+
+  // Supply & Orders
+  buyer_order: ['view', 'create', 'edit', 'delete', 'export', 'startInspection'],
+  sub_supplier: STANDARD_CRUD_ACTIONS,
+  inventory: ['view', 'create', 'edit', 'delete', 'export', 'approve'],
+  customer_complaint: STANDARD_CRUD_ACTIONS,
+
+  // Quality & Inspection
+  ppm_meeting: STANDARD_CRUD_ACTIONS,
+  incoming_qc: STANDARD_CRUD_ACTIONS,
+  production: ['view', 'create', 'edit', 'delete', 'export', 'manage', 'review', 'approve'],
+  inspections: ['view', 'create', 'edit', 'delete', 'export', 'startInspection'],
+  defects_library: STANDARD_CRUD_ACTIONS,
+  testing: STANDARD_CRUD_ACTIONS,
+  calibration: STANDARD_CRUD_ACTIONS,
+  audit: ['view', 'create', 'edit', 'delete', 'export', 'manage'],
+  capa: STANDARD_CRUD_ACTIONS,
+  root_cause: STANDARD_CRUD_ACTIONS,
+
+  // Compliance & Standards
+  risk_assessment: STANDARD_CRUD_ACTIONS,
+  traceability: STANDARD_CRUD_ACTIONS,
+  certificate: STANDARD_CRUD_ACTIONS,
+  document_control: STANDARD_CRUD_ACTIONS,
+  sop_management: STANDARD_CRUD_ACTIONS,
+  quality_manual: STANDARD_CRUD_ACTIONS,
+  procedure: STANDARD_CRUD_ACTIONS,
+  process_flow: STANDARD_CRUD_ACTIONS,
+
+  // Organization & Factory
+  organogram: STANDARD_CRUD_ACTIONS,
+  job_description: STANDARD_CRUD_ACTIONS,
+  training: ['view', 'create', 'edit', 'delete', 'export', 'review', 'approve'],
+  meeting_minutes: STANDARD_CRUD_ACTIONS,
+  events: STANDARD_CRUD_ACTIONS,
+  communication: ['view', 'create', 'edit', 'delete', 'export', 'review', 'approve'],
+  texpedia: ['view', 'create', 'edit', 'delete', 'export', 'review', 'approve'],
+  machine_maintenance: STANDARD_CRUD_ACTIONS,
+
+  // Executive & Analytics
+  kpi_management: STANDARD_CRUD_ACTIONS,
+  quality_goals: STANDARD_CRUD_ACTIONS,
+  report_analysis: ['view', 'export'],
+
+  // System Administration
+  settings: ['view', 'edit'],
+};
+
+export interface ModuleWorkflowBadgeMeta {
+  label: string;
+  tone: 'indigo' | 'emerald' | 'purple' | 'amber';
+  manageTooltip?: string;
+  reviewTooltip?: string;
+  approveTooltip?: string;
+  startInspectionTooltip?: string;
+}
+
+export const MODULE_WORKFLOW_META: Record<string, ModuleWorkflowBadgeMeta> = {
+  buyer_order: {
+    label: 'Start Inspection',
+    tone: 'indigo',
+    startInspectionTooltip: 'Authorize starting Final / Inline AQL Inspections directly from Buyer Orders',
+  },
+  inspections: {
+    label: 'Start Inspection',
+    tone: 'indigo',
+    startInspectionTooltip: 'Authorize initiating new Final / Inline AQL Inspections',
+  },
+  inventory: {
+    label: 'GRN & SIV Approval',
+    tone: 'emerald',
+    approveTooltip: 'Authorize Inventory Receive (GRN) and Material Issue (SIV) stock approvals',
+  },
+  production: {
+    label: 'Management & Sign-Off',
+    tone: 'purple',
+    manageTooltip: 'Access Production Management tab (Units, Floors, Sections, Lines & Floor Defect Masters)',
+    reviewTooltip: 'Review and sign off daily production & floor quality records',
+    approveTooltip: 'Approve and finalize daily production & quality sign-offs',
+  },
+  audit: {
+    label: 'Audit Management',
+    tone: 'amber',
+    manageTooltip: 'Access Audit Management tab (Audit Types, Question Banks & Marking Systems)',
+  },
+  communication: {
+    label: 'Notice Sign-Off',
+    tone: 'purple',
+    reviewTooltip: 'Review factory notices and formal communication acknowledgements',
+    approveTooltip: 'Approve and sign off official factory notices',
+  },
+  texpedia: {
+    label: 'Verify & Pin',
+    tone: 'amber',
+    reviewTooltip: 'Verify technical posts and accept best answers on Texpedia',
+    approveTooltip: 'Verify, pin featured posts, and accept technical answers on Texpedia',
+  },
+  training: {
+    label: 'Eval Sign-Off',
+    tone: 'purple',
+    reviewTooltip: 'Review employee training evaluations and exam results',
+    approveTooltip: 'Approve employee training evaluations and competency sign-offs',
+  },
+};
+
+export function getSupportedActionsForModule(moduleId: string): RbacPermissionAction[] {
+  return MODULE_SUPPORTED_ACTIONS[moduleId] || STANDARD_CRUD_ACTIONS;
+}
+
+export function isActionSupportedForModule(moduleId: string, action: RbacPermissionAction): boolean {
+  return getSupportedActionsForModule(moduleId).includes(action);
+}
+
+export function buildModulePermission(
+  moduleId: string,
+  level: 'none' | 'view' | 'operator' | 'full'
+): ModulePermission {
+  const supported = new Set(getSupportedActionsForModule(moduleId));
+  if (level === 'none') {
+    return {
+      view: false,
+      create: false,
+      edit: false,
+      delete: false,
+      export: false,
+      manage: false,
+      approve: false,
+      review: false,
+      startInspection: false,
+    };
+  }
+  if (level === 'view') {
+    return {
+      view: supported.has('view'),
+      create: false,
+      edit: false,
+      delete: false,
+      export: false,
+      manage: false,
+      approve: false,
+      review: false,
+      startInspection: false,
+    };
+  }
+  if (level === 'operator') {
+    return {
+      view: supported.has('view'),
+      create: supported.has('create'),
+      edit: supported.has('edit'),
+      delete: false,
+      export: supported.has('export'),
+      manage: false,
+      approve: false,
+      review: false,
+      startInspection: supported.has('startInspection'),
+    };
+  }
+  // 'full' — only enables actions actually supported by this module
+  return {
+    view: supported.has('view'),
+    create: supported.has('create'),
+    edit: supported.has('edit'),
+    delete: supported.has('delete'),
+    export: supported.has('export'),
+    manage: supported.has('manage'),
+    approve: supported.has('approve'),
+    review: supported.has('review'),
+    startInspection: supported.has('startInspection'),
+  };
+}
+
+export function sanitizePermissionsForCatalog(
+  permissions: Record<string, ModulePermission>,
+  isSystemRole = false
+): Record<string, ModulePermission> {
+  if (isSystemRole) return createFullPermissions();
+  const next: Record<string, ModulePermission> = {};
+  ALL_MODULE_IDS.forEach((modId) => {
+    const raw = permissions[modId];
+    const supported = new Set(getSupportedActionsForModule(modId));
+    const hasNonView =
+      (supported.has('create') && Boolean(raw?.create)) ||
+      (supported.has('edit') && Boolean(raw?.edit)) ||
+      (supported.has('delete') && Boolean(raw?.delete)) ||
+      (supported.has('export') && Boolean(raw?.export)) ||
+      (supported.has('manage') && Boolean(raw?.manage)) ||
+      (supported.has('approve') && Boolean(raw?.approve)) ||
+      (supported.has('review') && Boolean(raw?.review)) ||
+      (supported.has('startInspection') && Boolean(raw?.startInspection));
+
+    next[modId] = {
+      view: supported.has('view') && (Boolean(raw?.view) || hasNonView),
+      create: supported.has('create') && Boolean(raw?.create),
+      edit: supported.has('edit') && Boolean(raw?.edit),
+      delete: supported.has('delete') && Boolean(raw?.delete),
+      export: supported.has('export') && Boolean(raw?.export),
+      manage: supported.has('manage') && Boolean(raw?.manage),
+      approve: supported.has('approve') && Boolean(raw?.approve),
+      review: supported.has('review') && Boolean(raw?.review),
+      startInspection: supported.has('startInspection') && Boolean(raw?.startInspection),
+    };
+  });
+  return next;
+}
+
 export function createFullPermissions(): Record<string, ModulePermission> {
   const perms: Record<string, ModulePermission> = {};
   ALL_MODULE_IDS.forEach((id) => {
@@ -112,6 +345,7 @@ export function createFullPermissions(): Record<string, ModulePermission> {
       edit: true,
       delete: true,
       export: true,
+      manage: true,
       approve: true,
       review: true,
       startInspection: true,
@@ -129,6 +363,7 @@ export function createEmptyPermissions(): Record<string, ModulePermission> {
       edit: false,
       delete: false,
       export: false,
+      manage: false,
       approve: false,
       review: false,
       startInspection: false,
@@ -150,25 +385,17 @@ export const DEFAULT_SYSTEM_ROLES: RoleDefinition[] = [
   {
     id: 'qc_manager',
     name: 'QC Manager',
-    description: 'Can manage all QC data, reports, settings, approve inventory inward/issues, and review production records.',
+    description: 'Can manage all QC data, reports, approve inventory inward/issues, and review production records.',
     isSystemRole: false,
     permissions: (() => {
       const p = createEmptyPermissions();
       ALL_MODULE_IDS.forEach((id) => {
-        // Can view and export almost all operational modules
-        p[id] = {
-          view: true,
-          create: true,
-          edit: true,
-          delete: id !== 'settings',
-          export: true,
-          approve: id === 'inventory' || id === 'incoming_qc' || id === 'inspections',
-          review: id === 'production' || id === 'incoming_qc' || id === 'inspections' || id === 'audit',
-          startInspection: id === 'buyer_order' || id === 'inspections',
-        };
+        if (id === 'settings') {
+          p[id] = buildModulePermission(id, 'view');
+        } else {
+          p[id] = buildModulePermission(id, 'full');
+        }
       });
-      // Restrict critical system administration
-      p['settings'] = { view: true, create: false, edit: false, delete: false, export: false, approve: false, review: false, startInspection: false };
       return p;
     })(),
     createdAt: '2026-01-01T00:00:00Z',
@@ -177,11 +404,10 @@ export const DEFAULT_SYSTEM_ROLES: RoleDefinition[] = [
   {
     id: 'inspector',
     name: 'Inspector',
-    description: 'Can view and create QC records.',
+    description: 'Can view and create QC records, export reports, and start Buyer Order / AQL inspections.',
     isSystemRole: false,
     permissions: (() => {
       const p = createEmptyPermissions();
-      // Inspection and quality modules
       const allowed = [
         'dashboard',
         'incoming_qc',
@@ -202,13 +428,16 @@ export const DEFAULT_SYSTEM_ROLES: RoleDefinition[] = [
         'machine_maintenance',
       ];
       allowed.forEach((id) => {
+        const supported = new Set(getSupportedActionsForModule(id));
         p[id] = {
           view: true,
-          create: id !== 'dashboard',
+          create: supported.has('create'),
           edit: false,
           delete: false,
-          export: true,
-          startInspection: id === 'buyer_order' || id === 'inspections',
+          export: supported.has('export'),
+          approve: false,
+          review: false,
+          startInspection: supported.has('startInspection'),
         };
       });
       return p;
@@ -235,14 +464,15 @@ export const DEFAULT_SYSTEM_ROLES: RoleDefinition[] = [
         'customer_complaint',
       ];
       buyerModules.forEach((id) => {
+        const supported = new Set(getSupportedActionsForModule(id));
         p[id] = {
           view: true,
           create: false,
           edit: false,
           delete: false,
-          export: true,
-          approve: id === 'ppm_meeting' || id === 'inspections',
-          review: id === 'ppm_meeting' || id === 'inspections',
+          export: supported.has('export'),
+          approve: false,
+          review: false,
           startInspection: false,
         };
       });
@@ -254,18 +484,21 @@ export const DEFAULT_SYSTEM_ROLES: RoleDefinition[] = [
   {
     id: 'viewer',
     name: 'Viewer',
-    description: 'Read-only access to dashboards and reports.',
+    description: 'Read-only access to operational modules, dashboards, and reports.',
     isSystemRole: false,
     permissions: (() => {
       const p = createEmptyPermissions();
-      // Read only on dashboard and reports
       ALL_MODULE_IDS.forEach((id) => {
+        if (id === 'settings') return;
+        const supported = new Set(getSupportedActionsForModule(id));
         p[id] = {
-          view: id !== 'settings',
+          view: true,
           create: false,
           edit: false,
           delete: false,
-          export: id === 'dashboard' || id === 'report_analysis',
+          export: id === 'report_analysis' && supported.has('export'),
+          approve: false,
+          review: false,
           startInspection: false,
         };
       });
@@ -301,16 +534,6 @@ export function resolveCanonicalRoleId(idOrName: string): string {
   const clean = (idOrName || '').trim().toLowerCase().replace(/[\s_-]+/g, '');
   return ROLE_ID_ALIASES[clean] || idOrName;
 }
-
-export type RbacPermissionAction =
-  | 'view'
-  | 'create'
-  | 'edit'
-  | 'delete'
-  | 'export'
-  | 'approve'
-  | 'review'
-  | 'startInspection';
 
 /**
  * Maps persisted module storage keys (from /api/modules/[key]) to their canonical RBAC module ID

@@ -24,6 +24,23 @@ export async function GET(
       return NextResponse.json({ success: false, error: 'Attachment not found' }, { status: 404 });
     }
 
+    // Enforce module-level view RBAC on attachment download/retrieval (allow branding/profile assets for all logged-in users)
+    const entityUpper = String(att.entityType || '').toUpperCase();
+    const isSharedAsset =
+      entityUpper === 'COMPANY_LOGO' ||
+      entityUpper === 'BRAND_LOGO' ||
+      entityUpper === 'USER_PROFILE' ||
+      entityUpper === 'PDF_HEADER';
+    if (!isSharedAsset && att.moduleKey) {
+      const rbacMod = resolveRbacModuleId(att.moduleKey);
+      if (ALL_MODULE_IDS.includes(rbacMod) && !hasModulePermissionForUser(auth.user, rbacMod, 'view')) {
+        return NextResponse.json(
+          { success: false, error: `RBAC Forbidden: Role "${auth.user.role}" cannot access attachments for "${rbacMod}".` },
+          { status: 403 }
+        );
+      }
+    }
+
     const url = new URL(req.url);
     const action = url.searchParams.get('action');
     if ((action === 'download' || action === 'inline') && att.fileData?.startsWith('data:')) {

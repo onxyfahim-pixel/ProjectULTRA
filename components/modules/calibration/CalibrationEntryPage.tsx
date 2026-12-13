@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { CalibrationDevice } from '@/lib/types/modules';
 import { CalibrationCertificateModal } from './CalibrationCertificateModal';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 
 interface CalibrationEntryPageProps {
   initialDevice?: CalibrationDevice | null;
@@ -406,6 +407,7 @@ export function CalibrationEntryPage({
   };
 
   return (
+    <EntryPageStickyGuard onSafeExit={onCancel}>
     <div className="space-y-3.5 animate-in fade-in duration-150">
       {/* Top Header Bar (Compact) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white px-4 py-2.5 rounded-xl border border-slate-200 shadow-xs">
@@ -1022,5 +1024,6 @@ export function CalibrationEntryPage({
         />
       )}
     </div>
+    </EntryPageStickyGuard>
   );
 }

@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 import {
   useProductionManagementSync,
   filterLinesForSelection,
@@ -3111,7 +3112,9 @@ export function MobileInspectionEntryPage({
   if (isMobileBrowser || forceDesktopFullscreen) {
     return createPortal(
       <div className="fixed inset-0 z-[999999] w-screen h-[100dvh] bg-slate-50 text-slate-800 flex flex-col overflow-hidden select-none touch-manipulation pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]">
-        {terminalInner}
+        <EntryPageStickyGuard hideBottomBar onSafeExit={triggerBack} className="flex-1 flex flex-col min-h-0">
+          {terminalInner}
+        </EntryPageStickyGuard>
       </div>,
       document.body
     );
@@ -3149,7 +3152,9 @@ export function MobileInspectionEntryPage({
 
       {/* Simulated handheld mobile screen on desktop */}
       <div className="w-full max-w-md h-[92vh] max-h-[860px] rounded-[32px] border border-slate-300 bg-white shadow-2xl flex flex-col overflow-hidden">
-        {terminalInner}
+        <EntryPageStickyGuard hideBottomBar onSafeExit={triggerBack} className="flex-1 flex flex-col min-h-0">
+          {terminalInner}
+        </EntryPageStickyGuard>
       </div>
     </div>,
     document.body

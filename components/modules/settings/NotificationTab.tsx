@@ -53,6 +53,7 @@ export function NotificationTab() {
   const [savedNotice, setSavedNotice] = useState(false);
   const [testSentNotice, setTestSentNotice] = useState<string | null>(null);
   const [testAlertId, setTestAlertId] = useState<string>('nearby_crd_order');
+  const [webhookTestState, setWebhookTestState] = useState<{ status: 'idle' | 'sending' | 'ok' | 'error'; msg?: string }>({ status: 'idle' });
 
   // Load config on mount & listen to updates
   useEffect(() => {
@@ -238,8 +239,42 @@ export function NotificationTab() {
       severity: catalogItem.defaultSeverity,
     });
 
-    setTestSentNotice(`Alert "${chosen.title}" successfully dispatched to topbar alert center with chime!`);
+    setTestSentNotice(`Alert "${chosen.title}" dispatched & synced to all connected PCs!`);
     setTimeout(() => setTestSentNotice(null), 4000);
+  };
+
+  const handleTestWebhook = async () => {
+    if (!config.webhookUrl || !/^https?:\/\//i.test(config.webhookUrl.trim())) {
+      setWebhookTestState({ status: 'error', msg: 'Enter a valid https:// webhook URL first.' });
+      return;
+    }
+    setWebhookTestState({ status: 'sending', msg: 'Sending live test payload...' });
+    try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
+      const res = await fetch('/api/notifications/webhook', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          webhookUrl: config.webhookUrl.trim(),
+          channel: config.webhookChannel,
+          title: 'Garments QMS ERP — Webhook Connection Verified',
+          message: 'Live alert delivery from your Garments QMS ERP Notification Engine is working properly.',
+          module: 'settings',
+          severity: 'success',
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setWebhookTestState({ status: 'error', msg: json?.error || `Failed (HTTP ${res.status})` });
+      } else {
+        setWebhookTestState({ status: 'ok', msg: `Delivered cleanly (HTTP ${json.status || 200})!` });
+      }
+    } catch (err: any) {
+      setWebhookTestState({ status: 'error', msg: err?.message || 'Network error' });
+    }
   };
 
   // Filter alerts by module permission, category, and search
@@ -723,8 +758,57 @@ export function NotificationTab() {
             </div>
             <div>
               <div className="text-xs font-bold text-slate-900 dark:text-white">Webhook Integration</div>
-              <div className="text-[11px] text-slate-500 mt-0.5">Slack, Teams &amp; custom webhooks</div>
+              <div className="text-[11px] text-slate-500 mt-0.5">Live Slack, Teams &amp; Discord dispatch</div>
             </div>
+          </div>
+        </div>
+
+        {/* Quiet Hours Window */}
+        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 flex items-center justify-center shrink-0">
+              <Clock className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <span>Quiet Hours (Do Not Disturb)</span>
+                {config.quietHoursEnabled && (
+                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">
+                    Active
+                  </span>
+                )}
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">
+                Mutes audio chimes and external webhooks during off-shift hours (alerts still log silently in the bell).
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={config.quietHoursEnabled}
+                onChange={(e) => setConfig({ ...config, quietHoursEnabled: e.target.checked })}
+                className="w-4 h-4 rounded text-indigo-600 accent-indigo-600 cursor-pointer"
+              />
+              <span>Enable</span>
+            </label>
+            <input
+              type="time"
+              disabled={!config.quietHoursEnabled}
+              value={config.quietHoursStart}
+              onChange={(e) => setConfig({ ...config, quietHoursStart: e.target.value })}
+              className="px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white disabled:opacity-50"
+            />
+            <span className="text-xs text-slate-400">to</span>
+            <input
+              type="time"
+              disabled={!config.quietHoursEnabled}
+              value={config.quietHoursEnd}
+              onChange={(e) => setConfig({ ...config, quietHoursEnd: e.target.value })}
+              className="px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white disabled:opacity-50"
+            />
           </div>
         </div>
       </div>
@@ -795,6 +879,31 @@ export function NotificationTab() {
                 placeholder="#factory-quality-alerts"
                 className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-purple-500 font-mono text-[11px]"
               />
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                disabled={webhookTestState.status === 'sending'}
+                onClick={handleTestWebhook}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-60 text-white text-xs font-bold transition-colors cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{webhookTestState.status === 'sending' ? 'Sending...' : 'Test Live Webhook'}</span>
+              </button>
+              {webhookTestState.msg && (
+                <span
+                  className={`text-[11px] font-semibold truncate ${
+                    webhookTestState.status === 'ok'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : webhookTestState.status === 'error'
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'text-slate-500'
+                  }`}
+                >
+                  {webhookTestState.msg}
+                </span>
+              )}
             </div>
           </div>
         </div>

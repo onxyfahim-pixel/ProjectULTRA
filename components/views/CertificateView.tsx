@@ -748,6 +748,7 @@ export function CertificateView() {
 
           {/* Data Table matching Audit Module */}
           <DataTable<FactoryCertificate>
+            hideExport
             id="certificates-registry-table"
             data={filteredCerts}
             columns={columns}

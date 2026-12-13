@@ -65,6 +65,23 @@ export function useLiveSync(onEventReceived?: (event: RealTimeEvent) => void): L
               localStorage.setItem('garments_erp_notifications_config_v2', JSON.stringify(modEvent.data));
               window.dispatchEvent(new CustomEvent('erp_notification_config_updated', { detail: modEvent.data }));
             }
+            if (modEvent.moduleKey === 'erp_notifications' && Array.isArray(modEvent.data)) {
+              const prevRaw = localStorage.getItem('garments_erp_notifications_items_v2');
+              let prevTopId: string | null = null;
+              try {
+                const prevArr = prevRaw ? JSON.parse(prevRaw) : [];
+                if (Array.isArray(prevArr) && prevArr[0]?.id) prevTopId = prevArr[0].id;
+              } catch {}
+              localStorage.setItem('garments_erp_notifications_items_v2', JSON.stringify(modEvent.data));
+              window.dispatchEvent(
+                new CustomEvent('erp_notifications_updated', {
+                  detail: {
+                    items: modEvent.data,
+                    remoteNewAlert: modEvent.data[0]?.id && modEvent.data[0].id !== prevTopId ? modEvent.data[0] : null,
+                  },
+                })
+              );
+            }
             if (modEvent.moduleKey === 'security_settings' && modEvent.data && !Array.isArray(modEvent.data)) {
               localStorage.setItem('garments_erp_security_settings', JSON.stringify(modEvent.data));
               window.dispatchEvent(new CustomEvent('erp_security_settings_updated', { detail: modEvent.data }));

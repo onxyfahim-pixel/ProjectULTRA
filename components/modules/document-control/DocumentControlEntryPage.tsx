@@ -22,6 +22,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { ControlledDocument, DocumentAttachment, DocumentRevision } from '@/lib/types/modules';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 
 interface DocumentControlEntryPageProps {
   initialDoc?: ControlledDocument | null;
@@ -321,6 +322,7 @@ export function DocumentControlEntryPage({
   };
 
   return (
+    <EntryPageStickyGuard onSafeExit={onBack}>
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* ─── TOP BAR ────────────────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
@@ -927,5 +929,6 @@ export function DocumentControlEntryPage({
         </div>
       </div>
     </div>
+    </EntryPageStickyGuard>
   );
 }

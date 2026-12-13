@@ -811,6 +811,7 @@ export function TraceabilityAuditView() {
 
           {/* Data Table */}
           <DataTable<TraceabilityChain>
+            hideExport
             id="traceability-chains-table"
             title="Traceability Ledger"
             data={filteredRecords}

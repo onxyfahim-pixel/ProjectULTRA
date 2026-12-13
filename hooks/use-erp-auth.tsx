@@ -2,8 +2,13 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { UserSession, Role, ROLE_PERMISSIONS, RolePermissions } from '@/lib/types/erp';
-import { DEMO_USERS } from '@/lib/auth/jwt';
-import { RoleDefinition, DEFAULT_SYSTEM_ROLES, resolveCanonicalRoleId } from '@/lib/auth/rbac-rules';
+import { DEMO_USERS, isAdminRole } from '@/lib/auth/jwt';
+import {
+  RoleDefinition,
+  RbacPermissionAction,
+  DEFAULT_SYSTEM_ROLES,
+  resolveCanonicalRoleId,
+} from '@/lib/auth/rbac-rules';
 
 export interface AuthContextType {
   user: UserSession;
@@ -11,7 +16,7 @@ export interface AuthContextType {
   isAuthenticated: boolean;
   permissions: RolePermissions;
   roles: RoleDefinition[];
-  can: (moduleKey: string, action: 'view' | 'create' | 'edit' | 'delete' | 'export' | 'approve' | 'review' | 'startInspection') => boolean;
+  can: (moduleKey: string, action: RbacPermissionAction) => boolean;
   login: (
     identifier: string,
     password: string,
@@ -21,6 +26,8 @@ export interface AuthContextType {
   logout: () => void;
   switchRole: (role: Role) => Promise<{ success: boolean; error?: string }>;
   switchUser: (userId: string) => Promise<{ success: boolean; error?: string }>;
+  impersonatingFrom: { name: string; role: string } | null;
+  returnToAdminSession: () => Promise<void>;
   updateUserProfile: (updates: Partial<UserSession>) => void;
   refreshRoles: () => Promise<void>;
   isLoading: boolean;
@@ -35,16 +42,39 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
       if (saved) {
         try {
           const parsed = JSON.parse(saved);
-          return { ...DEMO_USERS[0], ...parsed };
+          if (parsed && typeof parsed === 'object' && parsed.id) {
+            return {
+              ...parsed,
+              // Never inherit isSuperAdmin: true from DEMO_USERS[0]
+              isSuperAdmin: Boolean(parsed.isSuperAdmin === true || isAdminRole(parsed.role)),
+            };
+          }
         } catch (e) {}
       }
     }
-    return DEMO_USERS[0];
+    return {
+      ...DEMO_USERS[0],
+      role: 'Viewer',
+      isSuperAdmin: false,
+    };
   });
   const [token, setToken] = useState<string | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [roles, setRoles] = useState<RoleDefinition[]>(DEFAULT_SYSTEM_ROLES);
+  const [impersonatingFrom, setImpersonatingFrom] = useState<{ name: string; role: string } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = sessionStorage.getItem('erp_impersonator_backup');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.token && parsed?.user?.name) {
+          return { name: parsed.user.name, role: parsed.user.role || 'Super Admin' };
+        }
+      }
+    } catch {}
+    return null;
+  });
 
   // Authenticate session on initial mount
   useEffect(() => {
@@ -115,12 +145,19 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
 
       const data = await res.json();
       if (res.ok && data.success && data.user && data.token) {
-        const finalUser = data.user;
+        const finalUser: UserSession = {
+          ...data.user,
+          isSuperAdmin: Boolean(data.user.isSuperAdmin === true || isAdminRole(data.user.role)),
+        };
         setUser(finalUser);
         setToken(data.token);
         setIsAuthenticated(true);
         localStorage.setItem('erp_token', data.token);
         localStorage.setItem('erp_user_profile', JSON.stringify(finalUser));
+        try {
+          sessionStorage.removeItem('erp_impersonator_backup');
+        } catch {}
+        setImpersonatingFrom(null);
         if (typeof document !== 'undefined') {
           document.cookie = `erp_token=${data.token}; path=/; max-age=${7 * 24 * 60 * 60}; SameSite=Lax`;
         }
@@ -153,10 +190,14 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(() => {
     localStorage.removeItem('erp_token');
     localStorage.removeItem('erp_user_profile');
+    try {
+      sessionStorage.removeItem('erp_impersonator_backup');
+    } catch {}
     document.cookie = 'erp_token=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT;';
     setToken(null);
     setIsAuthenticated(false);
-    setUser(DEMO_USERS[0]);
+    setImpersonatingFrom(null);
+    setUser({ ...DEMO_USERS[0], role: 'Viewer', isSuperAdmin: false });
   }, []);
 
   // Enforce Terminal Idle Lockout Timeout from Super Admin Security Policy
@@ -202,11 +243,13 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
   }, [isAuthenticated, logout]);
 
   // Fetch roles list when authenticated and listen to live updates
-  const refreshRoles = useCallback(async () => {
+  const refreshRoles = useCallback(async (tokenOverride?: string) => {
     try {
-      const storedToken = token || (typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null);
+      const storedToken =
+        tokenOverride || token || (typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null);
       if (!storedToken) return;
       const res = await fetch('/api/auth/roles', {
+        cache: 'no-store',
         headers: { Authorization: `Bearer ${storedToken}` },
       });
       if (res.ok) {
@@ -235,18 +278,13 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
     return () => {
       window.removeEventListener('erp_module_erp_roles_matrix_updated', handleRolesUpdate);
     };
-  }, [refreshRoles]);
+  }, [isAuthenticated, refreshRoles]);
 
   const can = useCallback(
-    (moduleKey: string, action: 'view' | 'create' | 'edit' | 'delete' | 'export' | 'approve' | 'review' | 'startInspection'): boolean => {
+    (moduleKey: string, action: RbacPermissionAction): boolean => {
       if (!user) return false;
       // Super Admin has full unrestricted access across all modules
-      if (
-        user.isSuperAdmin ||
-        user.role === 'ADMIN' ||
-        user.role === 'Super Admin' ||
-        user.role === 'super_admin'
-      ) {
+      if (user.isSuperAdmin || isAdminRole(user.role)) {
         return true;
       }
 
@@ -298,16 +336,42 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success && data.user && data.token) {
-        setUser(data.user);
+        const normalizedUser: UserSession = {
+          ...data.user,
+          isSuperAdmin: Boolean(data.user.isSuperAdmin === true || isAdminRole(data.user.role)),
+        };
+
+        // If Super Admin is switching into a non-Super-Admin account, stash the original admin session
+        // in tab-scoped sessionStorage so they can return in 1 click without logging back in.
+        const currentlySuperAdmin = Boolean(user?.isSuperAdmin || isAdminRole(user?.role));
+        if (typeof window !== 'undefined' && currentlySuperAdmin && !normalizedUser.isSuperAdmin && activeToken) {
+          try {
+            if (!sessionStorage.getItem('erp_impersonator_backup')) {
+              sessionStorage.setItem(
+                'erp_impersonator_backup',
+                JSON.stringify({ token: activeToken, user })
+              );
+            }
+            setImpersonatingFrom({ name: user.name || 'Super Admin', role: user.role || 'Super Admin' });
+          } catch {}
+        } else if (normalizedUser.isSuperAdmin) {
+          try {
+            sessionStorage.removeItem('erp_impersonator_backup');
+          } catch {}
+          setImpersonatingFrom(null);
+        }
+
+        setUser(normalizedUser);
         setToken(data.token);
         setIsAuthenticated(true);
         if (typeof window !== 'undefined') {
           localStorage.setItem('erp_token', data.token);
-          localStorage.setItem('erp_user_profile', JSON.stringify(data.user));
+          localStorage.setItem('erp_user_profile', JSON.stringify(normalizedUser));
         }
         if (typeof document !== 'undefined') {
           document.cookie = `erp_token=${data.token}; path=/; max-age=${7 * 24 * 60 * 60}; SameSite=Lax`;
         }
+        await refreshRoles(data.token);
         return { success: true };
       }
       return { success: false, error: data.error || 'Unable to switch user session.' };
@@ -317,7 +381,55 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsLoading(false);
     }
-  }, [token]);
+  }, [token, user, refreshRoles]);
+
+  const returnToAdminSession = useCallback(async () => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = sessionStorage.getItem('erp_impersonator_backup');
+      if (!raw) {
+        setImpersonatingFrom(null);
+        return;
+      }
+      const backup = JSON.parse(raw);
+      if (!backup?.token) {
+        sessionStorage.removeItem('erp_impersonator_backup');
+        setImpersonatingFrom(null);
+        return;
+      }
+
+      // Verify the stashed Super Admin token is still active & valid on the server
+      const res = await fetch('/api/auth/me', {
+        cache: 'no-store',
+        headers: { Authorization: `Bearer ${backup.token}` },
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data?.success && data.user) {
+          const restored: UserSession = {
+            ...data.user,
+            isSuperAdmin: Boolean(data.user.isSuperAdmin === true || isAdminRole(data.user.role)),
+          };
+          setUser(restored);
+          setToken(backup.token);
+          setIsAuthenticated(true);
+          localStorage.setItem('erp_token', backup.token);
+          localStorage.setItem('erp_user_profile', JSON.stringify(restored));
+          document.cookie = `erp_token=${backup.token}; path=/; max-age=${7 * 24 * 60 * 60}; SameSite=Lax`;
+          sessionStorage.removeItem('erp_impersonator_backup');
+          setImpersonatingFrom(null);
+          await refreshRoles(backup.token);
+          return;
+        }
+      }
+      // Fallback if admin token expired
+      sessionStorage.removeItem('erp_impersonator_backup');
+      setImpersonatingFrom(null);
+      logout();
+    } catch {
+      setImpersonatingFrom(null);
+    }
+  }, [refreshRoles, logout]);
 
   const switchRole = useCallback(async (role: Role): Promise<{ success: boolean; error?: string }> => {
     setIsLoading(true);
@@ -333,16 +445,21 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success && data.user && data.token) {
-        setUser(data.user);
+        const normalizedUser: UserSession = {
+          ...data.user,
+          isSuperAdmin: Boolean(data.user.isSuperAdmin === true || isAdminRole(data.user.role)),
+        };
+        setUser(normalizedUser);
         setToken(data.token);
         setIsAuthenticated(true);
         if (typeof window !== 'undefined') {
           localStorage.setItem('erp_token', data.token);
-          localStorage.setItem('erp_user_profile', JSON.stringify(data.user));
+          localStorage.setItem('erp_user_profile', JSON.stringify(normalizedUser));
         }
         if (typeof document !== 'undefined') {
           document.cookie = `erp_token=${data.token}; path=/; max-age=${7 * 24 * 60 * 60}; SameSite=Lax`;
         }
+        await refreshRoles(data.token);
         return { success: true };
       }
       return { success: false, error: data.error || 'Unable to switch role.' };
@@ -479,6 +596,8 @@ export function ErpAuthProvider({ children }: { children: React.ReactNode }) {
         logout,
         switchRole,
         switchUser,
+        impersonatingFrom,
+        returnToAdminSession,
         updateUserProfile,
         refreshRoles,
         isLoading,

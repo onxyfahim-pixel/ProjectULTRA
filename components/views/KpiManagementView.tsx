@@ -582,6 +582,7 @@ export function KpiManagementView() {
           {viewMode === 'list' && (
             <div className="space-y-4 animate-in fade-in duration-200">
               <DataTable
+                hideExport
                 id="kpi-scorecard-table"
                 data={filteredKpis}
                 columns={columns}

@@ -356,7 +356,7 @@ export function ErpSidebar({
         },
         {
           id: 'meeting_minutes',
-          label: 'Meeting Minutes',
+          label: 'MRM',
           icon: Calendar,
         },
         {

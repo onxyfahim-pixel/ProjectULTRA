@@ -22,6 +22,7 @@ import { useModulePermission } from '@/hooks/use-module-permission';
 import { ModuleHeader } from '@/components/ui/ModuleHeader';
 import { useLiveModuleData } from '@/hooks/use-live-module-data';
 import { useErpAuth } from '@/hooks/use-erp-auth';
+import { NotificationService } from '@/lib/notifications/notification-service';
 import {
   trackEntityCreate,
   trackEntityUpdate,
@@ -259,6 +260,15 @@ export function MachineMaintenanceView() {
     );
 
     showToast(`Breakdown ticket ${newBreakdown.breakdownTicket} reported. Target machine set to BREAKDOWN.`);
+
+    NotificationService.triggerAlert({
+      alertTypeId: 'machine_breakdown_alert',
+      title: `Machine Breakdown — ${newBreakdown.machineId} (${newBreakdown.breakdownTicket})`,
+      message: `${newBreakdown.faultCategory || 'Mechanical'} breakdown reported on ${newBreakdown.location?.line || newBreakdown.location?.floor || 'production floor'}: ${newBreakdown.faultDescription || 'Immediate technician support required.'}`,
+      module: 'machine_maintenance',
+      severity: 'urgent',
+      linkId: newBreakdown.id,
+    });
   };
 
   const handleUpdateBreakdown = (updated: BreakdownRepairRecord) => {

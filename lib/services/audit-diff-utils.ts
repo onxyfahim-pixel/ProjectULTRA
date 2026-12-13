@@ -147,7 +147,7 @@ export const MODULE_KEY_META: Record<string, { entity: string; moduleName: strin
   machine_master: { entity: 'MachineMaster', moduleName: 'Machine Maintenance Management' },
   preventive_maintenance: { entity: 'PreventiveMaintenance', moduleName: 'Machine Maintenance Management' },
   breakdown_repairs: { entity: 'BreakdownRepair', moduleName: 'Machine Maintenance Management' },
-  meeting_minutes: { entity: 'MeetingMinutes', moduleName: 'Meeting Minutes' },
+  meeting_minutes: { entity: 'MeetingMinutes', moduleName: 'MRM' },
   organogram_nodes: { entity: 'FactoryOrganogram', moduleName: 'Factory Organogram' },
   ppm_meetings: { entity: 'PpmMeeting', moduleName: 'Pre-Production Meeting (PPM)' },
   procedure_library: { entity: 'StandardProcedures', moduleName: 'Standard Procedures' },

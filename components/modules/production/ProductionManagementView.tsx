@@ -61,7 +61,15 @@ interface ProductionManagementViewProps {
 }
 
 export function ProductionManagementView({ showToast }: ProductionManagementViewProps) {
-  const { canCreate, canEdit, canDelete } = useModulePermission('production');
+  const {
+    canCreate: rawCreate,
+    canEdit: rawEdit,
+    canDelete: rawDelete,
+    canManage,
+  } = useModulePermission('production');
+  const canCreate = rawCreate || canManage;
+  const canEdit = rawEdit || canManage;
+  const canDelete = rawDelete || canManage;
   const [units, setUnits] = useState<ProductionUnit[]>([]);
   const [sections, setSections] = useState<ProductionSection[]>([]);
   const [lines, setLines] = useState<ProductionLine[]>([]);

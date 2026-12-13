@@ -67,7 +67,7 @@ export function MeetingSingleExportModal({
     setIsExporting('csv');
     try {
       const headers = [
-        'MOM Code',
+        'MRM Code',
         'Title',
         'Meeting Type',
         'Date',
@@ -107,7 +107,7 @@ export function MeetingSingleExportModal({
       ];
 
       downloadMeetingCsv(
-        `MOM_Dossier_${meeting.meetingCode}_${new Date().toISOString().slice(0, 10)}.csv`,
+        `MRM_Dossier_${meeting.meetingCode}_${new Date().toISOString().slice(0, 10)}.csv`,
         headers,
         [row]
       );
@@ -143,10 +143,10 @@ export function MeetingSingleExportModal({
             </div>
             <div>
               <h3 className="text-base font-semibold text-slate-900 dark:text-white">
-                Export Meeting Minutes Dossier
+                Export MRM Dossier
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Official minutes of meeting document with attendance &amp; action resolution log
+                Official Management Review Meeting (MRM) document with attendance &amp; action resolution log
               </p>
             </div>
           </div>
@@ -247,7 +247,7 @@ export function MeetingSingleExportModal({
                     Print / Save PDF
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    Official MOM Dossier
+                    Official MRM Dossier
                   </div>
                 </div>
               </button>

@@ -79,14 +79,17 @@ export function ReportAndAnalysisView() {
 
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
-      {/* Clean Minimal Module Header */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#e6e8ec] dark:border-slate-800 px-4 py-3 shadow-2xs flex items-center justify-between gap-3">
-        <h2 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
-          Reports &amp; Analysis
-        </h2>
-        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-lg">
-          9 Reports
-        </span>
+      {/* Option A — Frameless Executive Module Header */}
+      <div className="w-full space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+            Reports &amp; Analysis
+          </h2>
+          <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-1 rounded-xl shadow-2xs">
+            9 Analytical Reports
+          </span>
+        </div>
+        <div className="border-b border-slate-200/90 dark:border-slate-800" />
       </div>
 
       {/* Submodule Directory Grid */}

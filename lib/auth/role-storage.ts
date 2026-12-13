@@ -1,4 +1,12 @@
-import { RoleDefinition, DEFAULT_SYSTEM_ROLES, ALL_MODULE_IDS, resolveCanonicalRoleId } from './rbac-rules';
+import {
+  RoleDefinition,
+  DEFAULT_SYSTEM_ROLES,
+  ALL_MODULE_IDS,
+  RbacPermissionAction,
+  resolveCanonicalRoleId,
+  resolveRbacModuleId,
+  sanitizePermissionsForCatalog,
+} from './rbac-rules';
 import { erpStore } from '../db/store';
 
 export { resolveCanonicalRoleId };
@@ -35,19 +43,24 @@ export class RoleStorageManager {
             edit: true,
             delete: true,
             export: true,
+            manage: true,
             approve: true,
             review: true,
             startInspection: true,
           };
           needsSave = true;
-        } else if (adminRole.permissions[modId].startInspection !== true) {
+        } else if (
+          adminRole.permissions[modId].startInspection !== true ||
+          adminRole.permissions[modId].manage !== true
+        ) {
           adminRole.permissions[modId].startInspection = true;
+          adminRole.permissions[modId].manage = true;
           needsSave = true;
         }
       });
     }
 
-    // Ensure default system roles exist and have newly added modules from DEFAULT_SYSTEM_ROLES
+    // Ensure default system roles exist and have newly added modules/actions from DEFAULT_SYSTEM_ROLES
     DEFAULT_SYSTEM_ROLES.forEach((defRole) => {
       const existing = stored.find((r) => r.id === defRole.id);
       if (existing) {
@@ -56,9 +69,15 @@ export class RoleStorageManager {
           if (existing.permissions[modId] === undefined) {
             existing.permissions[modId] = { ...defRole.permissions[modId] };
             needsSave = true;
-          } else if (existing.permissions[modId].startInspection === undefined) {
-            existing.permissions[modId].startInspection = Boolean(defRole.permissions[modId].startInspection);
-            needsSave = true;
+          } else {
+            if (existing.permissions[modId].startInspection === undefined) {
+              existing.permissions[modId].startInspection = Boolean(defRole.permissions[modId].startInspection);
+              needsSave = true;
+            }
+            if (existing.permissions[modId].manage === undefined) {
+              existing.permissions[modId].manage = Boolean(defRole.permissions[modId].manage);
+              needsSave = true;
+            }
           }
         });
       } else {
@@ -106,6 +125,7 @@ export class RoleStorageManager {
     let updatedRole: RoleDefinition;
 
     if (existingIndex >= 0) {
+      const previousName = roles[existingIndex].name;
       // If updating super_admin, keep system role flags
       if (roles[existingIndex].id === 'super_admin') {
         updatedRole = {
@@ -117,17 +137,39 @@ export class RoleStorageManager {
         updatedRole = {
           ...roles[existingIndex],
           ...role,
+          name: role.name.trim(),
+          isSystemRole: false,
+          permissions: sanitizePermissionsForCatalog(role.permissions || {}, false),
           updatedAt: now,
         };
       }
       roles[existingIndex] = updatedRole;
+
+      // Keep assigned users synced if a custom role was renamed
+      if (previousName && updatedRole.name && previousName !== updatedRole.name) {
+        const users = erpStore.getModuleData<any[]>('erp_users_list', []);
+        if (Array.isArray(users) && users.length > 0) {
+          let userChanged = false;
+          users.forEach((u) => {
+            if (u && typeof u.role === 'string' && u.role.trim().toLowerCase() === previousName.trim().toLowerCase()) {
+              u.role = updatedRole.name;
+              userChanged = true;
+            }
+          });
+          if (userChanged) {
+            erpStore.saveModuleData('erp_users_list', users);
+          }
+        }
+      }
     } else {
       // Create new role
       const roleId = role.id || `role_${role.name.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${Date.now()}`;
       updatedRole = {
         ...role,
         id: roleId,
+        name: role.name.trim(),
         isSystemRole: false,
+        permissions: sanitizePermissionsForCatalog(role.permissions || {}, false),
         createdAt: now,
         updatedAt: now,
       };
@@ -160,38 +202,17 @@ export class RoleStorageManager {
     return { success: true };
   }
 
-  private static readonly MODULE_KEY_ALIASES: Record<string, string> = {
-    buyer_order: 'buyer_orders',
-    buyer_orders: 'buyer_orders',
-    inventory: 'inventory',
-    inspections: 'inspections',
-    qms: 'inspections',
-    production: 'production',
-    cutting: 'cutting',
-    sewing: 'sewing',
-    finishing: 'finishing',
-    packing: 'packing',
-    shipment: 'shipment',
-    maintenance: 'machine_maintenance',
-    machine_maintenance: 'machine_maintenance',
-    sub_supplier: 'sub_suppliers',
-    sub_suppliers: 'sub_suppliers',
-    capa: 'capa',
-    audits: 'audits',
-    settings: 'settings',
-  };
-
   public static resolveModuleKey(rawKey: string): string {
     if (!rawKey) return '';
     const normalized = rawKey.trim().toLowerCase().replace(/[\s-]+/g, '_');
-    return this.MODULE_KEY_ALIASES[normalized] || normalized;
+    return resolveRbacModuleId(normalized);
   }
 
   // Check if a role has permission for a specific module action
   public static hasPermission(
     roleIdOrName: string,
     moduleKey: string,
-    action: 'view' | 'create' | 'edit' | 'delete' | 'export' | 'approve' | 'review'
+    action: RbacPermissionAction
   ): boolean {
     if (
       roleIdOrName === 'ADMIN' ||
@@ -216,8 +237,8 @@ export class RoleStorageManager {
       return false;
     }
 
-    if (action === 'approve' || action === 'review') {
-      return Boolean((modPerm as any)[action] ?? modPerm.edit);
+    if (action === 'review') {
+      return Boolean(modPerm.review || modPerm.approve);
     }
 
     return Boolean(modPerm[action]);

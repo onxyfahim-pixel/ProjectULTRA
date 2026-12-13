@@ -1,5 +1,3 @@
-import { Role } from '../types/erp';
-
 export type AlertSeverity = 'urgent' | 'warning' | 'info' | 'success';
 
 export interface ModuleAlertDefinition {
@@ -19,11 +17,16 @@ export interface ErpNotificationItem {
   message: string;
   module: string;
   severity: AlertSeverity;
-  timestamp: string;
-  read: boolean;
+  createdAt?: string; // ISO-8601 timestamp
+  timestamp: string; // ISO-8601 or legacy display string
+  read: boolean; // Legacy fallback when readBy is absent
+  readBy?: string[]; // Per-user read state (multi-PC safe)
+  dismissedBy?: string[]; // Per-user dismissal state (multi-PC safe)
   targetRoles?: string[]; // Specific roles; if empty/undefined, all roles with view permission for module receive it
   targetUserId?: string; // Optional specific user
   linkId?: string;
+  dedupeKey?: string; // Prevents duplicate alerts across multi-PC automated scans
+  triggeredBy?: string;
   metadata?: Record<string, any>;
 }
 
@@ -126,7 +129,7 @@ export const MODULE_ALERT_CATALOG: ModuleAlertDefinition[] = [
   {
     id: 'machine_breakdown_alert',
     name: 'Critical Sewing Machine Breakdown',
-    module: 'production',
+    module: 'machine_maintenance',
     category: 'PRODUCTION_IE',
     description: 'Notifies floor supervisors and maintenance when a key workstation machine experiences downtime.',
     defaultSeverity: 'urgent',
@@ -293,10 +296,9 @@ export const MODULE_ALERT_CATALOG: ModuleAlertDefinition[] = [
   },
 ];
 
-// Seed initial notifications demonstrating all key module alerts
 export const INITIAL_ERP_NOTIFICATIONS: ErpNotificationItem[] = [];
 
-// Helper to construct initial default notification rules
+// Helper to construct clean initial default notification rules (no fake placeholder URLs/emails)
 export function buildDefaultNotificationConfig(): NotificationConfig {
   const alertRules: Record<string, RoleNotificationRule> = {};
 
@@ -310,17 +312,17 @@ export function buildDefaultNotificationConfig(): NotificationConfig {
 
   return {
     inAppEnabled: true,
-    emailEnabled: true,
+    emailEnabled: false,
     smsEnabled: false,
-    webhookEnabled: true,
+    webhookEnabled: false,
     soundAlerts: true,
     quietHoursEnabled: false,
     quietHoursStart: '22:00',
     quietHoursEnd: '06:00',
-    emailRecipients: 'qa.director@valiantgarments.com, factory.gm@valiantgarments.com',
-    smtpHost: 'smtp.mailgun.org',
-    webhookUrl: 'https://hooks.slack.com/services/T00/B00/XXXXX',
-    webhookChannel: '#quality-alerts-factory',
+    emailRecipients: '',
+    smtpHost: '',
+    webhookUrl: '',
+    webhookChannel: '',
     dhuThresholdPercent: 3.0,
     nearbyCrdDays: 10,
     targetDeficitPercent: 15,
@@ -329,10 +331,77 @@ export function buildDefaultNotificationConfig(): NotificationConfig {
   };
 }
 
+/**
+ * Formats an ISO-8601 timestamp into a crisp relative label ("Just now", "4m ago", "2h ago", "Yesterday", "Dec 12").
+ * Gracefully preserves legacy non-ISO strings if encountered.
+ */
+export function formatRelativeTimestamp(isoOrLabel?: string, nowMs: number = Date.now()): string {
+  if (!isoOrLabel) return 'Just now';
+  const parsed = Date.parse(isoOrLabel);
+  if (Number.isNaN(parsed)) {
+    return isoOrLabel;
+  }
+  const diffSec = Math.max(0, Math.floor((nowMs - parsed) / 1000));
+  if (diffSec < 45) return 'Just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay === 1) return 'Yesterday';
+  if (diffDay < 7) return `${diffDay}d ago`;
+  return new Date(parsed).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+/**
+ * Checks whether the current local time falls inside configured Quiet Hours (supports overnight spans like 22:00 -> 06:00).
+ */
+export function isWithinQuietHours(config: NotificationConfig, now: Date = new Date()): boolean {
+  if (!config.quietHoursEnabled) return false;
+  const parseMins = (hhmm: string): number | null => {
+    const m = /^(\d{1,2}):(\d{2})$/.exec((hhmm || '').trim());
+    if (!m) return null;
+    const h = Number(m[1]);
+    const min = Number(m[2]);
+    if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+    return h * 60 + min;
+  };
+  const start = parseMins(config.quietHoursStart);
+  const end = parseMins(config.quietHoursEnd);
+  if (start === null || end === null || start === end) return false;
+  const current = now.getHours() * 60 + now.getMinutes();
+  if (start < end) {
+    return current >= start && current < end;
+  }
+  // Overnight quiet window (e.g., 22:00 to 06:00)
+  return current >= start || current < end;
+}
+
+export function isNotificationReadForUser(notif: ErpNotificationItem, userId?: string): boolean {
+  if (Array.isArray(notif.readBy)) {
+    if (!userId) return notif.readBy.length > 0 || Boolean(notif.read);
+    return notif.readBy.includes(userId) || Boolean(notif.read);
+  }
+  return Boolean(notif.read);
+}
+
+export function isNotificationDismissedForUser(notif: ErpNotificationItem, userId?: string): boolean {
+  if (!userId || !Array.isArray(notif.dismissedBy)) return false;
+  return notif.dismissedBy.includes(userId);
+}
+
 const STORAGE_KEY_NOTIFS = 'garments_erp_notifications_items_v2';
 const STORAGE_KEY_CONFIG = 'garments_erp_notifications_config_v2';
 
-// Browser-safe Central Notification Manager
+function getAuthHeaders(): Record<string, string> {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
+  return {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+// Browser-safe, Multi-PC Server-Synced Central Notification Manager
 export class NotificationService {
   public static getNotifications(): ErpNotificationItem[] {
     if (typeof window === 'undefined') return INITIAL_ERP_NOTIFICATIONS;
@@ -340,10 +409,9 @@ export class NotificationService {
       const stored = localStorage.getItem(STORAGE_KEY_NOTIFS);
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch {}
-    // Seed initial
     localStorage.setItem(STORAGE_KEY_NOTIFS, JSON.stringify(INITIAL_ERP_NOTIFICATIONS));
     return [...INITIAL_ERP_NOTIFICATIONS];
   }
@@ -352,8 +420,28 @@ export class NotificationService {
     if (typeof window === 'undefined') return;
     try {
       localStorage.setItem(STORAGE_KEY_NOTIFS, JSON.stringify(items));
-      window.dispatchEvent(new CustomEvent('erp_notifications_updated', { detail: items }));
+      window.dispatchEvent(new CustomEvent('erp_notifications_updated', { detail: { items } }));
     } catch {}
+  }
+
+  /**
+   * Pulls the shared notification feed from Server/MySQL so all PCs stay in sync.
+   */
+  public static async syncFromServer(): Promise<ErpNotificationItem[]> {
+    if (typeof window === 'undefined') return INITIAL_ERP_NOTIFICATIONS;
+    try {
+      const res = await fetch('/api/notifications', {
+        headers: getAuthHeaders(),
+        cache: 'no-store',
+      });
+      if (!res.ok) return this.getNotifications();
+      const json = await res.json();
+      if (json?.success && Array.isArray(json.data)) {
+        this.saveNotifications(json.data);
+        return json.data;
+      }
+    } catch {}
+    return this.getNotifications();
   }
 
   public static getConfig(): NotificationConfig {
@@ -363,9 +451,22 @@ export class NotificationService {
       const stored = localStorage.getItem(STORAGE_KEY_CONFIG);
       if (stored) {
         const parsed = JSON.parse(stored);
+        // Clean up legacy fake placeholder values if still sitting in old localStorage
+        const cleanedWebhookUrl =
+          parsed.webhookUrl === 'https://hooks.slack.com/services/T00/B00/XXXXX' ? '' : parsed.webhookUrl;
+        const cleanedEmailRecipients =
+          parsed.emailRecipients === 'qa.director@valiantgarments.com, factory.gm@valiantgarments.com'
+            ? ''
+            : parsed.emailRecipients;
+        const cleanedSmtpHost = parsed.smtpHost === 'smtp.mailgun.org' && !cleanedEmailRecipients ? '' : parsed.smtpHost;
+
         return {
           ...defaults,
           ...parsed,
+          webhookUrl: cleanedWebhookUrl ?? defaults.webhookUrl,
+          emailRecipients: cleanedEmailRecipients ?? defaults.emailRecipients,
+          smtpHost: cleanedSmtpHost ?? defaults.smtpHost,
+          webhookEnabled: cleanedWebhookUrl ? Boolean(parsed.webhookEnabled) : false,
           alertRules: { ...defaults.alertRules, ...(parsed.alertRules || {}) },
         };
       }
@@ -381,27 +482,27 @@ export class NotificationService {
       window.dispatchEvent(new CustomEvent('erp_notification_config_updated', { detail: cfg }));
     } catch {}
 
-    const token = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
     // Persist to shared server store so all users receive Super Admin notification rules
     fetch('/api/modules/notification_config', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
+      headers: getAuthHeaders(),
       body: JSON.stringify({ data: cfg }),
     }).catch(() => {});
   }
 
-  // Filter notifications strictly based on the user's role and module permissions
+  /**
+   * Filter notifications strictly based on inAppEnabled, per-user dismissal, role, and module permissions.
+   */
   public static filterForUser(
     notifications: ErpNotificationItem[],
-    user: { id?: string; role?: string; isSuperAdmin?: boolean } | null,
+    user: { id?: string; email?: string; name?: string; role?: string; isSuperAdmin?: boolean } | null,
     can: (moduleKey: string, action: 'view' | 'create' | 'edit' | 'delete' | 'export') => boolean,
     config: NotificationConfig = this.getConfig()
   ): ErpNotificationItem[] {
     if (!user) return [];
+    if (config.inAppEnabled === false) return [];
 
+    const userId = String(user.id || user.email || user.name || '');
     const isSuper = Boolean(
       user.isSuperAdmin ||
       user.role === 'ADMIN' ||
@@ -410,6 +511,11 @@ export class NotificationService {
     );
 
     return notifications.filter((notif) => {
+      // 0. Exclude notifications dismissed by this user
+      if (isNotificationDismissedForUser(notif, userId)) {
+        return false;
+      }
+
       // 1. Alert Rule check: is this alert type enabled in config?
       const rule = config.alertRules[notif.alertTypeId];
       if (rule && rule.enabled === false) {
@@ -448,7 +554,110 @@ export class NotificationService {
     });
   }
 
-  // Dispatch a new alert
+  public static playChime(severity: AlertSeverity = 'info'): void {
+    if (typeof window === 'undefined') return;
+    const cfg = this.getConfig();
+    if (!cfg.inAppEnabled || !cfg.soundAlerts || isWithinQuietHours(cfg)) return;
+    if (!('AudioContext' in window || 'webkitAudioContext' in window)) return;
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.frequency.value = severity === 'urgent' ? 987.77 : severity === 'warning' ? 783.99 : 659.25;
+      gain.gain.setValueAtTime(0.07, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.22);
+    } catch {}
+  }
+
+  // Per-user read & dismiss actions (optimistic local update + atomic server sync)
+  public static markRead(id: string, userId?: string): void {
+    const uid = userId || 'local';
+    const updated = this.getNotifications().map((n) => {
+      if (n.id !== id) return n;
+      const readBy = Array.isArray(n.readBy) ? (n.readBy.includes(uid) ? n.readBy : [...n.readBy, uid]) : [uid];
+      return { ...n, readBy };
+    });
+    this.saveNotifications(updated);
+
+    if (typeof window !== 'undefined') {
+      fetch('/api/notifications', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ action: 'mark_read', id }),
+      }).catch(() => {});
+    }
+  }
+
+  public static markAllRead(ids: string[], userId?: string): void {
+    const uid = userId || 'local';
+    const idSet = new Set(ids);
+    const updated = this.getNotifications().map((n) => {
+      if (!idSet.has(n.id)) return n;
+      const readBy = Array.isArray(n.readBy) ? (n.readBy.includes(uid) ? n.readBy : [...n.readBy, uid]) : [uid];
+      return { ...n, readBy };
+    });
+    this.saveNotifications(updated);
+
+    if (typeof window !== 'undefined') {
+      fetch('/api/notifications', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ action: 'mark_all_read', ids }),
+      }).catch(() => {});
+    }
+  }
+
+  public static dismiss(id: string, userId?: string): void {
+    const uid = userId || 'local';
+    const updated = this.getNotifications().map((n) => {
+      if (n.id !== id) return n;
+      const dismissedBy = Array.isArray(n.dismissedBy)
+        ? n.dismissedBy.includes(uid)
+          ? n.dismissedBy
+          : [...n.dismissedBy, uid]
+        : [uid];
+      return { ...n, dismissedBy };
+    });
+    this.saveNotifications(updated);
+
+    if (typeof window !== 'undefined') {
+      fetch('/api/notifications', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ action: 'dismiss', id }),
+      }).catch(() => {});
+    }
+  }
+
+  public static clearAll(ids: string[], userId?: string): void {
+    const uid = userId || 'local';
+    const idSet = new Set(ids);
+    const updated = this.getNotifications().map((n) => {
+      if (!idSet.has(n.id)) return n;
+      const dismissedBy = Array.isArray(n.dismissedBy)
+        ? n.dismissedBy.includes(uid)
+          ? n.dismissedBy
+          : [...n.dismissedBy, uid]
+        : [uid];
+      return { ...n, dismissedBy };
+    });
+    this.saveNotifications(updated);
+
+    if (typeof window !== 'undefined') {
+      fetch('/api/notifications', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ action: 'clear_all', ids }),
+      }).catch(() => {});
+    }
+  }
+
+  // Dispatch a new alert (multi-PC synced via server + optional live webhook)
   public static triggerAlert(payload: {
     alertTypeId: string;
     title: string;
@@ -458,47 +667,243 @@ export class NotificationService {
     targetRoles?: string[];
     targetUserId?: string;
     linkId?: string;
+    dedupeKey?: string;
+    silent?: boolean;
+    skipWebhook?: boolean;
     metadata?: Record<string, any>;
-  }): ErpNotificationItem {
+  }): ErpNotificationItem | null {
+    const cfg = this.getConfig();
+    const rule = cfg.alertRules[payload.alertTypeId];
+    if (rule && rule.enabled === false) {
+      return null;
+    }
+
+    const current = this.getNotifications();
+    // Local 24h deduplication check before pushing
+    if (payload.dedupeKey) {
+      const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+      const dup = current.some((n) => {
+        if (n.dedupeKey !== payload.dedupeKey) return false;
+        const ts = Date.parse(n.createdAt || n.timestamp || '');
+        return Number.isNaN(ts) || ts >= cutoff;
+      });
+      if (dup) return null;
+    }
+
     const catalogItem = MODULE_ALERT_CATALOG.find((m) => m.id === payload.alertTypeId);
     const mod = payload.module || catalogItem?.module || 'dashboard';
     const sev = payload.severity || catalogItem?.defaultSeverity || 'info';
+    const nowIso = new Date().toISOString();
 
     const newAlert: ErpNotificationItem = {
-      id: `alert-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      id: `alert-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
       alertTypeId: payload.alertTypeId,
       title: payload.title,
       message: payload.message,
       module: mod,
       severity: sev,
-      timestamp: 'Just now',
+      createdAt: nowIso,
+      timestamp: nowIso,
       read: false,
+      readBy: [],
+      dismissedBy: [],
       targetRoles: payload.targetRoles || catalogItem?.defaultRoles,
       targetUserId: payload.targetUserId,
       linkId: payload.linkId,
+      dedupeKey: payload.dedupeKey,
       metadata: payload.metadata,
     };
 
-    const current = this.getNotifications();
-    const updated = [newAlert, ...current.slice(0, 49)]; // keep 50 freshest
+    const updated = [newAlert, ...current].slice(0, 100);
     this.saveNotifications(updated);
 
-    // Play subtle audio chime if enabled
-    const cfg = this.getConfig();
-    if (cfg.soundAlerts && typeof window !== 'undefined' && 'AudioContext' in window) {
-      try {
-        const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.frequency.value = sev === 'urgent' ? 987.77 : 659.25;
-        gain.gain.setValueAtTime(0.08, ctx.currentTime);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.18);
-      } catch {}
+    // Persist to Server/MySQL & broadcast live to all connected PCs
+    if (typeof window !== 'undefined') {
+      fetch('/api/notifications', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ action: 'push', notification: newAlert }),
+      }).catch(() => {});
+    }
+
+    // Play subtle audio chime if enabled & outside Quiet Hours
+    if (!payload.silent) {
+      this.playChime(sev);
+    }
+
+    // Live Slack / Teams / Discord Webhook dispatch (if configured and enabled)
+    if (
+      !payload.skipWebhook &&
+      cfg.webhookEnabled &&
+      cfg.webhookUrl &&
+      /^https?:\/\//i.test(cfg.webhookUrl.trim()) &&
+      !isWithinQuietHours(cfg) &&
+      typeof window !== 'undefined'
+    ) {
+      fetch('/api/notifications/webhook', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          webhookUrl: cfg.webhookUrl.trim(),
+          channel: cfg.webhookChannel,
+          title: newAlert.title,
+          message: newAlert.message,
+          module: newAlert.module,
+          severity: newAlert.severity,
+        }),
+      }).catch(() => {});
     }
 
     return newAlert;
+  }
+
+  /**
+   * Deduplicated automated scanner: checks existing records once per day per record
+   * for nearby CRDs, overdue CAPAs, overdue Calibrations, low stock, and upcoming Audits.
+   */
+  public static runAutomatedScan(sources: {
+    buyerOrders?: any[];
+    inventory?: any[];
+    capas?: any[];
+    calibrations?: any[];
+    audits?: any[];
+  }): number {
+    if (typeof window === 'undefined') return 0;
+    const cfg = this.getConfig();
+    if (!cfg.inAppEnabled) return 0;
+
+    const now = new Date();
+    const todayKey = now.toISOString().slice(0, 10);
+    let fired = 0;
+
+    // 1. Nearby CRD Buyer Orders
+    if (Array.isArray(sources.buyerOrders)) {
+      const maxDays = cfg.nearbyCrdDays || 10;
+      for (const order of sources.buyerOrders) {
+        const status = String(order.status || '').toUpperCase();
+        if (['SHIPPED', 'COMPLETED', 'CANCELLED', 'FINAL_AUDIT_PASS'].includes(status)) continue;
+        const crdStr = order.crdDate || order.shipmentDate || order.deliveryDate;
+        if (!crdStr) continue;
+        const crdTime = Date.parse(crdStr);
+        if (Number.isNaN(crdTime)) continue;
+        const daysLeft = Math.ceil((crdTime - now.getTime()) / (1000 * 60 * 60 * 24));
+        if (daysLeft >= 0 && daysLeft <= maxDays) {
+          const res = this.triggerAlert({
+            alertTypeId: 'nearby_crd_order',
+            title: `Nearby CRD (${daysLeft}d left) — ${order.poNumber || order.styleNo || order.id}`,
+            message: `${order.buyerName || 'Buyer'} style ${order.styleNo || ''} has CRD on ${crdStr} (${daysLeft === 0 ? 'due today' : `${daysLeft} days remaining`}).`,
+            module: 'buyer_order',
+            severity: daysLeft <= 3 ? 'urgent' : 'warning',
+            linkId: order.id,
+            dedupeKey: `scan:nearby_crd:${order.id}:${todayKey}`,
+            silent: true,
+            skipWebhook: true,
+          });
+          if (res) fired++;
+        }
+      }
+    }
+
+    // 2. Low Stock Inventory
+    if (Array.isArray(sources.inventory)) {
+      for (const item of sources.inventory) {
+        const qty = Number(item.currentStock ?? item.quantity ?? 0);
+        const min = Number(item.minStockLevel ?? item.reorderLevel ?? 0);
+        if (min > 0 && qty <= min) {
+          const res = this.triggerAlert({
+            alertTypeId: 'low_stock_warning',
+            title: `Low Stock Warning — ${item.itemName || item.name || item.itemCode || item.id}`,
+            message: `Current stock (${qty} ${item.unit || 'units'}) is at or below safety threshold (${min} ${item.unit || 'units'}).`,
+            module: 'inventory',
+            severity: qty <= 0 ? 'urgent' : 'warning',
+            linkId: item.id,
+            dedupeKey: `scan:low_stock:${item.id}:${todayKey}`,
+            silent: true,
+            skipWebhook: true,
+          });
+          if (res) fired++;
+        }
+      }
+    }
+
+    // 3. Overdue CAPAs
+    if (Array.isArray(sources.capas)) {
+      for (const capa of sources.capas) {
+        const st = String(capa.status || '').toUpperCase();
+        if (['CLOSED', 'VERIFIED', 'COMPLETED'].includes(st)) continue;
+        const due = capa.targetCompletionDate || capa.dueDate || capa.targetDate;
+        if (!due) continue;
+        const dueMs = Date.parse(due);
+        if (!Number.isNaN(dueMs) && dueMs < now.getTime()) {
+          const daysOver = Math.max(1, Math.floor((now.getTime() - dueMs) / (1000 * 60 * 60 * 24)));
+          const res = this.triggerAlert({
+            alertTypeId: 'capa_overdue',
+            title: `CAPA Overdue (${daysOver}d) — ${capa.capaNumber || capa.title || capa.id}`,
+            message: `8D CAPA "${capa.title || capa.problemStatement || capa.id}" passed its target date (${due}).`,
+            module: 'capa',
+            severity: 'urgent',
+            linkId: capa.id,
+            dedupeKey: `scan:capa_overdue:${capa.id}:${todayKey}`,
+            silent: true,
+            skipWebhook: true,
+          });
+          if (res) fired++;
+        }
+      }
+    }
+
+    // 4. Overdue / Due-Soon Equipment Calibrations
+    if (Array.isArray(sources.calibrations)) {
+      for (const cal of sources.calibrations) {
+        const nextDue = cal.nextCalibrationDate || cal.dueDate;
+        if (!nextDue) continue;
+        const dueMs = Date.parse(nextDue);
+        if (Number.isNaN(dueMs)) continue;
+        const daysLeft = Math.ceil((dueMs - now.getTime()) / (1000 * 60 * 60 * 24));
+        if (daysLeft <= 7) {
+          const res = this.triggerAlert({
+            alertTypeId: 'calibration_overdue',
+            title: `${daysLeft < 0 ? 'Calibration Overdue' : 'Calibration Due Soon'} — ${cal.equipmentName || cal.instrumentName || cal.id}`,
+            message: `Instrument ${cal.equipmentId || cal.serialNumber || ''} ISO 17025 calibration ${daysLeft < 0 ? `is overdue by ${Math.abs(daysLeft)} day(s)` : `is due in ${daysLeft} day(s)`} (${nextDue}).`,
+            module: 'calibration',
+            severity: daysLeft < 0 ? 'urgent' : 'warning',
+            linkId: cal.id,
+            dedupeKey: `scan:calibration:${cal.id}:${todayKey}`,
+            silent: true,
+            skipWebhook: true,
+          });
+          if (res) fired++;
+        }
+      }
+    }
+
+    // 5. Upcoming Audits (within 14 days)
+    if (Array.isArray(sources.audits)) {
+      for (const aud of sources.audits) {
+        const st = String(aud.status || '').toUpperCase();
+        if (['COMPLETED', 'CLOSED', 'PASSED'].includes(st)) continue;
+        const dateStr = aud.auditDate || aud.scheduledDate;
+        if (!dateStr) continue;
+        const audMs = Date.parse(dateStr);
+        if (Number.isNaN(audMs)) continue;
+        const daysLeft = Math.ceil((audMs - now.getTime()) / (1000 * 60 * 60 * 24));
+        if (daysLeft >= 0 && daysLeft <= 14) {
+          const res = this.triggerAlert({
+            alertTypeId: 'upcoming_audit_alert',
+            title: `Upcoming Audit (${daysLeft}d) — ${aud.auditTitle || aud.auditType || aud.id}`,
+            message: `Scheduled compliance audit on ${dateStr} (${daysLeft === 0 ? 'today' : `in ${daysLeft} days`}).`,
+            module: 'audit',
+            severity: daysLeft <= 3 ? 'warning' : 'info',
+            linkId: aud.id,
+            dedupeKey: `scan:audit:${aud.id}:${todayKey}`,
+            silent: true,
+            skipWebhook: true,
+          });
+          if (res) fired++;
+        }
+      }
+    }
+
+    return fired;
   }
 }

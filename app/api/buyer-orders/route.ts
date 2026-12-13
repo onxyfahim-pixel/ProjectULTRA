@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { erpStore } from '@/lib/db/store';
 import { mysqlManager } from '@/lib/db/mysql-client';
-import { requireAuth, requireModulePermission } from '@/lib/auth/server-auth';
+import { requireAuth, requireModulePermission, scopeRecordsForBuyerRep } from '@/lib/auth/server-auth';
 import { BuyerOrder } from '@/lib/types/modules';
 
 // GET: Load all buyer orders from MySQL (with cache fallback)
@@ -27,11 +27,13 @@ export async function GET(req: NextRequest) {
       orders = erpStore.getBuyerOrders();
     }
 
+    const scopedOrders = scopeRecordsForBuyerRep(auth.user, orders);
+
     return NextResponse.json({
       success: true,
-      orders,
+      orders: scopedOrders,
       isMysqlConnected: mysqlManager.getConnectedStatus(),
-      count: orders.length,
+      count: scopedOrders.length,
     });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });

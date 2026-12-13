@@ -38,11 +38,12 @@ import {
 import {
   INITIAL_AUDIT_TYPES,
   INITIAL_AUDIT_QUESTIONS,
-  getStoredAuditTypes,
+  STORAGE_KEY_AUDIT_TYPES,
+  STORAGE_KEY_AUDIT_QUESTIONS,
   saveStoredAuditTypes,
-  getStoredAuditQuestions,
   saveStoredAuditQuestions,
 } from './audit-management-data';
+import { useLiveModuleData } from '@/hooks/use-live-module-data';
 import { AddEditAuditTypeModal } from './AddEditAuditTypeModal';
 import { AddEditQuestionModal } from './AddEditQuestionModal';
 import { ImportQuestionsModal } from './ImportQuestionsModal';
@@ -55,17 +56,27 @@ interface AuditManagementTabProps {
 }
 
 export function AuditManagementTab({ onConductAudit, showToast }: AuditManagementTabProps) {
-  // ─── STATE ──────────────────────────────────────────────────────────────────
-  const [auditTypes, setAuditTypes] = useState<AuditTypeDefinition[]>(() => getStoredAuditTypes());
-  const [questions, setQuestions] = useState<ManagedAuditQuestion[]>(() =>
-    getStoredAuditQuestions()
+  // ─── LIVE SERVER / MYSQL SYNCED STATE ───────────────────────────────────────
+  const [auditTypes, setAuditTypes] = useLiveModuleData<AuditTypeDefinition[]>(
+    'audit_types',
+    INITIAL_AUDIT_TYPES,
+    STORAGE_KEY_AUDIT_TYPES
+  );
+  const [questions, setQuestions] = useLiveModuleData<ManagedAuditQuestion[]>(
+    'audit_questions',
+    INITIAL_AUDIT_QUESTIONS,
+    STORAGE_KEY_AUDIT_QUESTIONS
   );
 
   // Active Selected Audit Type
-  const [activeTypeId, setActiveTypeId] = useState<string>(() => {
-    const stored = getStoredAuditTypes();
-    return stored[0]?.id || '';
-  });
+  const [activeTypeId, setActiveTypeId] = useState<string>(() => auditTypes[0]?.id || '');
+
+  // Keep activeTypeId populated once server-synced audit types arrive
+  useEffect(() => {
+    if ((!activeTypeId || !auditTypes.some((t) => t.id === activeTypeId)) && auditTypes.length > 0) {
+      setActiveTypeId(auditTypes[0].id);
+    }
+  }, [auditTypes, activeTypeId]);
 
   // Filters & Search for Questions within Selected Audit Type
   const [selectedClause, setSelectedClause] = useState<string>('ALL');
@@ -96,13 +107,13 @@ export function AuditManagementTab({ onConductAudit, showToast }: AuditManagemen
     type: 'question',
   });
 
-  // LocalStorage Sync
+  // Keep legacy local cache keys mirrored for instant reads (server sync is handled by useLiveModuleData)
   useEffect(() => {
-    saveStoredAuditTypes(auditTypes);
+    saveStoredAuditTypes(auditTypes, false);
   }, [auditTypes]);
 
   useEffect(() => {
-    saveStoredAuditQuestions(questions);
+    saveStoredAuditQuestions(questions, false);
   }, [questions]);
 
   // Active Audit Type Definition

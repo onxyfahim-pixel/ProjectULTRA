@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { NotificationService } from '@/lib/notifications/notification-service';
 import {
   MessageSquare,
   Bell,
@@ -151,6 +152,15 @@ export function CommunicationPortalView() {
         summary: `Broadcasted new bulletin ${saved.noticeNumber} (${saved.title})`,
       });
       showToast(`Broadcasted new bulletin ${saved.noticeNumber}`);
+      const prio = String((saved as any).priority || '').toUpperCase();
+      NotificationService.triggerAlert({
+        alertTypeId: 'floor_notice_broadcast',
+        title: `Floor Notice — ${saved.title || saved.noticeNumber}`,
+        message: `${saved.author || 'Operations'} broadcasted ${saved.noticeNumber} to factory personnel.`,
+        module: 'communication',
+        severity: prio === 'URGENT' || prio === 'CRITICAL' || prio === 'HIGH' ? 'urgent' : 'info',
+        linkId: saved.id,
+      });
     }
     setSubView({ type: 'none' });
   };
@@ -715,6 +725,7 @@ export function CommunicationPortalView() {
 
           {/* Data Table */}
           <DataTable
+            hideExport
             id="bulletins-log-table"
             title="Quality Bulletin & Communications Log"
             subtitle={`${filteredNotices.length} Active Circulars, Containment Advisories & Commendations`}

@@ -83,9 +83,9 @@ export function downloadMeetingCsv(
  */
 export function exportMeetingRegisterPdf(
   meetings: MeetingMinutesItem[],
-  scopeLabel: string = 'All Meetings'
+  scopeLabel: string = 'All MRM Records'
 ): void {
-  meetings = guardLargePdfExport(meetings, 'Meeting Minutes', 'meeting_minutes');
+  meetings = guardLargePdfExport(meetings, 'MRM', 'meeting_minutes');
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
     erpToast('Please allow pop-ups to generate PDF exports.', 'warning', 'Popups Blocked');
@@ -174,7 +174,7 @@ export function exportMeetingRegisterPdf(
     <!DOCTYPE html>
     <html>
       <head>
-        <title>MOM Master Register - ${new Date().toISOString().slice(0, 10)}</title>
+        <title>MRM Master Register - ${new Date().toISOString().slice(0, 10)}</title>
         <meta charset="utf-8" />
         <style>
           @page {
@@ -312,7 +312,7 @@ export function exportMeetingRegisterPdf(
           <thead>
             <tr>
               <th style="width: 3%; text-align: center;">#</th>
-              <th style="width: 10%;">MOM Code</th>
+              <th style="width: 10%;">MRM Code</th>
               <th style="width: 20%;">Meeting Title & Scope</th>
               <th style="width: 11%;">Type</th>
               <th style="width: 10%;">Date & Time</th>
@@ -374,10 +374,10 @@ export function exportMeetingRegisterPdf(
  * Export Global Meeting Minutes Excel (.xls)
  */
 export function exportMeetingRegisterExcel(meetings: MeetingMinutesItem[]): void {
-  if (guardLargeExcelExport(meetings, 'Meeting Minutes', 'meeting_minutes')) return;
+  if (guardLargeExcelExport(meetings, 'MRM', 'meeting_minutes')) return;
   const pdfSettings = loadPdfHeaderSettings();
-  const docCode = `${pdfSettings.docCodePrefix || 'VAL'}-${pdfSettings.recordDocCodes?.meetingMinutesRegister || 'MOM-REG'}`;
-  const fileName = `MOM_Master_Register_${new Date().toISOString().slice(0, 10)}.xls`;
+  const docCode = `${pdfSettings.docCodePrefix || 'VAL'}-${pdfSettings.recordDocCodes?.meetingMinutesRegister || 'MRM-REG'}`;
+  const fileName = `MRM_Master_Register_${new Date().toISOString().slice(0, 10)}.xls`;
 
   const rows = meetings
     .map(
@@ -412,7 +412,7 @@ export function exportMeetingRegisterExcel(meetings: MeetingMinutesItem[]): void
           <x:ExcelWorkbook>
             <x:ExcelWorksheets>
               <x:ExcelWorksheet>
-                <x:Name>MOM Register</x:Name>
+                <x:Name>MRM Register</x:Name>
                 <x:WorksheetOptions>
                   <x:DisplayGridlines/>
                 </x:WorksheetOptions>
@@ -436,7 +436,7 @@ export function exportMeetingRegisterExcel(meetings: MeetingMinutesItem[]): void
           </tr>
           <tr>
             <td colspan="16" style="font-size: 12pt; font-weight: bold;">
-              OFFICIAL MINUTES OF MEETING (MOM) & ACTION ITEMS MASTER REGISTER
+              OFFICIAL MANAGEMENT REVIEW MEETING (MRM) & ACTION ITEMS MASTER REGISTER
             </td>
           </tr>
           <tr>
@@ -447,7 +447,7 @@ export function exportMeetingRegisterExcel(meetings: MeetingMinutesItem[]): void
           <tr><td colspan="16"></td></tr>
           <tr style="background-color: #0f172a; color: #ffffff;">
             <th>#</th>
-            <th>MOM Code</th>
+            <th>MRM Code</th>
             <th>Title</th>
             <th>Meeting Type</th>
             <th>Date</th>
@@ -561,7 +561,7 @@ export function exportSingleMeetingPdf(meeting: MeetingMinutesItem): void {
     <!DOCTYPE html>
     <html>
       <head>
-        <title>MOM Dossier - ${meeting.meetingCode}</title>
+        <title>MRM Dossier - ${meeting.meetingCode}</title>
         <meta charset="utf-8" />
         <style>
           @page {
@@ -676,7 +676,7 @@ export function exportSingleMeetingPdf(meeting: MeetingMinutesItem): void {
         <div class="section-title">1. Meeting Profile &amp; Governance Details</div>
         <div class="grid-4">
           <div class="info-cell">
-            <div class="info-label">MOM Code</div>
+            <div class="info-label">MRM Code</div>
             <div class="info-val" style="color: #1e3a8a;">${meeting.meetingCode}</div>
           </div>
           <div class="info-cell">
@@ -809,8 +809,8 @@ export function exportSingleMeetingPdf(meeting: MeetingMinutesItem): void {
  */
 export function exportSingleMeetingExcel(meeting: MeetingMinutesItem): void {
   const pdfSettings = loadPdfHeaderSettings();
-  const docCode = `${pdfSettings.docCodePrefix || 'VAL'}-${pdfSettings.recordDocCodes?.meetingMinutesDossier || 'MOM-SPEC'}`;
-  const fileName = `MOM_${meeting.meetingCode}_${new Date().toISOString().slice(0, 10)}.xls`;
+  const docCode = `${pdfSettings.docCodePrefix || 'VAL'}-${pdfSettings.recordDocCodes?.meetingMinutesDossier || 'MRM-SPEC'}`;
+  const fileName = `MRM_${meeting.meetingCode}_${new Date().toISOString().slice(0, 10)}.xls`;
 
   const attendeesRows = (meeting.attendees || [])
     .map(
@@ -851,7 +851,7 @@ export function exportSingleMeetingExcel(meeting: MeetingMinutesItem): void {
           <x:ExcelWorkbook>
             <x:ExcelWorksheets>
               <x:ExcelWorksheet>
-                <x:Name>MOM Summary</x:Name>
+                <x:Name>MRM Summary</x:Name>
                 <x:WorksheetOptions>
                   <x:DisplayGridlines/>
                 </x:WorksheetOptions>
@@ -875,7 +875,7 @@ export function exportSingleMeetingExcel(meeting: MeetingMinutesItem): void {
           </tr>
           <tr>
             <td colspan="7" style="font-size: 12pt; font-weight: bold;">
-              OFFICIAL MINUTES OF MEETING (MOM) DOSSIER
+              OFFICIAL MANAGEMENT REVIEW MEETING (MRM) DOSSIER
             </td>
           </tr>
           <tr>

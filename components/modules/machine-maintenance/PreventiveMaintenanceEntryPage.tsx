@@ -27,6 +27,7 @@ import { STANDARD_11_CHECKING_POINTS } from '@/lib/db/machine-maintenance-mock-d
 import { trackEntityCreate } from '@/lib/services/audit-trail-service';
 import { useErpAuth } from '@/hooks/use-erp-auth';
 import { erpToast } from '@/components/ui/ErpFeedbackProvider';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 
 interface PreventiveMaintenanceEntryPageProps {
   machines: MachineMasterRecord[];
@@ -157,6 +158,7 @@ export function PreventiveMaintenanceEntryPage({
   };
 
   return (
+    <EntryPageStickyGuard onSafeExit={onBack}>
     <div className="max-w-5xl mx-auto space-y-6 pb-20 animate-in fade-in duration-200">
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
@@ -482,5 +484,6 @@ export function PreventiveMaintenanceEntryPage({
         </div>
       </form>
     </div>
+    </EntryPageStickyGuard>
   );
 }

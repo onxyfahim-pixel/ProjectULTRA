@@ -37,6 +37,7 @@ import { MOCK_INCOMING_QC } from '@/lib/db/modules-mock-data';
 import { useLiveModuleData } from '@/hooks/use-live-module-data';
 import { useModulePermission } from '@/hooks/use-module-permission';
 import { useErpAuth } from '@/hooks/use-erp-auth';
+import { NotificationService } from '@/lib/notifications/notification-service';
 import {
   trackEntityCreate,
   trackEntityUpdate,
@@ -181,6 +182,18 @@ export function IncomingQcView({
       showToast(`Updated inspection certificate for ${savedLot.lotNumber}`);
     } else {
       showToast(`Logged new incoming QC certificate for ${savedLot.lotNumber}`);
+
+    const resUpper = String(savedLot.result || '').toUpperCase();
+    if (resUpper === 'FAIL' || resUpper === 'REJECTED' || resUpper === 'QUARANTINED' || Number((savedLot as any).pointsPer100SqYd || 0) > 28) {
+      NotificationService.triggerAlert({
+        alertTypeId: 'incoming_quarantine_alert',
+        title: `Incoming Material Quarantine — Lot ${savedLot.lotNumber}`,
+        message: `${savedLot.materialName || 'Fabric lot'} from ${savedLot.supplierName || 'Supplier'} flagged ${savedLot.result}.`,
+        module: 'incoming_qc',
+        severity: 'warning',
+        linkId: savedLot.id,
+      });
+    }
     }
 
     // Sync Quality Grade and QC verification to linked Inventory item
@@ -860,6 +873,7 @@ export function IncomingQcView({
               </div>
 
               <DataTable
+                hideExport
                 id="incoming-qc-register-table"
                 data={filteredLots}
                 columns={columns}

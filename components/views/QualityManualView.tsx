@@ -668,6 +668,7 @@ export function QualityManualView() {
           {viewMode === 'list' && (
             <div className="animate-in fade-in duration-200">
               <DataTable
+                hideExport
                 id="quality-manual-table"
                 title="Manual Chapters Index"
                 data={filteredSections}

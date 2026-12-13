@@ -31,6 +31,7 @@ import {
   NOTICE_URGENCY_CONFIG,
   FACTORY_DEPARTMENTS,
 } from './communication-data';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 
 interface NoticeEntryPageProps {
   initialNotice?: CommunicationNotice | null;
@@ -177,6 +178,7 @@ export function NoticeEntryPage({
   };
 
   return (
+    <EntryPageStickyGuard onSafeExit={onBack}>
     <div className="space-y-6 max-w-5xl mx-auto pb-16 animate-in fade-in duration-200">
       {/* Top Header Bar matching Buyer & Order Module */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs">
@@ -589,5 +591,6 @@ export function NoticeEntryPage({
         </button>
       </div>
     </div>
+    </EntryPageStickyGuard>
   );
 }

@@ -33,6 +33,7 @@ import {
   addQuickSection,
   addQuickLine,
 } from './location-sync-service';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 
 interface MachineEntryPageProps {
   existingMachines: MachineMasterRecord[];
@@ -288,6 +289,7 @@ export function MachineEntryPage({
   };
 
   return (
+    <EntryPageStickyGuard onSafeExit={onBack}>
     <div className="max-w-5xl mx-auto space-y-6 pb-20 animate-in fade-in duration-200">
       {/* Top Navigation Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
@@ -1009,5 +1011,6 @@ export function MachineEntryPage({
         </div>
       )}
     </div>
+    </EntryPageStickyGuard>
   );
 }

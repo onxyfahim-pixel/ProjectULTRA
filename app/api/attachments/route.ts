@@ -1,18 +1,34 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { erpStore } from '@/lib/db/store';
 import { mysqlManager } from '@/lib/db/mysql-client';
-import { requireAuth } from '@/lib/auth/server-auth';
-import { normalizeRoleKey } from '@/lib/auth/jwt';
+import { requireAuth, hasModulePermissionForUser } from '@/lib/auth/server-auth';
+import { isAdminRole } from '@/lib/auth/jwt';
+import { ALL_MODULE_IDS, resolveRbacModuleId } from '@/lib/auth/rbac-rules';
+
+const PUBLIC_BRANDING_ENTITIES = new Set(['COMPANY_LOGO', 'BRAND_LOGO', 'USER_PROFILE', 'PDF_HEADER']);
 
 export async function GET(req: NextRequest) {
   try {
     const auth = requireAuth(req);
     if (auth.errorResponse) return auth.errorResponse;
+    const user = auth.user;
+    const isAdmin = Boolean(user.isSuperAdmin || isAdminRole(user.role));
+
     const url = new URL(req.url);
     const entityType = url.searchParams.get('entityType') || undefined;
     const entityId = url.searchParams.get('entityId') || undefined;
     const moduleKey = url.searchParams.get('moduleKey') || undefined;
     const includeData = url.searchParams.get('includeData') === 'true';
+
+    if (!isAdmin && moduleKey) {
+      const rbacMod = resolveRbacModuleId(moduleKey);
+      if (ALL_MODULE_IDS.includes(rbacMod) && !hasModulePermissionForUser(user, rbacMod, 'view')) {
+        return NextResponse.json(
+          { success: false, error: `RBAC Forbidden: Role "${user.role}" cannot view attachments for "${rbacMod}".` },
+          { status: 403 }
+        );
+      }
+    }
 
     let items = mysqlManager.getConnectedStatus()
       ? await mysqlManager.loadAttachments({ entityType, entityId, moduleKey, includeData })
@@ -20,6 +36,15 @@ export async function GET(req: NextRequest) {
 
     if (!items || items.length === 0) {
       items = erpStore.getAttachments({ entityType, entityId, moduleKey });
+    }
+
+    if (!isAdmin) {
+      items = items.filter((att) => {
+        if (att.entityType && PUBLIC_BRANDING_ENTITIES.has(att.entityType.toUpperCase())) return true;
+        if (!att.moduleKey) return true;
+        const rbacMod = resolveRbacModuleId(att.moduleKey);
+        return !ALL_MODULE_IDS.includes(rbacMod) || hasModulePermissionForUser(user, rbacMod, 'view');
+      });
     }
 
     return NextResponse.json({
@@ -38,12 +63,26 @@ export async function POST(req: NextRequest) {
     const auth = requireAuth(req);
     if (auth.errorResponse) return auth.errorResponse;
     const user = auth.user;
-    const normRole = normalizeRoleKey(user.role);
-    if (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY') {
-      return NextResponse.json({ success: false, error: 'Forbidden: Read-only role cannot upload attachments.' }, { status: 403 });
-    }
     const body = await req.json();
     const att = body.attachment || body;
+
+    const isSelfProfileUpload =
+      String(att.entityType || '').toUpperCase() === 'USER_PROFILE' &&
+      (!att.entityId || att.entityId === user.id);
+
+    if (!isSelfProfileUpload && !user.isSuperAdmin && !isAdminRole(user.role)) {
+      const rbacMod = att.moduleKey ? resolveRbacModuleId(att.moduleKey) : '';
+      const allowed =
+        rbacMod && ALL_MODULE_IDS.includes(rbacMod)
+          ? hasModulePermissionForUser(user, rbacMod, ['create', 'edit'])
+          : ALL_MODULE_IDS.some((m) => hasModulePermissionForUser(user, m, ['create', 'edit']));
+      if (!allowed) {
+        return NextResponse.json(
+          { success: false, error: `RBAC Forbidden: Role "${user.role}" cannot upload attachments${rbacMod ? ` to "${rbacMod}"` : ''}.` },
+          { status: 403 }
+        );
+      }
+    }
 
     if (!att.fileName || !att.fileData) {
       return NextResponse.json(

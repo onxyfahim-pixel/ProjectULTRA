@@ -630,6 +630,7 @@ export function JobDescriptionView() {
           {viewMode === 'list' && (
             <div className="animate-in fade-in duration-200">
               <DataTable
+                hideExport
                 id="job-descriptions-table"
                 title="Job Profiles Register"
                 data={filteredJobs}

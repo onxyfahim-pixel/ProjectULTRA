@@ -352,7 +352,7 @@ export function AuditTrailsTab() {
               <option value="INCOMING">Incoming QC</option>
               <option value="JOB">Job Descriptions</option>
               <option value="KPI">KPI Management</option>
-              <option value="MEETING">Meeting Minutes</option>
+              <option value="MEETING">MRM</option>
               <option value="ORGANOGRAM">Factory Organogram</option>
               <option value="PLANNING">Planning & IE</option>
               <option value="PROCEDURE">Standard Procedures</option>

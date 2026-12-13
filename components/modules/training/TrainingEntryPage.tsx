@@ -21,6 +21,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { TrainingMatrixItem, TrainingStatus, TrainingFrequency, TrainingAttendee } from '@/lib/types/modules';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 
 interface TrainingEntryPageProps {
   initialCourse?: TrainingMatrixItem | null;
@@ -301,6 +302,7 @@ export function TrainingEntryPage({
   };
 
   return (
+    <EntryPageStickyGuard onSafeExit={onCancel}>
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* TOP ACTION BAR: Buyer & Order Styling */}
       <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1215,5 +1217,6 @@ export function TrainingEntryPage({
         </div>
       )}
     </div>
+    </EntryPageStickyGuard>
   );
 }

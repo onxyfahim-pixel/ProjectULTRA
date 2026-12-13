@@ -662,6 +662,7 @@ export function QualityGoalsView() {
           {viewMode === 'list' && (
             <div className="space-y-4 animate-in fade-in duration-200">
               <DataTable
+                hideExport
                 id="quality-goals-table"
                 data={filteredGoals}
                 columns={columns}

@@ -1,6 +1,7 @@
 import { InventoryItem, QualityGrade } from '../types/erp';
 import { IncomingQCLot } from '../types/modules';
 import { INITIAL_INVENTORY } from './mock-data';
+import { getClientAuthHeaders } from '../auth/client-auth';
 
 const STORAGE_KEY_V1 = 'erp_inventory_v1';
 const STORAGE_KEY_LEGACY = 'erp_inventory';
@@ -71,7 +72,44 @@ export function saveInventoryItems(items: InventoryItem[]): void {
 }
 
 /**
- * Update or insert a single inventory item
+ * Pull freshest inventory list from Central Server / MySQL and refresh local cache
+ */
+export async function syncInventoryFromServer(): Promise<InventoryItem[]> {
+  if (typeof window === 'undefined') return INITIAL_INVENTORY;
+  if (!localStorage.getItem('erp_token')) return getInventoryItems();
+  try {
+    const res = await fetch('/api/inventory', {
+      cache: 'no-store',
+      headers: getClientAuthHeaders(),
+    });
+    if (res.ok) {
+      const data = await res.json().catch(() => null);
+      if (Array.isArray(data?.items)) {
+        saveInventoryItems(data.items);
+        return data.items;
+      }
+    }
+  } catch (err) {
+    console.warn('[inventory-store] Server sync failed:', err);
+  }
+  return getInventoryItems();
+}
+
+function pushInventoryItemToServer(item: InventoryItem, isNew: boolean): void {
+  if (typeof window === 'undefined' || !localStorage.getItem('erp_token')) return;
+  const endpoint = isNew ? '/api/inventory' : `/api/inventory/${encodeURIComponent(item.id)}`;
+  const method = isNew ? 'POST' : 'PUT';
+  fetch(endpoint, {
+    method,
+    headers: getClientAuthHeaders(true),
+    body: JSON.stringify(item),
+  }).catch((err) => {
+    console.warn(`[inventory-store] Failed to sync item ${item.id} to server:`, err);
+  });
+}
+
+/**
+ * Update or insert a single inventory item (synced locally and to Server/MySQL)
  */
 export function updateInventoryItem(updatedItem: InventoryItem): InventoryItem[] {
   const current = getInventoryItems();
@@ -80,18 +118,26 @@ export function updateInventoryItem(updatedItem: InventoryItem): InventoryItem[]
   );
 
   let next: InventoryItem[];
+  let mergedItem: InventoryItem;
+  const isNew = index < 0;
   if (index >= 0) {
     next = [...current];
-    next[index] = {
+    mergedItem = {
       ...next[index],
       ...updatedItem,
       lastUpdatedAt: new Date().toISOString(),
     };
+    next[index] = mergedItem;
   } else {
-    next = [updatedItem, ...current];
+    mergedItem = {
+      ...updatedItem,
+      lastUpdatedAt: new Date().toISOString(),
+    };
+    next = [mergedItem, ...current];
   }
 
   saveInventoryItems(next);
+  pushInventoryItemToServer(mergedItem, isNew);
   return next;
 }
 
@@ -158,6 +204,8 @@ export function syncQcResultToInventory(lot: IncomingQCLot): {
   const nextList = [...current];
   nextList[itemIndex] = updatedItem;
   saveInventoryItems(nextList);
+  // Persist Incoming QC verdict, grade & lab parameters straight to Central Server / MySQL
+  pushInventoryItemToServer(updatedItem, false);
 
   return { updated: true, item: updatedItem };
 }

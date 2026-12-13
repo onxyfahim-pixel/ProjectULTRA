@@ -72,6 +72,7 @@ import {
   syncRecordCheckpoints,
   getDefaultCheckpoints,
 } from './inspection-checkpoints';
+import { EntryPageStickyGuard } from '@/components/ui/EntryPageStickyGuard';
 
 interface InspectionEntryPageProps {
   mode?: 'add' | 'edit';
@@ -810,6 +811,7 @@ export function InspectionEntryPage({
   };
 
   return (
+    <EntryPageStickyGuard onSafeExit={onCancel}>
     <form onSubmit={handleSubmit} className="space-y-5 animate-in fade-in duration-200">
       {/* Top Action Bar - Exactly matching Buyer & Order module */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
@@ -2279,5 +2281,6 @@ export function InspectionEntryPage({
         </div>
       </div>
     </form>
+    </EntryPageStickyGuard>
   );
 }
