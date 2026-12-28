@@ -6,6 +6,7 @@ import { resolveSessionSwitch } from '@/lib/auth/session-switch';
 import {
   checkLoginLockout,
   clearFailedLogin,
+  getJwtExpiryHours,
   getSecurityPolicy,
   isClientIpAllowed,
   recordFailedLogin,
@@ -176,12 +177,13 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // Set cookie
+    // Set cookie aligned with configured Security Policy JWT expiry
     response.cookies.set('erp_token', token, {
       httpOnly: false,
-      maxAge: 7 * 24 * 60 * 60,
+      maxAge: getJwtExpiryHours() * 60 * 60,
       path: '/',
       sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production' && Boolean(process.env.VERCEL || process.env.NETLIFY),
     });
 
     return response;

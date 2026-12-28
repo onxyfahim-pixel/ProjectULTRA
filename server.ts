@@ -17,6 +17,7 @@ import {
   checkLoginLockout,
   clearFailedLogin,
   getActiveSessions,
+  getJwtExpiryHours,
   getOrCreateTotpSecret,
   getSecurityPolicy,
   isClientIpAllowed,
@@ -42,6 +43,20 @@ import {
   completeInitialSetup,
   reopenSetupWizard,
 } from './lib/services/setup-wizard-service';
+import { sanitizeNotificationConfigForNonAdmin } from './lib/notifications/whatsapp-provider';
+import { hasModulePermissionForUser, scopeRecordsForBuyerRep } from './lib/auth/server-auth';
+import { ALL_MODULE_IDS, RbacPermissionAction, resolveRbacModuleId } from './lib/auth/rbac-rules';
+import {
+  VERIFIED_SOCKET_IP_HEADER,
+  buildSafeAttachmentResponseHeaders,
+  checkModuleReadAccess,
+  checkModuleWriteAccess,
+  filterLiveEventForUser,
+  formatModuleReadDataForUser,
+  isTrustedProxyEnvironment,
+  resolveLiveActiveUser,
+  validateAttachmentUploadPayload,
+} from './lib/auth/live-event-guard';
 
 if (process.argv.includes('--prod') || process.argv.includes('--production')) {
   (process.env as Record<string, string>).NODE_ENV = 'production';
@@ -59,10 +74,20 @@ export interface AuthRequest extends Request {
   isVerified?: boolean;
 }
 
+function getRawSocketIp(socketAddr?: string | null): string {
+  const raw = (socketAddr || '').trim();
+  if (!raw) return '127.0.0.1';
+  if (raw.startsWith('::ffff:')) return raw.slice(7);
+  if (raw === '::1') return '127.0.0.1';
+  return raw;
+}
+
 function getExpressClientIp(req: Request): string {
-  const fwd = req.headers['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.trim()) return fwd.split(',')[0].trim();
-  return req.ip || req.socket?.remoteAddress || '127.0.0.1';
+  if (isTrustedProxyEnvironment()) {
+    const fwd = req.headers['x-forwarded-for'];
+    if (typeof fwd === 'string' && fwd.trim()) return fwd.split(',')[0].trim();
+  }
+  return getRawSocketIp(req.socket?.remoteAddress || req.ip);
 }
 
 function extractVerifiedDetailed(req: Request) {
@@ -185,6 +210,14 @@ app.prepare().then(() => {
     );
   };
 
+  // Stamp authoritative TCP socket IP onto every request (after stripping any client-sent header)
+  // so Next.js App Router endpoints cannot be tricked by spoofed X-Forwarded-For headers on LAN.
+  server.use((req: Request, _res: Response, next: NextFunction) => {
+    delete req.headers[VERIFIED_SOCKET_IP_HEADER];
+    req.headers[VERIFIED_SOCKET_IP_HEADER] = getExpressClientIp(req);
+    next();
+  });
+
   server.use((req: Request, res: Response, next: NextFunction) => {
     if (!isExpressHandledJsonRoute(req.path || '')) {
       return next();
@@ -208,25 +241,36 @@ app.prepare().then(() => {
     : createServer(server);
   const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
 
-  // Store connected WebSocket clients
-  const clients = new Set<WebSocket>();
+  // Store connected WebSocket clients mapped to their verified session identity
+  const clients = new Map<WebSocket, { user: UserSession; jti?: string }>();
 
   wss.on('connection', (ws: WebSocket, req) => {
+    const wsClientIp = isTrustedProxyEnvironment()
+      ? (typeof req.headers['x-forwarded-for'] === 'string' && req.headers['x-forwarded-for'].split(',')[0].trim()) ||
+        getRawSocketIp(req.socket?.remoteAddress)
+      : getRawSocketIp(req.socket?.remoteAddress);
+
+    if (!isClientIpAllowed(wsClientIp)) {
+      ws.close(4003, 'Forbidden: IP not in factory subnet whitelist');
+      return;
+    }
+
     const reqUrl = new URL(req.url || '/ws', 'http://localhost');
-    const wsToken = reqUrl.searchParams.get('token') || extractTokenFromCookieHeader(req.headers.cookie);
-    const wsUser = wsToken ? verifyToken(wsToken) : null;
-    if (!wsUser) {
+    const wsToken = extractTokenFromCookieHeader(req.headers.cookie) || reqUrl.searchParams.get('token') || '';
+    const verified = wsToken ? verifyTokenDetailed(wsToken) : null;
+    const activeUser = verified ? resolveLiveActiveUser(verified.user, verified.jti) : null;
+    if (!verified || !activeUser) {
       ws.close(4001, 'Unauthorized');
       return;
     }
 
-    clients.add(ws);
+    clients.set(ws, { user: activeUser, jti: verified.jti });
 
     // Send immediate initial sync and client count
     ws.send(
       JSON.stringify({
         type: 'WS_CONNECTED',
-        message: 'Connected to Garments QMS Real-Time ERP WebSocket Sync',
+        message: 'Connected to Garments ERP Real-Time WebSocket Sync',
         activeClients: clients.size,
         timestamp: new Date().toISOString(),
       })
@@ -237,16 +281,26 @@ app.prepare().then(() => {
 
     ws.on('message', (message: string) => {
       try {
+        const meta = clients.get(ws);
+        const liveUser = meta ? resolveLiveActiveUser(meta.user, meta.jti) : null;
+        if (!liveUser) {
+          clients.delete(ws);
+          ws.close(4001, 'Session revoked or deactivated');
+          return;
+        }
+
         const data = JSON.parse(message.toString());
         if (data.type === 'PING') {
           ws.send(JSON.stringify({ type: 'PONG', timestamp: Date.now() }));
         } else if (data.type === 'SIMULATE_WAREHOUSE_SYNC') {
-          // Allow multi-user simulation event
+          if (!hasModulePermissionForUser(liveUser, 'inventory', ['create', 'edit', 'approve'])) {
+            return;
+          }
           erpStore.broadcast({
             type: 'WAREHOUSE_ACTIVITY',
-            message: data.message || 'Warehouse automated barcode scanner verified roll inward',
-            user: data.user || 'Warehouse Bot Scanner #4',
-            location: data.location || 'Bay WH-B1',
+            message: String(data.message || 'Warehouse automated barcode scanner verified roll inward').slice(0, 240),
+            user: liveUser.name || 'Warehouse Operator',
+            location: String(data.location || 'Bay WH-B1').slice(0, 80),
             timestamp: new Date().toISOString(),
           });
         }
@@ -272,23 +326,32 @@ app.prepare().then(() => {
       count: clients.size,
       timestamp: new Date().toISOString(),
     });
-    clients.forEach((client) => {
+    clients.forEach((_meta, client) => {
       if (client.readyState === WebSocket.OPEN) {
         client.send(payload);
       }
     });
   }
 
-  // Hook erpStore updates to broadcast via WebSocket
+  // Hook erpStore updates to broadcast via WebSocket with per-client RBAC, secret masking & Buyer-Rep isolation
   erpStore.subscribe((event) => {
-    const payload = JSON.stringify({
-      ...event,
-      broadcastedAt: new Date().toISOString(),
-    });
-    clients.forEach((client) => {
-      if (client.readyState === WebSocket.OPEN) {
-        client.send(payload);
+    const broadcastedAt = new Date().toISOString();
+    clients.forEach((meta, client) => {
+      if (client.readyState !== WebSocket.OPEN) return;
+      const liveUser = resolveLiveActiveUser(meta.user, meta.jti);
+      if (!liveUser) {
+        clients.delete(client);
+        client.close(4001, 'Session revoked or account deactivated');
+        return;
       }
+      const safeEvent = filterLiveEventForUser(event, liveUser, meta.jti);
+      if (!safeEvent) return;
+      client.send(
+        JSON.stringify({
+          ...safeEvent,
+          broadcastedAt,
+        })
+      );
     });
   });
 
@@ -339,9 +402,10 @@ app.prepare().then(() => {
       });
       res.cookie('erp_token', token, {
         httpOnly: false,
-        maxAge: 7 * 24 * 60 * 60 * 1000,
+        maxAge: getJwtExpiryHours() * 60 * 60 * 1000,
         path: '/',
         sameSite: 'lax',
+        secure: useHttps,
       });
       return res.json({
         success: true,
@@ -417,11 +481,28 @@ app.prepare().then(() => {
       ipAddress: clientIp,
       userAgent: req.headers['user-agent'],
     });
+    UserStorageManager.touchLastActive(user.id);
+    erpStore.broadcast({
+      type: 'USER_SESSION_UPDATED',
+      userId: user.id,
+      username: user.username,
+      name: user.name,
+      timestamp: new Date().toISOString(),
+    });
+    erpStore.addAuditLog({
+      action: 'USER_LOGIN',
+      entity: 'Authentication',
+      entityId: user.id,
+      performedBy: user.name,
+      userRole: user.role,
+      details: `User ${user.username} (${user.name}) logged in successfully.`,
+    });
     res.cookie('erp_token', token, {
       httpOnly: false,
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+      maxAge: getJwtExpiryHours() * 60 * 60 * 1000,
       path: '/',
       sameSite: 'lax',
+      secure: useHttps,
     });
 
     return res.json({
@@ -834,19 +915,29 @@ app.prepare().then(() => {
     }
   });
 
-  // 4. Inventory: Get all items
-  server.get('/api/inventory', authenticateToken, (_req: Request, res: Response) => {
-    const items = erpStore.getInventory();
+  // 4. Inventory: Get all items (RBAC enforced)
+  server.get('/api/inventory', authenticateToken, (req: AuthRequest, res: Response) => {
+    const user = req.user!;
+    if (
+      !hasModulePermissionForUser(user, 'inventory', 'view') &&
+      !hasModulePermissionForUser(user, 'dashboard', 'view') &&
+      !hasModulePermissionForUser(user, 'report_analysis', 'view')
+    ) {
+      return res.status(403).json({ success: false, error: `RBAC Forbidden: Role '${user.role}' cannot view inventory.` });
+    }
+    const items = scopeRecordsForBuyerRep(user, erpStore.getInventory());
     return res.json({ success: true, items });
   });
 
-  // 4b. Inventory: Inward / Add new item (Protected by JWT & RBAC: WAREHOUSE_INSPECTOR, QA_MANAGER, ADMIN)
+  // 4b. Inventory: Inward / Add new item (Live Role Matrix RBAC)
   server.post(
     '/api/inventory',
     authenticateToken,
-    requireRole(['ADMIN', 'QA_MANAGER', 'WAREHOUSE_INSPECTOR']),
     (req: AuthRequest, res: Response) => {
       try {
+        if (!hasModulePermissionForUser(req.user!, 'inventory', ['create', 'edit'])) {
+          return res.status(403).json({ error: `RBAC Forbidden: Role '${req.user!.role}' lacks 'create' permission for inventory.` });
+        }
         const created = erpStore.addInventoryItem(req.body, req.user!);
         return res.status(201).json({ success: true, item: created });
       } catch (err: any) {
@@ -855,9 +946,12 @@ app.prepare().then(() => {
     }
   );
 
-  // 5. Inventory: Update item (Protected by JWT & RBAC: WAREHOUSE_INSPECTOR, QA_MANAGER, ADMIN)
+  // 5. Inventory: Update item (Live Role Matrix RBAC)
   const updateInventoryHandler = (req: AuthRequest, res: Response) => {
     try {
+      if (!hasModulePermissionForUser(req.user!, 'inventory', ['edit', 'approve'])) {
+        return res.status(403).json({ error: `RBAC Forbidden: Role '${req.user!.role}' lacks 'edit' permission for inventory.` });
+      }
       const id = (req.params.id as string) || req.body.id;
       if (!id) {
         return res.status(400).json({ error: 'Item id is required' });
@@ -874,22 +968,22 @@ app.prepare().then(() => {
   server.put(
     '/api/inventory/:id',
     authenticateToken,
-    requireRole(['ADMIN', 'QA_MANAGER', 'WAREHOUSE_INSPECTOR']),
     updateInventoryHandler
   );
   server.put(
     '/api/inventory',
     authenticateToken,
-    requireRole(['ADMIN', 'QA_MANAGER', 'WAREHOUSE_INSPECTOR']),
     updateInventoryHandler
   );
 
   server.delete(
     '/api/inventory/:id',
     authenticateToken,
-    requireRole(['ADMIN', 'QA_MANAGER', 'WAREHOUSE_INSPECTOR']),
     (req: AuthRequest, res: Response) => {
       try {
+        if (!hasModulePermissionForUser(req.user!, 'inventory', 'delete')) {
+          return res.status(403).json({ error: `RBAC Forbidden: Role '${req.user!.role}' lacks 'delete' permission for inventory.` });
+        }
         const id = req.params.id as string;
         if (!id) {
           return res.status(400).json({ error: 'Item id is required' });
@@ -902,9 +996,12 @@ app.prepare().then(() => {
     }
   );
 
-  // 6. Inventory: Batch Grade Update (Protected by JWT & RBAC: QA_MANAGER, ADMIN only)
+  // 6. Inventory: Batch Grade Update (Live Role Matrix RBAC: approve/edit)
   const batchGradeHandler = (req: AuthRequest, res: Response) => {
     try {
+      if (!hasModulePermissionForUser(req.user!, 'inventory', ['approve', 'edit'])) {
+        return res.status(403).json({ error: `RBAC Forbidden: Role '${req.user!.role}' cannot batch-approve inventory grades.` });
+      }
       const { ids, grade } = req.body;
       if (!ids || !Array.isArray(ids) || !grade) {
         return res.status(400).json({ error: 'ids array and grade are required' });
@@ -919,29 +1016,37 @@ app.prepare().then(() => {
   server.post(
     '/api/inventory/batch-grade',
     authenticateToken,
-    requireRole(['ADMIN', 'QA_MANAGER']),
     batchGradeHandler
   );
   server.post(
     '/api/inventory/batch',
     authenticateToken,
-    requireRole(['ADMIN', 'QA_MANAGER']),
     batchGradeHandler
   );
 
-  // 7. QMS: Get all Inspections
-  server.get('/api/qms/inspections', authenticateToken, (_req: Request, res: Response) => {
-    const records = erpStore.getInspections();
+  // 7. QMS: Get all Inspections (RBAC + Buyer-Rep scoped)
+  server.get('/api/qms/inspections', authenticateToken, (req: AuthRequest, res: Response) => {
+    const user = req.user!;
+    if (
+      !hasModulePermissionForUser(user, 'inspections', 'view') &&
+      !hasModulePermissionForUser(user, 'dashboard', 'view') &&
+      !hasModulePermissionForUser(user, 'report_analysis', 'view')
+    ) {
+      return res.status(403).json({ success: false, error: `RBAC Forbidden: Role '${user.role}' cannot view inspections.` });
+    }
+    const records = scopeRecordsForBuyerRep(user, erpStore.getInspections());
     return res.json({ success: true, records });
   });
 
-  // 8. QMS: Add / Update / Delete Inspection (Protected by JWT & RBAC)
+  // 8. QMS: Add / Update / Delete Inspection (Live Role Matrix RBAC)
   server.post(
     '/api/qms/inspections',
     authenticateToken,
-    requireRole(['ADMIN', 'QA_MANAGER', 'WAREHOUSE_INSPECTOR']),
     (req: AuthRequest, res: Response) => {
       try {
+        if (!hasModulePermissionForUser(req.user!, 'inspections', ['create', 'startInspection'])) {
+          return res.status(403).json({ error: `RBAC Forbidden: Role '${req.user!.role}' lacks 'create' permission for inspections.` });
+        }
         const newRecord = erpStore.addInspection(req.body, req.user!);
         return res.status(201).json({ success: true, record: newRecord });
       } catch (err: any) {
@@ -953,9 +1058,11 @@ app.prepare().then(() => {
   server.put(
     '/api/qms/inspections',
     authenticateToken,
-    requireRole(['ADMIN', 'QA_MANAGER', 'WAREHOUSE_INSPECTOR']),
     (req: AuthRequest, res: Response) => {
       try {
+        if (!hasModulePermissionForUser(req.user!, 'inspections', ['edit', 'create'])) {
+          return res.status(403).json({ success: false, error: `RBAC Forbidden: Role '${req.user!.role}' lacks 'edit' permission for inspections.` });
+        }
         const { id, ...updates } = req.body;
         if (!id) {
           return res.status(400).json({ success: false, error: 'Inspection record id is required' });
@@ -974,9 +1081,11 @@ app.prepare().then(() => {
   server.delete(
     '/api/qms/inspections',
     authenticateToken,
-    requireRole(['ADMIN', 'QA_MANAGER']),
     (req: AuthRequest, res: Response) => {
       try {
+        if (!hasModulePermissionForUser(req.user!, 'inspections', 'delete')) {
+          return res.status(403).json({ success: false, error: `RBAC Forbidden: Role '${req.user!.role}' lacks 'delete' permission for inspections.` });
+        }
         const id = (req.query.id as string) || req.body?.id;
         if (!id) {
           return res.status(400).json({ success: false, error: 'Inspection record id is required' });
@@ -1006,8 +1115,18 @@ app.prepare().then(() => {
     });
   });
 
-  // 11. Central Host Network & System Telemetry Information
-  server.get('/api/host-info', authenticateToken, async (_req: Request, res: Response) => {
+  // 11. Central Host Network & System Telemetry Information (Scoped by Settings RBAC)
+  server.get('/api/host-info', authenticateToken, async (req: AuthRequest, res: Response) => {
+    if (!hasModulePermissionForUser(req.user!, 'settings', 'view')) {
+      return res.json({
+        success: true,
+        databaseEngine: erpStore.isMysqlActive()
+          ? 'MySQL Server 8.0+ (Host PC Database)'
+          : 'Local JSON File (Offline Fallback)',
+        isMysqlConnected: erpStore.isMysqlActive(),
+        restricted: true,
+      });
+    }
     const startTime = Date.now();
     const interfaces = os.networkInterfaces();
     const lanIps: string[] = [];
@@ -1096,30 +1215,19 @@ app.prepare().then(() => {
     });
   });
 
-  // 12. Module Store Persistence (Persists all modules into MySQL)
-  const restrictedModuleKeys = new Set([
-    'erp_users_list',
-    'erp_roles_matrix',
-    'erp_totp_root_secret',
-    'erp_active_sessions',
-    'cloud_integration',
-  ]);
-  const adminOnlyWriteKeys = new Set([
-    'system_settings',
-    'pdf_header_settings',
-    'notification_config',
-    'security_settings',
-    'cloud_integration',
-    'erp_setup_state',
-    'appearance_settings',
-  ]);
-
+  // 12. Module Store Persistence (Unified Live Role Matrix RBAC + Buyer-Rep Isolation)
   server.get('/api/modules/:key', authenticateToken, (req: AuthRequest, res: Response) => {
     const key = req.params.key as string;
-    if (restrictedModuleKeys.has(key) && !isAdminRole(req.user!.role) && !req.user!.isSuperAdmin) {
-      return res.status(403).json({ success: false, error: 'Forbidden: Admin access required.' });
+    const user = req.user!;
+    const readCheck = checkModuleReadAccess(user, key);
+    if (!readCheck.allowed) {
+      return res.status(readCheck.status).json({ success: false, error: readCheck.error });
     }
-    const data = erpStore.getModuleData(key, null);
+    const defaultFallback =
+      key === 'inventory_receive_records' || key === 'inventory_issue_records' ? [] : null;
+    const rawData = erpStore.getModuleData(key, defaultFallback);
+    const data = formatModuleReadDataForUser(user, key, rawData);
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     return res.json({
       success: true,
       moduleKey: key,
@@ -1129,15 +1237,20 @@ app.prepare().then(() => {
     });
   });
 
-  const authorizeExpressModuleWrite = (req: AuthRequest, res: Response, key: string): UserSession | null => {
+  const authorizeExpressModuleWrite = (
+    req: AuthRequest,
+    res: Response,
+    key: string,
+    requiredActions: RbacPermissionAction[] = ['create', 'edit']
+  ): UserSession | null => {
     const user = req.user!;
-    if ((restrictedModuleKeys.has(key) || adminOnlyWriteKeys.has(key)) && (!req.isVerified || (!isAdminRole(user.role) && !user.isSuperAdmin))) {
-      res.status(403).json({ success: false, error: 'Forbidden: System configuration requires Super Admin.' });
+    if (!req.isVerified) {
+      res.status(401).json({ success: false, error: 'Unauthorized: Verified session required.' });
       return null;
     }
-    const normRole = normalizeRoleKey(user.role);
-    if (req.isVerified && (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY')) {
-      res.status(403).json({ success: false, error: `Forbidden: Role '${user.role}' cannot modify module data.` });
+    const writeCheck = checkModuleWriteAccess(user, key, requiredActions);
+    if (!writeCheck.allowed) {
+      res.status(writeCheck.status).json({ success: false, error: writeCheck.error });
       return null;
     }
     return user;
@@ -1146,10 +1259,22 @@ app.prepare().then(() => {
   server.post('/api/modules/:key', authenticateToken, (req: AuthRequest, res: Response) => {
     try {
       const key = req.params.key as string;
-      const user = authorizeExpressModuleWrite(req, res, key);
-      if (!user) return;
       const body = req.body;
-      if (body && (body.action === 'DELTA' || Array.isArray(body.upserts) || Array.isArray(body.deletes))) {
+      const isDelta = Boolean(body && (body.action === 'DELTA' || Array.isArray(body.upserts) || Array.isArray(body.deletes)));
+      const hasDeletes = isDelta && Array.isArray(body.deletes) && body.deletes.length > 0;
+      const hasUpserts = !isDelta || (Array.isArray(body.upserts) && body.upserts.length > 0);
+      const user = authorizeExpressModuleWrite(
+        req,
+        res,
+        key,
+        hasDeletes && !hasUpserts ? ['delete'] : ['create', 'edit', 'approve', 'review']
+      );
+      if (!user) return;
+      if (hasDeletes && hasUpserts) {
+        if (!authorizeExpressModuleWrite(req, res, key, ['delete'])) return;
+      }
+
+      if (isDelta) {
         const saved = erpStore.applyModuleDelta(
           key,
           { upserts: body.upserts, deletes: body.deletes },
@@ -1205,7 +1330,7 @@ app.prepare().then(() => {
   server.delete('/api/modules/:key', authenticateToken, (req: AuthRequest, res: Response) => {
     try {
       const key = req.params.key as string;
-      const user = authorizeExpressModuleWrite(req, res, key);
+      const user = authorizeExpressModuleWrite(req, res, key, ['delete']);
       if (!user) return;
       const queryId = req.query.id ? String(req.query.id) : '';
       const bodyIds = Array.isArray(req.body?.ids)
@@ -1382,18 +1507,28 @@ app.prepare().then(() => {
     }
   });
 
-  // 17. Buyer Orders: GET / POST / DELETE
-  server.get('/api/buyer-orders', authenticateToken, async (_req: Request, res: Response) => {
+  // 17. Buyer Orders: GET / POST / DELETE (Live Role Matrix RBAC + Buyer-Rep Isolation)
+  server.get('/api/buyer-orders', authenticateToken, async (req: AuthRequest, res: Response) => {
     try {
+      const user = req.user!;
+      if (erpStore.isZeroState()) {
+        return res.json({
+          success: true,
+          orders: [],
+          isMysqlConnected: mysqlManager.getConnectedStatus(),
+          count: 0,
+        });
+      }
       let orders = mysqlManager.getConnectedStatus() ? await mysqlManager.loadBuyerOrders() : [];
       if (!orders || orders.length === 0) {
         orders = erpStore.getBuyerOrders();
       }
+      const scopedOrders = scopeRecordsForBuyerRep(user, orders);
       return res.json({
         success: true,
-        orders,
+        orders: scopedOrders,
         isMysqlConnected: mysqlManager.getConnectedStatus(),
-        count: orders.length,
+        count: scopedOrders.length,
       });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
@@ -1402,9 +1537,11 @@ app.prepare().then(() => {
 
   server.post('/api/buyer-orders', authenticateToken, (req: AuthRequest, res: Response) => {
     try {
-      const normRole = normalizeRoleKey(req.user!.role);
-      if (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY') {
-        return res.status(403).json({ success: false, error: 'Forbidden: Read-only role cannot modify orders.' });
+      if (!hasModulePermissionForUser(req.user!, 'buyer_order', ['create', 'edit'])) {
+        return res.status(403).json({
+          success: false,
+          error: `RBAC Forbidden: Role '${req.user!.role}' lacks 'create/edit' permission for Buyer Orders.`,
+        });
       }
       const body = req.body || {};
 
@@ -1446,9 +1583,11 @@ app.prepare().then(() => {
 
   server.delete('/api/buyer-orders', authenticateToken, (req: AuthRequest, res: Response) => {
     try {
-      const normRole = normalizeRoleKey(req.user!.role);
-      if (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY') {
-        return res.status(403).json({ success: false, error: 'Forbidden: Read-only role cannot delete orders.' });
+      if (!hasModulePermissionForUser(req.user!, 'buyer_order', 'delete')) {
+        return res.status(403).json({
+          success: false,
+          error: `RBAC Forbidden: Role '${req.user!.role}' lacks 'delete' permission for Buyer Orders.`,
+        });
       }
       const id = String(req.query.id || '');
       if (!id) return res.status(400).json({ success: false, error: 'Order ID is required' });
@@ -1459,9 +1598,20 @@ app.prepare().then(() => {
     }
   });
 
-  // 18. Production Records: GET / POST
-  server.get('/api/production-records', authenticateToken, async (_req: Request, res: Response) => {
+  // 18. Production Records: GET / POST / DELETE (Live Role Matrix RBAC + Buyer-Rep Scoped)
+  server.get('/api/production-records', authenticateToken, async (req: AuthRequest, res: Response) => {
     try {
+      const user = req.user!;
+      if (
+        !hasModulePermissionForUser(user, 'production', 'view') &&
+        !hasModulePermissionForUser(user, 'dashboard', 'view') &&
+        !hasModulePermissionForUser(user, 'report_analysis', 'view')
+      ) {
+        return res.status(403).json({
+          success: false,
+          error: `RBAC Forbidden: Role '${user.role}' cannot view production records.`,
+        });
+      }
       if (erpStore.isZeroState()) {
         return res.json({
           success: true,
@@ -1474,11 +1624,12 @@ app.prepare().then(() => {
       if (!records || records.length === 0) {
         records = erpStore.getProductionRecords();
       }
+      const scopedRecords = scopeRecordsForBuyerRep(user, records);
       return res.json({
         success: true,
-        records,
+        records: scopedRecords,
         isMysqlConnected: mysqlManager.getConnectedStatus(),
-        count: records.length,
+        count: scopedRecords.length,
       });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
@@ -1487,9 +1638,11 @@ app.prepare().then(() => {
 
   server.post('/api/production-records', authenticateToken, (req: AuthRequest, res: Response) => {
     try {
-      const normRole = normalizeRoleKey(req.user!.role);
-      if (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY') {
-        return res.status(403).json({ success: false, error: 'Forbidden: Read-only role cannot modify production records.' });
+      if (!hasModulePermissionForUser(req.user!, 'production', ['create', 'edit', 'review', 'approve'])) {
+        return res.status(403).json({
+          success: false,
+          error: `RBAC Forbidden: Role '${req.user!.role}' cannot modify production records.`,
+        });
       }
       const recordData = req.body.record || req.body;
       const saved = erpStore.upsertProductionRecord(recordData, req.user);
@@ -1505,9 +1658,11 @@ app.prepare().then(() => {
 
   server.delete('/api/production-records', authenticateToken, (req: AuthRequest, res: Response) => {
     try {
-      const normRole = normalizeRoleKey(req.user!.role);
-      if (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY') {
-        return res.status(403).json({ success: false, error: 'Forbidden: Read-only role cannot delete production records.' });
+      if (!hasModulePermissionForUser(req.user!, 'production', 'delete')) {
+        return res.status(403).json({
+          success: false,
+          error: `RBAC Forbidden: Role '${req.user!.role}' lacks 'delete' permission for production records.`,
+        });
       }
       const id = String(req.query.id || '');
       if (!id) return res.status(400).json({ success: false, error: 'Record ID is required' });
@@ -1614,19 +1769,42 @@ app.prepare().then(() => {
     }
   });
 
-  // 20. Centralized Attachments & Media (Images, PDFs, Tech Packs, Documents in MySQL)
-  server.get('/api/attachments', authenticateToken, async (req: Request, res: Response) => {
+  // 20. Centralized Attachments & Media (RBAC + Disk Hydration + 20MB Cap + Safe Inline Headers)
+  const publicBrandingEntities = new Set(['COMPANY_LOGO', 'BRAND_LOGO', 'USER_PROFILE', 'PDF_HEADER']);
+
+  server.get('/api/attachments', authenticateToken, async (req: AuthRequest, res: Response) => {
     try {
+      const user = req.user!;
+      const isAdmin = Boolean(user.isSuperAdmin || isAdminRole(user.role));
       const entityType = req.query.entityType ? String(req.query.entityType) : undefined;
       const entityId = req.query.entityId ? String(req.query.entityId) : undefined;
       const moduleKey = req.query.moduleKey ? String(req.query.moduleKey) : undefined;
       const includeData = req.query.includeData === 'true';
+
+      if (!isAdmin && moduleKey) {
+        const rbacMod = resolveRbacModuleId(moduleKey);
+        if (ALL_MODULE_IDS.includes(rbacMod) && !hasModulePermissionForUser(user, rbacMod, 'view')) {
+          return res.status(403).json({
+            success: false,
+            error: `RBAC Forbidden: Role "${user.role}" cannot view attachments for "${rbacMod}".`,
+          });
+        }
+      }
 
       let items = mysqlManager.getConnectedStatus()
         ? await mysqlManager.loadAttachments({ entityType, entityId, moduleKey, includeData })
         : [];
       if (!items || items.length === 0) {
         items = erpStore.getAttachments({ entityType, entityId, moduleKey });
+      }
+
+      if (!isAdmin) {
+        items = items.filter((att) => {
+          if (att.entityType && publicBrandingEntities.has(att.entityType.toUpperCase())) return true;
+          if (!att.moduleKey) return true;
+          const rbacMod = resolveRbacModuleId(att.moduleKey);
+          return !ALL_MODULE_IDS.includes(rbacMod) || hasModulePermissionForUser(user, rbacMod, 'view');
+        });
       }
 
       return res.json({
@@ -1640,26 +1818,44 @@ app.prepare().then(() => {
     }
   });
 
-  server.get('/api/attachments/:id', authenticateToken, async (req: Request, res: Response) => {
+  server.get('/api/attachments/:id', authenticateToken, async (req: AuthRequest, res: Response) => {
     try {
+      const user = req.user!;
       const id = req.params.id as string;
-      const att = mysqlManager.getConnectedStatus()
+      let att = mysqlManager.getConnectedStatus()
         ? await mysqlManager.getAttachment(id)
         : erpStore.getAttachment(id);
+
+      // Hydrate disk-offloaded blobs (__DISK_FILE__:) cleanly when MySQL holds the disk pointer
+      if (att && att.fileData?.startsWith('__DISK_FILE__:')) {
+        att = erpStore.getAttachment(id) || att;
+      }
 
       if (!att) {
         return res.status(404).json({ success: false, error: 'Attachment not found' });
       }
 
-      // Check if user requested raw file download/stream
-      if (req.query.action === 'download' && att.fileData && att.fileData.startsWith('data:')) {
-        const matches = att.fileData.match(/^data:([A-Za-z-+/]+);base64,(.+)$/);
+      const entityUpper = String(att.entityType || '').toUpperCase();
+      if (!publicBrandingEntities.has(entityUpper) && att.moduleKey) {
+        const rbacMod = resolveRbacModuleId(att.moduleKey);
+        if (ALL_MODULE_IDS.includes(rbacMod) && !hasModulePermissionForUser(user, rbacMod, 'view')) {
+          return res.status(403).json({
+            success: false,
+            error: `RBAC Forbidden: Role "${user.role}" cannot access attachments for "${rbacMod}".`,
+          });
+        }
+      }
+
+      const action = req.query.action ? String(req.query.action) : null;
+      if ((action === 'download' || action === 'inline') && att.fileData && att.fileData.startsWith('data:')) {
+        const matches = att.fileData.match(/^data:([A-Za-z0-9.+/-]+);base64,(.+)$/);
         if (matches && matches.length === 3) {
           const contentType = matches[1];
           const buffer = Buffer.from(matches[2], 'base64');
-          const safeFileName = (att.fileName || 'attachment').replace(/["\\\r\n]/g, '_');
-          res.setHeader('Content-Type', contentType);
-          res.setHeader('Content-Disposition', `attachment; filename="${safeFileName}"`);
+          const headers = buildSafeAttachmentResponseHeaders(contentType, att.fileName, action);
+          for (const [hk, hv] of Object.entries(headers)) {
+            res.setHeader(hk, hv);
+          }
           return res.send(buffer);
         }
       }
@@ -1676,13 +1872,33 @@ app.prepare().then(() => {
 
   server.post('/api/attachments', authenticateToken, async (req: AuthRequest, res: Response) => {
     try {
-      const normRole = normalizeRoleKey(req.user!.role);
-      if (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY') {
-        return res.status(403).json({ success: false, error: 'Forbidden: Read-only role cannot upload attachments.' });
-      }
+      const user = req.user!;
       const body = req.body.attachment || req.body;
+      const isSelfProfileUpload =
+        String(body?.entityType || '').toUpperCase() === 'USER_PROFILE' &&
+        (!body?.entityId || body.entityId === user.id);
+
+      if (!isSelfProfileUpload && !user.isSuperAdmin && !isAdminRole(user.role)) {
+        const rbacMod = body?.moduleKey ? resolveRbacModuleId(body.moduleKey) : '';
+        const allowed =
+          rbacMod && ALL_MODULE_IDS.includes(rbacMod)
+            ? hasModulePermissionForUser(user, rbacMod, ['create', 'edit'])
+            : ALL_MODULE_IDS.some((m) => hasModulePermissionForUser(user, m, ['create', 'edit']));
+        if (!allowed) {
+          return res.status(403).json({
+            success: false,
+            error: `RBAC Forbidden: Role "${user.role}" cannot upload attachments${rbacMod ? ` to "${rbacMod}"` : ''}.`,
+          });
+        }
+      }
+
       if (!body.fileName || !body.fileData) {
         return res.status(400).json({ success: false, error: 'File name and file data are required.' });
+      }
+
+      const payloadCheck = validateAttachmentUploadPayload(body.fileData);
+      if (!payloadCheck.valid) {
+        return res.status(413).json({ success: false, error: payloadCheck.error || 'Attachment too large.' });
       }
 
       const saved = erpStore.upsertAttachment(
@@ -1693,14 +1909,14 @@ app.prepare().then(() => {
           moduleKey: body.moduleKey || '',
           fileName: body.fileName,
           fileType: body.fileType || 'document',
-          fileSize: body.fileSize || Math.round((body.fileData.length || 0) * 0.75),
+          fileSize: body.fileSize || payloadCheck.estimatedBytes,
           mimeType: body.mimeType || body.fileType || '',
           category: body.category || 'GENERAL_ATTACHMENT',
           fileData: body.fileData,
-          uploadedBy: req.user?.name || body.uploadedBy || 'Current User',
+          uploadedBy: user?.name || body.uploadedBy || 'Current User',
           notes: body.notes,
         },
-        req.user
+        user
       );
 
       return res.status(201).json({
@@ -1715,12 +1931,22 @@ app.prepare().then(() => {
 
   server.delete('/api/attachments/:id', authenticateToken, async (req: AuthRequest, res: Response) => {
     try {
-      const normRole = normalizeRoleKey(req.user!.role);
-      if (normRole === 'VIEWER' || normRole === 'OPERATOR' || normRole === 'READ ONLY') {
-        return res.status(403).json({ success: false, error: 'Forbidden: Read-only role cannot delete attachments.' });
-      }
+      const user = req.user!;
       const id = req.params.id as string;
-      const deleted = erpStore.deleteAttachment(id, req.user);
+      const existingAtt = erpStore.getAttachment(id);
+      const attModule = existingAtt?.moduleKey ? resolveRbacModuleId(existingAtt.moduleKey) : '';
+      const canDeleteAtt =
+        (attModule && ALL_MODULE_IDS.includes(attModule)
+          ? hasModulePermissionForUser(user, attModule, ['delete', 'edit'])
+          : ALL_MODULE_IDS.some((m) => hasModulePermissionForUser(user, m, 'delete'))) ||
+        (existingAtt?.uploadedBy && existingAtt.uploadedBy === user.name);
+      if (!canDeleteAtt) {
+        return res.status(403).json({
+          success: false,
+          error: `RBAC Forbidden: Role "${user.role}" cannot delete this attachment.`,
+        });
+      }
+      const deleted = erpStore.deleteAttachment(id, user);
       return res.json({ success: deleted, id });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
@@ -1780,18 +2006,20 @@ app.prepare().then(() => {
       if (buyerOrders.length > 0) modulesData.buyer_orders = buyerOrders;
       if (productionRecords.length > 0) modulesData.production_records = productionRecords;
 
+      const diskPreparedAttachments = erpStore.prepareRestoredAttachmentsForDisk(attachments);
+
       // Save to local storage
       const CentralStorageManager = (await import('./lib/db/central-storage')).CentralStorageManager;
       CentralStorageManager.saveCentralData({
         version: 2,
         lastSavedAt: new Date().toISOString(),
-        hostSystem: 'Garments QMS ERP Host Center (Restored)',
+        hostSystem: 'Garments ERP Host Center (Restored)',
         inventory,
         inspections,
         productionOrders,
         auditLogs,
         modulesData,
-        attachments,
+        attachments: diskPreparedAttachments,
       });
 
       erpStore.loadFromDisk();
@@ -1871,9 +2099,10 @@ app.prepare().then(() => {
 
       res.cookie('erp_token', result.token, {
         httpOnly: false,
-        maxAge: 7 * 24 * 60 * 60 * 1000,
+        maxAge: getJwtExpiryHours() * 60 * 60 * 1000,
         path: '/',
         sameSite: 'lax',
+        secure: useHttps,
       });
 
       return res.json({

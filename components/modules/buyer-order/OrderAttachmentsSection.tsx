@@ -15,6 +15,7 @@ import {
   Calendar,
   X,
   File,
+  Layers,
 } from 'lucide-react';
 import { OrderAttachment, OrderAttachmentCategory, BuyerOrder } from '@/lib/types/modules';
 import {
@@ -27,16 +28,41 @@ import {
 
 interface OrderAttachmentsSectionProps {
   order: BuyerOrder;
+  sharedStyleAttachments?: OrderAttachment[];
+  siblingPoCount?: number;
+  onManageStyleDocs?: () => void;
   showToast?: (msg: string) => void;
   onEdit?: (order: BuyerOrder) => void;
 }
 
 export function OrderAttachmentsSection({
   order,
+  sharedStyleAttachments = [],
+  siblingPoCount = 1,
+  onManageStyleDocs,
   showToast,
   onEdit,
 }: OrderAttachmentsSectionProps) {
-  const attachments = order.attachments || [];
+  const sharedKeys = new Set<string>();
+  const normalizedShared: Array<OrderAttachment & { _scope: 'STYLE' | 'PO' }> = [];
+  for (const att of sharedStyleAttachments || []) {
+    if (!att) continue;
+    const k = `${att.category}::${(att.fileName || '').trim().toLowerCase()}`;
+    if (sharedKeys.has(att.id) || sharedKeys.has(k)) continue;
+    sharedKeys.add(att.id);
+    sharedKeys.add(k);
+    normalizedShared.push({ ...att, _scope: 'STYLE' });
+  }
+  const normalizedPoOnly: Array<OrderAttachment & { _scope: 'STYLE' | 'PO' }> = [];
+  for (const att of order.attachments || []) {
+    if (!att) continue;
+    const k = `${att.category}::${(att.fileName || '').trim().toLowerCase()}`;
+    if (sharedKeys.has(att.id) || sharedKeys.has(k)) continue;
+    sharedKeys.add(att.id);
+    sharedKeys.add(k);
+    normalizedPoOnly.push({ ...att, _scope: 'PO' });
+  }
+  const attachments = [...normalizedShared, ...normalizedPoOnly];
   const [filterCategory, setFilterCategory] = useState<'ALL' | OrderAttachmentCategory>('ALL');
   const [previewAttachment, setPreviewAttachment] = useState<OrderAttachment | null>(null);
 
@@ -92,15 +118,27 @@ export function OrderAttachmentsSection({
             </button>
           )}
 
+          {onManageStyleDocs && (
+            <button
+              type="button"
+              onClick={onManageStyleDocs}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-colors cursor-pointer"
+              title={`Update shared Tech Pack, Measurement Sheet & Style Photo for all ${siblingPoCount} POs of ${order.styleNumber}`}
+            >
+              <Layers className="w-3.5 h-3.5 text-indigo-600" />
+              <span>Shared Style Docs ({normalizedShared.length})</span>
+            </button>
+          )}
+
           {onEdit && (
             <button
               type="button"
               onClick={() => onEdit(order)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
-              title="Upload new documents or edit files"
+              title="Upload PO-specific documents or edit order"
             >
               <Paperclip className="w-3.5 h-3.5 text-slate-500" />
-              <span>Upload / Manage Files</span>
+              <span>PO Files</span>
             </button>
           )}
         </div>
@@ -230,7 +268,18 @@ export function OrderAttachmentsSection({
                         >
                           {att.fileName}
                         </h4>
-                        <div className="flex items-center gap-2 text-[10px] text-slate-400 mt-0.5">
+                        <div className="flex items-center flex-wrap gap-1.5 text-[10px] text-slate-400 mt-0.5">
+                          <span
+                            className={`px-1.5 py-0.2 rounded font-bold uppercase text-[9px] border ${
+                              att._scope === 'STYLE'
+                                ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                : 'bg-slate-100 text-slate-600 border-slate-200'
+                            }`}
+                          >
+                            {att._scope === 'STYLE'
+                              ? `Shared Style${siblingPoCount > 1 ? ` • ${siblingPoCount} POs` : ''}`
+                              : 'PO-Specific'}
+                          </span>
                           <span>{formatFileSize(att.fileSize)}</span>
                           <span>•</span>
                           <span>{att.uploadedAt}</span>

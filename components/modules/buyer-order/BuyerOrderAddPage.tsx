@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
   Save,
@@ -50,7 +50,9 @@ import {
   ProductionSectionKey,
   SectionTargetConfig,
   SectionWiseTargets,
+  StyleMasterRecord,
 } from '@/lib/types/modules';
+import { normalizeStyleKey } from './style-master-utils';
 import {
   SECTION_KEYS,
   SECTION_METADATA,
@@ -68,10 +70,23 @@ import { OrderColorSizeSection } from './OrderColorSizeSection';
 import { generateDefaultBreakdown, calculateBreakdownTotal } from './order-breakdown-utils';
 import { NotificationService } from '@/lib/notifications/notification-service';
 
+interface MultiPoBatchRow {
+  id: string;
+  orderNumber: string;
+  orderQuantity: number;
+  fobPrice: number;
+  cuttingStartDate: string;
+  shipDate: string;
+  colorLabel: string;
+}
+
 interface BuyerOrderAddPageProps {
   buyerNames: string[];
   buyers?: BuyerProfile[];
+  existingStyles?: StyleMasterRecord[];
+  preselectedStyle?: StyleMasterRecord | null;
   onSave: (newOrder: BuyerOrder) => void;
+  onSaveMultiple?: (newOrders: BuyerOrder[], styleMasterUpdate?: StyleMasterRecord) => void;
   onCancel: () => void;
   showToast: (msg: string) => void;
 }
@@ -157,7 +172,10 @@ const INITIAL_LOGISTICS: LogisticsDetail = {
 export function BuyerOrderAddPage({
   buyerNames,
   buyers,
+  existingStyles = [],
+  preselectedStyle = null,
   onSave,
+  onSaveMultiple,
   onCancel,
   showToast,
 }: BuyerOrderAddPageProps) {
@@ -240,6 +258,74 @@ export function BuyerOrderAddPage({
     logistics: INITIAL_LOGISTICS,
     attachments: [],
   }));
+
+  // Style Master Linking & Multi-PO Batch Mode State
+  const [selectedStyleKey, setSelectedStyleKey] = useState<string>('');
+  const [entryMode, setEntryMode] = useState<'single' | 'multi'>('single');
+  const [multiPoRows, setMultiPoRows] = useState<MultiPoBatchRow[]>(() => [
+    {
+      id: `mpo-1-${Date.now()}`,
+      orderNumber: `PO-EXP-${Math.floor(2000 + Math.random() * 7000)}-A`,
+      orderQuantity: 5000,
+      fobPrice: 5.5,
+      cuttingStartDate: '2026-10-12',
+      shipDate: '2026-11-25',
+      colorLabel: 'Navy Blue',
+    },
+    {
+      id: `mpo-2-${Date.now()}`,
+      orderNumber: `PO-EXP-${Math.floor(2000 + Math.random() * 7000)}-B`,
+      orderQuantity: 5000,
+      fobPrice: 5.5,
+      cuttingStartDate: '2026-10-18',
+      shipDate: '2026-12-05',
+      colorLabel: 'Black',
+    },
+  ]);
+
+  const linkedStyleMaster = existingStyles.find(
+    (st) => st.id === selectedStyleKey || normalizeStyleKey(st.buyerName, st.styleNumber) === selectedStyleKey
+  );
+
+  const applyExistingStyle = (style: StyleMasterRecord) => {
+    const key = normalizeStyleKey(style.buyerName, style.styleNumber);
+    setSelectedStyleKey(key);
+    setFormData((prev) => ({
+      ...prev,
+      styleMasterId: style.id || key,
+      buyerName: style.buyerName || prev.buyerName,
+      brand: style.brand || prev.brand,
+      styleNumber: style.styleNumber,
+      styleDescription: style.styleDescription || prev.styleDescription,
+      season: style.season || prev.season,
+      qualityStandard: style.qualityStandard || prev.qualityStandard,
+      productImage: style.productImage || prev.productImage,
+      fobPrice: style.defaultFobPrice ?? prev.fobPrice,
+      currency: style.currency || prev.currency,
+      smv: style.smv ?? prev.smv,
+      dailyTarget: style.dailyTarget ?? prev.dailyTarget,
+      hourlyTarget: style.hourlyTarget ?? prev.hourlyTarget,
+      bomItems: style.bomItems && style.bomItems.length > 0 ? style.bomItems : prev.bomItems,
+      merchandiserName: style.merchandiserName || prev.merchandiserName,
+      merchandiserEmail: style.merchandiserEmail || prev.merchandiserEmail,
+      merchandiserPhone: style.merchandiserPhone || prev.merchandiserPhone,
+      factoryUnit: style.factoryUnit || prev.factoryUnit,
+    }));
+    if (style.sectionTargets) {
+      setSectionTargets(style.sectionTargets);
+    }
+    if (style.defaultFobPrice) {
+      setMultiPoRows((rows) => rows.map((r) => ({ ...r, fobPrice: style.defaultFobPrice! })));
+    }
+    showToast(`Auto-filled style ${style.styleNumber} (+ ${style.attachments?.length || 0} shared docs linked)`);
+  };
+
+  useEffect(() => {
+    if (preselectedStyle) {
+      applyExistingStyle(preselectedStyle);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preselectedStyle?.id]);
 
   // Dedicated WIP Record State for new order
   const [wipData, setWipData] = useState<BuyerOrderWIPRecord>(() =>
@@ -531,21 +617,14 @@ export function BuyerOrderAddPage({
     }));
   };
 
-  // Save new order with synchronized WIP Record and Stages
+  // Save single or multi-PO order(s) linked to Shared Style Master
   const handleSaveOrder = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.orderNumber || !formData.styleNumber || !formData.styleDescription) {
-      showToast('Please enter PO Number, Style Number, and Description');
+    if (!formData.styleNumber?.trim() || !formData.styleDescription?.trim()) {
+      showToast('Please enter Style Number and Style Description');
       setActiveTab('general');
       return;
     }
-
-    const updatedStages = syncWIPToStages(
-      wipData,
-      formData.productionTracking?.stages || INITIAL_STAGES,
-      formData.orderQuantity
-    );
-    const metrics = calculateWIPPipelineMetrics(wipData, formData.orderQuantity);
 
     const safeHourly = formData.hourlyTarget && formData.hourlyTarget > 0
       ? formData.hourlyTarget
@@ -563,12 +642,145 @@ export function BuyerOrderAddPage({
       },
     };
 
+    const styleKey = normalizeStyleKey(formData.buyerName, formData.styleNumber);
+    const mergedSharedAttachments = [
+      ...(linkedStyleMaster?.attachments || []),
+      ...(formData.attachments || []),
+    ].filter((att, idx, arr) => {
+      const k = `${att.category}::${(att.fileName || '').toLowerCase()}`;
+      return arr.findIndex((x) => `${x.category}::${(x.fileName || '').toLowerCase()}` === k) === idx;
+    });
+
+    const styleMasterUpdate: StyleMasterRecord = {
+      id: linkedStyleMaster?.id || styleKey,
+      styleNumber: formData.styleNumber.trim(),
+      buyerName: formData.buyerName.trim(),
+      brand: formData.brand,
+      styleDescription: formData.styleDescription.trim(),
+      season: formData.season,
+      qualityStandard: formData.qualityStandard,
+      productImage: formData.productImage,
+      attachments: mergedSharedAttachments,
+      defaultFobPrice: formData.fobPrice,
+      currency: formData.currency || 'USD',
+      smv: formData.smv,
+      dailyTarget: safeDaily,
+      hourlyTarget: safeHourly,
+      sectionTargets: mergedSectionTargets,
+      bomItems: formData.bomItems,
+      merchandiserName: formData.merchandiserName,
+      merchandiserEmail: formData.merchandiserEmail,
+      merchandiserPhone: formData.merchandiserPhone,
+      factoryUnit: formData.factoryUnit,
+      updatedAt: new Date().toISOString(),
+      updatedBy: formData.merchandiserName,
+    };
+
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('erp_zero_state');
+    }
+
+    if (entryMode === 'multi') {
+      const validRows = multiPoRows.filter((r) => r.orderNumber.trim() && Number(r.orderQuantity) > 0);
+      if (validRows.length === 0) {
+        showToast('Add at least one PO row with a PO Number and Order Quantity > 0');
+        setActiveTab('general');
+        return;
+      }
+      const seenPos = new Set<string>();
+      for (const row of validRows) {
+        const key = row.orderNumber.trim().toLowerCase();
+        if (seenPos.has(key)) {
+          showToast(`Duplicate PO Number in batch: ${row.orderNumber}`);
+          return;
+        }
+        seenPos.add(key);
+      }
+
+      const nowTs = Date.now();
+      const createdOrders: BuyerOrder[] = validRows.map((row, idx) => {
+        const poQty = Number(row.orderQuantity) || 0;
+        const rowWip = computeWIPRecordForPO(row.orderNumber.trim(), poQty, null, INITIAL_STAGES);
+        const rowStages = syncWIPToStages(rowWip, INITIAL_STAGES, poQty);
+        const rowMetrics = calculateWIPPipelineMetrics(rowWip, poQty);
+        return {
+          ...formData,
+          id: `ord-${nowTs}-${idx + 1}`,
+          styleMasterId: styleMasterUpdate.id,
+          orderNumber: row.orderNumber.trim(),
+          orderQuantity: poQty,
+          fobPrice: Number(row.fobPrice) || formData.fobPrice,
+          cuttingStartDate: row.cuttingStartDate || formData.cuttingStartDate,
+          shipDate: row.shipDate || formData.shipDate,
+          hourlyTarget: safeHourly,
+          dailyTarget: safeDaily,
+          productionTarget: safeDaily,
+          sectionTargets: mergedSectionTargets,
+          colorSizeBreakdown: generateDefaultBreakdown(poQty, row.colorLabel || ''),
+          // Heavy Tech Packs & Measurement Sheets live ONCE on StyleMasterRecord (no duplication across child POs)
+          attachments: [],
+          wipRecord: {
+            ...rowWip,
+            sectionTargets: mergedSectionTargets,
+          },
+          productionTracking: {
+            currentStage: formData.status,
+            overallProgressPercent: rowMetrics.overallProgressPercent,
+            stages: rowStages,
+          },
+          createdAt: new Date().toISOString(),
+        };
+      });
+
+      if (onSaveMultiple) {
+        onSaveMultiple(createdOrders, styleMasterUpdate);
+      } else {
+        createdOrders.forEach((o) => onSave(o));
+      }
+
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('erp_buyer_orders_updated'));
+        window.dispatchEvent(new CustomEvent('erp_wip_records_updated'));
+      }
+
+      const totalBatchQty = createdOrders.reduce((s, o) => s + o.orderQuantity, 0);
+      showToast(`Created ${createdOrders.length} POs for style ${formData.styleNumber} (${totalBatchQty.toLocaleString()} pcs)`);
+
+      try {
+        NotificationService.triggerAlert({
+          alertTypeId: 'new_order_added',
+          title: `${createdOrders.length} POs Added for Style ${formData.styleNumber}`,
+          message: `Buyer "${formData.buyerName}" registered ${createdOrders.length} POs (${createdOrders.map((o) => o.orderNumber).slice(0, 4).join(', ')}${createdOrders.length > 4 ? '...' : ''}) totaling ${totalBatchQty.toLocaleString()} pcs.`,
+          severity: 'info',
+          module: 'buyer_order',
+          linkId: createdOrders[0].orderNumber,
+        });
+      } catch {}
+      return;
+    }
+
+    if (!formData.orderNumber?.trim()) {
+      showToast('Please enter PO Number');
+      setActiveTab('general');
+      return;
+    }
+
+    const updatedStages = syncWIPToStages(
+      wipData,
+      formData.productionTracking?.stages || INITIAL_STAGES,
+      formData.orderQuantity
+    );
+    const metrics = calculateWIPPipelineMetrics(wipData, formData.orderQuantity);
+
     const finalOrder: BuyerOrder = {
       ...formData,
+      styleMasterId: styleMasterUpdate.id,
       hourlyTarget: safeHourly,
       dailyTarget: safeDaily,
       productionTarget: safeDaily,
       sectionTargets: mergedSectionTargets,
+      // Store shared docs in StyleMasterRecord once (avoid duplicating into every PO if linked)
+      attachments: linkedStyleMaster ? formData.attachments : [],
       wipRecord: {
         ...wipData,
         sectionTargets: mergedSectionTargets,
@@ -580,11 +792,11 @@ export function BuyerOrderAddPage({
       },
     };
 
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('erp_zero_state');
+    if (onSaveMultiple) {
+      onSaveMultiple([finalOrder], styleMasterUpdate);
+    } else {
+      onSave(finalOrder);
     }
-
-    onSave(finalOrder);
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('erp_buyer_orders_updated'));
       window.dispatchEvent(new CustomEvent('erp_wip_records_updated'));
@@ -670,7 +882,11 @@ export function BuyerOrderAddPage({
             className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-blue-600 text-white hover:bg-blue-700 transition-colors shadow-xs cursor-pointer"
           >
             <Save className="w-4 h-4" />
-            <span>Create &amp; Save Order</span>
+            <span>
+              {entryMode === 'multi'
+                ? `Create & Save ${multiPoRows.filter((r) => r.orderNumber.trim() && r.orderQuantity > 0).length} POs`
+                : 'Create & Save Order'}
+            </span>
           </button>
         </div>
       </div>
@@ -708,6 +924,87 @@ export function BuyerOrderAddPage({
       {/* TAB 1: COMMERCIAL & STYLE SPECS */}
       {activeTab === 'general' && (
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-6">
+          {/* STYLE MASTER REUSE + SINGLE / MULTI-PO MODE SWITCHER */}
+          <div className="p-4 rounded-2xl bg-gradient-to-r from-indigo-50/80 via-blue-50/50 to-slate-50 border border-indigo-200/80 space-y-3">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="space-y-1 flex-1 min-w-0">
+                <div className="flex items-center gap-2 text-xs font-extrabold text-indigo-950">
+                  <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
+                  <span>1 Style &rarr; Multiple POs (Reuse Photo, Tech Pack, Measurement Sheet &amp; BOM)</span>
+                </div>
+                <p className="text-[11px] text-slate-600">
+                  Pick an existing style to auto-fill all shared specs, or switch to Multi-PO Batch to create multiple POs for this style in one save.
+                </p>
+              </div>
+
+              {/* Single vs Multi-PO Segmented Control */}
+              <div className="inline-flex items-center p-1 rounded-xl bg-white border border-indigo-200 shadow-2xs shrink-0 self-start">
+                <button
+                  type="button"
+                  onClick={() => setEntryMode('single')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    entryMode === 'single'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Single PO
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEntryMode('multi')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                    entryMode === 'multi'
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>Multi-PO Batch ({multiPoRows.length})</span>
+                </button>
+              </div>
+            </div>
+
+            {existingStyles.length > 0 && (
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 pt-2 border-t border-indigo-200/60">
+                <label className="text-[11px] font-bold text-indigo-900 shrink-0">
+                  Reuse Existing Style:
+                </label>
+                <select
+                  value={selectedStyleKey}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (!val) {
+                      setSelectedStyleKey('');
+                      setFormData((prev) => ({ ...prev, styleMasterId: undefined }));
+                      return;
+                    }
+                    const found = existingStyles.find(
+                      (s) => normalizeStyleKey(s.buyerName, s.styleNumber) === val || s.id === val
+                    );
+                    if (found) applyExistingStyle(found);
+                  }}
+                  className="flex-1 px-3 py-1.5 rounded-xl border border-indigo-200 bg-white text-xs font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="">-- Create Brand New Style --</option>
+                  {existingStyles.map((st) => {
+                    const k = normalizeStyleKey(st.buyerName, st.styleNumber);
+                    return (
+                      <option key={st.id || k} value={k}>
+                        {st.styleNumber} — {st.buyerName} ({st.attachments?.length || 0} shared docs{st.productImage ? ', Photo' : ''})
+                      </option>
+                    );
+                  })}
+                </select>
+                {linkedStyleMaster && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold shrink-0">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>{linkedStyleMaster.attachments?.length || 0} Shared Docs Inherited</span>
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -724,19 +1021,28 @@ export function BuyerOrderAddPage({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 text-xs">
-            <div>
-              <label className="block text-slate-700 font-semibold mb-1">
-                Purchase Order (PO) Number *
-              </label>
-              <input
-                type="text"
-                value={formData.orderNumber}
-                onChange={(e) => handleInputChange('orderNumber', e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs focus:ring-2 focus:ring-blue-500 outline-none"
-                placeholder="PO-EXP-7020"
-                required
-              />
-            </div>
+            {entryMode === 'single' ? (
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1">
+                  Purchase Order (PO) Number *
+                </label>
+                <input
+                  type="text"
+                  value={formData.orderNumber}
+                  onChange={(e) => handleInputChange('orderNumber', e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs focus:ring-2 focus:ring-blue-500 outline-none"
+                  placeholder="PO-EXP-7020"
+                  required
+                />
+              </div>
+            ) : (
+              <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 flex flex-col justify-center">
+                <span className="text-[10px] font-bold uppercase text-indigo-700">Multi-PO Batch Active</span>
+                <span className="text-xs font-bold text-indigo-950">
+                  {multiPoRows.length} POs &bull; {multiPoRows.reduce((s, r) => s + (Number(r.orderQuantity) || 0), 0).toLocaleString()} pcs total
+                </span>
+              </div>
+            )}
 
             <div>
               <label className="block text-slate-700 font-semibold mb-1">
@@ -808,6 +1114,161 @@ export function BuyerOrderAddPage({
                 placeholder="Spring/Summer 2026"
               />
             </div>
+
+            {entryMode === 'multi' && (
+              <div className="md:col-span-2 lg:col-span-3 p-4 rounded-2xl border-2 border-indigo-200 bg-indigo-50/30 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-black text-indigo-950 flex items-center gap-1.5">
+                      <Layers className="w-4 h-4 text-indigo-600" />
+                      <span>Purchase Orders Under Style {formData.styleNumber || '(New Style)'}</span>
+                    </h4>
+                    <p className="text-[11px] text-slate-500">
+                      All POs below share the same Style Photo, Tech Pack, Measurement Sheet, SMV &amp; BOM automatically.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMultiPoRows((prev) => [
+                        ...prev,
+                        {
+                          id: `mpo-${Date.now()}-${prev.length + 1}`,
+                          orderNumber: `${formData.styleNumber || 'PO'}-${String(prev.length + 1).padStart(2, '0')}`,
+                          orderQuantity: 5000,
+                          fobPrice: formData.fobPrice || 5.5,
+                          cuttingStartDate: formData.cuttingStartDate,
+                          shipDate: formData.shipDate,
+                          colorLabel: '',
+                        },
+                      ])
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add PO Row</span>
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-500">
+                      <tr>
+                        <th className="px-3 py-2 font-bold">PO Number *</th>
+                        <th className="px-2 py-2 font-bold">Color / Market</th>
+                        <th className="px-2 py-2 font-bold text-right">Qty (pcs) *</th>
+                        <th className="px-2 py-2 font-bold text-right">FOB ($)</th>
+                        <th className="px-2 py-2 font-bold">Cut Start</th>
+                        <th className="px-2 py-2 font-bold">Ship Date (CRD) *</th>
+                        <th className="px-2 py-2 font-bold text-right">Value</th>
+                        <th className="px-2 py-2 w-9" />
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {multiPoRows.map((row) => (
+                        <tr key={row.id}>
+                          <td className="px-2 py-2">
+                            <input
+                              type="text"
+                              value={row.orderNumber}
+                              onChange={(e) =>
+                                setMultiPoRows((prev) =>
+                                  prev.map((r) => (r.id === row.id ? { ...r, orderNumber: e.target.value } : r))
+                                )
+                              }
+                              className="w-full min-w-[140px] px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono text-xs"
+                              placeholder="PO-2027-01"
+                            />
+                          </td>
+                          <td className="px-2 py-2">
+                            <input
+                              type="text"
+                              value={row.colorLabel}
+                              onChange={(e) =>
+                                setMultiPoRows((prev) =>
+                                  prev.map((r) => (r.id === row.id ? { ...r, colorLabel: e.target.value } : r))
+                                )
+                              }
+                              className="w-full min-w-[100px] px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                              placeholder="Navy / EU"
+                            />
+                          </td>
+                          <td className="px-2 py-2">
+                            <input
+                              type="number"
+                              min="1"
+                              value={row.orderQuantity}
+                              onChange={(e) =>
+                                setMultiPoRows((prev) =>
+                                  prev.map((r) =>
+                                    r.id === row.id ? { ...r, orderQuantity: Math.max(0, Number(e.target.value) || 0) } : r
+                                  )
+                                )
+                              }
+                              className="w-24 px-2 py-1.5 rounded-lg border border-slate-300 font-mono text-xs text-right"
+                            />
+                          </td>
+                          <td className="px-2 py-2">
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              value={row.fobPrice}
+                              onChange={(e) =>
+                                setMultiPoRows((prev) =>
+                                  prev.map((r) =>
+                                    r.id === row.id ? { ...r, fobPrice: Math.max(0, Number(e.target.value) || 0) } : r
+                                  )
+                                )
+                              }
+                              className="w-20 px-2 py-1.5 rounded-lg border border-slate-300 font-mono text-xs text-right"
+                            />
+                          </td>
+                          <td className="px-2 py-2">
+                            <input
+                              type="date"
+                              value={row.cuttingStartDate}
+                              onChange={(e) =>
+                                setMultiPoRows((prev) =>
+                                  prev.map((r) => (r.id === row.id ? { ...r, cuttingStartDate: e.target.value } : r))
+                                )
+                              }
+                              className="px-2 py-1.5 rounded-lg border border-slate-300 font-mono text-xs"
+                            />
+                          </td>
+                          <td className="px-2 py-2">
+                            <input
+                              type="date"
+                              value={row.shipDate}
+                              onChange={(e) =>
+                                setMultiPoRows((prev) =>
+                                  prev.map((r) => (r.id === row.id ? { ...r, shipDate: e.target.value } : r))
+                                )
+                              }
+                              className="px-2 py-1.5 rounded-lg border border-slate-300 font-mono text-xs"
+                            />
+                          </td>
+                          <td className="px-2 py-2 text-right font-mono font-bold text-emerald-700 whitespace-nowrap">
+                            ${((Number(row.orderQuantity) || 0) * (Number(row.fobPrice) || 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </td>
+                          <td className="px-2 py-2 text-center">
+                            <button
+                              type="button"
+                              disabled={multiPoRows.length <= 1}
+                              onClick={() => setMultiPoRows((prev) => prev.filter((r) => r.id !== row.id))}
+                              className="p-1 text-slate-400 hover:text-rose-600 disabled:opacity-30 cursor-pointer"
+                              title="Remove PO row"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="block text-slate-700 font-semibold mb-1">

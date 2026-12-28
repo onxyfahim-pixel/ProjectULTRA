@@ -46,9 +46,13 @@ export function MobileBottomNav({
   const { can } = useErpAuth();
 
   const quickTabs = useMemo(() => {
-    const allowed = PRIMARY_NAV_CANDIDATES.filter(
-      (item) => item.id === 'settings' || can(item.id, 'view')
+    const canViewSettings = can('settings', 'view');
+    const allowed = PRIMARY_NAV_CANDIDATES.filter((item) =>
+      item.id === 'settings' ? canViewSettings : can(item.id, 'view')
     );
+    if (allowed.length < 4 && !canViewSettings) {
+      allowed.push({ id: 'settings', label: 'Profile', icon: Settings });
+    }
     return allowed.slice(0, 4);
   }, [can]);
 

@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { erpStore } from '@/lib/db/store';
-import { requireAuth } from '@/lib/auth/server-auth';
+import { isAdminRole } from '@/lib/auth/jwt';
+import { requireAuth, hasModulePermissionForUser } from '@/lib/auth/server-auth';
+import { ALL_MODULE_IDS, resolveRbacModuleId } from '@/lib/auth/rbac-rules';
+import { UserSession } from '@/lib/types/erp';
 
 const MODULE_KEY = 'erp_notifications';
 const MAX_NOTIFICATIONS = 100;
@@ -38,6 +41,57 @@ function normalizeList(raw: any): StoredNotification[] {
     }));
 }
 
+/**
+ * Server-side RBAC + role + dismissal filtering so restricted alert content
+ * is never leaked in HTTP responses to unauthorized users.
+ */
+function filterNotificationsForServerUser(
+  list: StoredNotification[],
+  user: UserSession,
+  config: any
+): StoredNotification[] {
+  if (config && config.inAppEnabled === false) return [];
+
+  const userId = String(user.id || user.email || user.name || 'unknown');
+  const isSuper = Boolean(user.isSuperAdmin || isAdminRole(user.role));
+
+  return list.filter((notif) => {
+    if (Array.isArray(notif.dismissedBy) && notif.dismissedBy.includes(userId)) {
+      return false;
+    }
+
+    const rule = config?.alertRules?.[notif.alertTypeId];
+    if (rule && rule.enabled === false) {
+      return false;
+    }
+
+    if (notif.targetUserId && user.id && notif.targetUserId !== user.id) {
+      return false;
+    }
+
+    if (isSuper) return true;
+
+    const rbacMod = resolveRbacModuleId(notif.module || '');
+    if (ALL_MODULE_IDS.includes(rbacMod) && !hasModulePermissionForUser(user, rbacMod, 'view')) {
+      return false;
+    }
+
+    if (rule && Array.isArray(rule.allowedRoles) && rule.allowedRoles.length > 0) {
+      const userRole = String(user.role || '').trim();
+      const userRoleClean = userRole.toLowerCase().replace(/[\s_-]+/g, '');
+      const allowed = rule.allowedRoles.some(
+        (r: string) =>
+          r.toLowerCase() === userRole.toLowerCase() ||
+          r.toLowerCase().replace(/[\s_-]+/g, '') === userRoleClean ||
+          r === 'All'
+      );
+      if (!allowed) return false;
+    }
+
+    return true;
+  });
+}
+
 export async function GET(req: NextRequest) {
   try {
     const auth = requireAuth(req);
@@ -45,8 +99,11 @@ export async function GET(req: NextRequest) {
     await erpStore.waitForReady();
 
     const list = normalizeList(erpStore.getModuleData(MODULE_KEY, []));
+    const config = erpStore.getModuleData<any>('notification_config', null);
+    const filtered = filterNotificationsForServerUser(list, auth.user, config);
+
     return NextResponse.json(
-      { success: true, data: list },
+      { success: true, data: filtered },
       { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
     );
   } catch (err: any) {
@@ -64,6 +121,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const action = String(body?.action || 'push');
     const current = normalizeList(erpStore.getModuleData(MODULE_KEY, []));
+    const config = erpStore.getModuleData<any>('notification_config', null);
     const userId = String(user.id || user.email || user.name || 'unknown');
 
     if (action === 'push') {
@@ -75,6 +133,27 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      // Enforce module permission before allowing a user to broadcast an alert
+      const isSuper = Boolean(user.isSuperAdmin || isAdminRole(user.role));
+      if (!isSuper) {
+        const rbacMod = resolveRbacModuleId(String(item.module || 'dashboard'));
+        const isAutomatedScan = typeof item.dedupeKey === 'string' && item.dedupeKey.startsWith('scan:');
+        if (ALL_MODULE_IDS.includes(rbacMod)) {
+          const requiredActions: ('view' | 'create' | 'edit' | 'review' | 'approve')[] = isAutomatedScan
+            ? ['view']
+            : ['create', 'edit', 'review', 'approve'];
+          if (!hasModulePermissionForUser(user, rbacMod, requiredActions)) {
+            return NextResponse.json(
+              {
+                success: false,
+                error: `RBAC Forbidden: Role '${user.role}' cannot dispatch alerts for '${rbacMod}'.`,
+              },
+              { status: 403 }
+            );
+          }
+        }
+      }
+
       // Server-side deduplication (prevents multi-PC duplicate scans within 24h)
       if (item.dedupeKey) {
         const cutoffMs = Date.now() - 24 * 60 * 60 * 1000;
@@ -84,7 +163,11 @@ export async function POST(req: NextRequest) {
           return Number.isNaN(ts) || ts >= cutoffMs;
         });
         if (alreadyExists) {
-          return NextResponse.json({ success: true, deduplicated: true, data: current });
+          return NextResponse.json({
+            success: true,
+            deduplicated: true,
+            data: filterNotificationsForServerUser(current, user, config),
+          });
         }
       }
 
@@ -113,7 +196,11 @@ export async function POST(req: NextRequest) {
 
       const updated = [newEntry, ...current].slice(0, MAX_NOTIFICATIONS);
       await erpStore.saveModuleData(MODULE_KEY, updated);
-      return NextResponse.json({ success: true, notification: newEntry, data: updated });
+      return NextResponse.json({
+        success: true,
+        notification: newEntry,
+        data: filterNotificationsForServerUser(updated, user, config),
+      });
     }
 
     if (action === 'mark_read') {
@@ -127,7 +214,7 @@ export async function POST(req: NextRequest) {
         return { ...n, readBy };
       });
       await erpStore.saveModuleData(MODULE_KEY, updated);
-      return NextResponse.json({ success: true, data: updated });
+      return NextResponse.json({ success: true, data: filterNotificationsForServerUser(updated, user, config) });
     }
 
     if (action === 'mark_all_read') {
@@ -139,7 +226,7 @@ export async function POST(req: NextRequest) {
         return { ...n, readBy: [...n.readBy, userId] };
       });
       await erpStore.saveModuleData(MODULE_KEY, updated);
-      return NextResponse.json({ success: true, data: updated });
+      return NextResponse.json({ success: true, data: filterNotificationsForServerUser(updated, user, config) });
     }
 
     if (action === 'dismiss') {
@@ -153,7 +240,7 @@ export async function POST(req: NextRequest) {
         return { ...n, dismissedBy };
       });
       await erpStore.saveModuleData(MODULE_KEY, updated);
-      return NextResponse.json({ success: true, data: updated });
+      return NextResponse.json({ success: true, data: filterNotificationsForServerUser(updated, user, config) });
     }
 
     if (action === 'clear_all') {
@@ -165,7 +252,7 @@ export async function POST(req: NextRequest) {
         return { ...n, dismissedBy: [...n.dismissedBy, userId] };
       });
       await erpStore.saveModuleData(MODULE_KEY, updated);
-      return NextResponse.json({ success: true, data: updated });
+      return NextResponse.json({ success: true, data: filterNotificationsForServerUser(updated, user, config) });
     }
 
     return NextResponse.json({ success: false, error: `Unknown action: ${action}` }, { status: 400 });

@@ -225,16 +225,18 @@ export function GlobalCommandPalette({
   const allItems = useMemo<PaletteResultItem[]>(() => {
     const results: PaletteResultItem[] = [];
 
-    // 1. Modules (strictly RBAC-filtered; only 'settings' is open to all users for Appearance & Profile)
+    // 1. Modules (strictly RBAC-filtered; non-admin roles see personal Profile & Appearance instead of System Settings)
     for (const mod of SEARCHABLE_MODULES) {
+      const hasSettingsView = can('settings', 'view');
       const allowed = mod.id === 'settings' ? true : can(mod.id, 'view');
       if (!allowed) continue;
+      const isPersonalSettingsOnly = mod.id === 'settings' && !hasSettingsView;
       results.push({
         id: `mod-${mod.id}`,
         category: 'MODULES',
-        title: mod.label,
-        subtitle: mod.category,
-        badge: 'Module',
+        title: isPersonalSettingsOnly ? 'User Profile & Appearance' : mod.label,
+        subtitle: isPersonalSettingsOnly ? 'ACCOUNT' : mod.category,
+        badge: isPersonalSettingsOnly ? 'Account' : 'Module',
         badgeTone: 'slate',
         targetTab: mod.id,
       });

@@ -197,11 +197,37 @@ export interface BuyerOrder {
   wipRecord?: BuyerOrderWIPRecord;
   bomItems?: BOMItem[];
   logistics?: LogisticsDetail;
+  styleMasterId?: string;
   attachments?: OrderAttachment[];
   createdBy?: string;
   createdAt?: string;
   lastUpdatedBy?: string;
   lastUpdatedAt?: string;
+}
+
+export interface StyleMasterRecord {
+  id: string;
+  styleNumber: string;
+  buyerName: string;
+  brand?: string;
+  styleDescription: string;
+  season?: string;
+  qualityStandard?: string;
+  productImage?: string;
+  attachments: OrderAttachment[];
+  defaultFobPrice?: number;
+  currency?: string;
+  smv?: number;
+  dailyTarget?: number;
+  hourlyTarget?: number;
+  sectionTargets?: SectionWiseTargets;
+  bomItems?: BOMItem[];
+  merchandiserName?: string;
+  merchandiserEmail?: string;
+  merchandiserPhone?: string;
+  factoryUnit?: string;
+  updatedAt: string;
+  updatedBy?: string;
 }
 
 export interface BuyerProfile {

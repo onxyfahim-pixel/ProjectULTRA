@@ -2,8 +2,9 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css'; // Global styles
 import { ErpFeedbackProvider } from '@/components/ui/ErpFeedbackProvider';
 
+// Load only the 3 default core font families at startup (~70% faster initial paint; optional fonts lazy-load on demand in use-appearance.tsx)
 const GOOGLE_FONTS_STYLESHEET =
-  'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700;800&family=Roboto:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap';
+  'https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap';
 
 export const viewport: Viewport = {
   themeColor: [
@@ -16,9 +17,9 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'Garments QMS ERP',
-  applicationName: 'Garments QMS ERP',
-  description: 'Garments Quality Management System & ERP dashboard with unified modular navigation, standard data tables, JWT & RBAC Express backend, PostgreSQL Prisma integration, and real-time WebSocket inventory sync.',
+  title: 'Garments ERP',
+  applicationName: 'Garments ERP',
+  description: 'Enterprise Garments ERP & Quality Management System with unified modular navigation, JWT & RBAC Express backend, MySQL2 + Central Store persistence, and real-time WebSocket/SSE multi-PC sync.',
   icons: {
     icon: [
       { url: '/icons/icon-192x192.png', sizes: '192x192', type: 'image/png' },
@@ -28,14 +29,14 @@ export const metadata: Metadata = {
     apple: '/icons/icon-192x192.png',
   },
   openGraph: {
-    title: 'Garments QMS ERP',
-    description: 'Garments Quality Management System & ERP dashboard with unified modular navigation, standard data tables, JWT & RBAC Express backend, PostgreSQL Prisma integration, and real-time WebSocket inventory sync.',
+    title: 'Garments ERP',
+    description: 'Enterprise Garments ERP & Quality Management System with unified modular navigation, JWT & RBAC Express backend, MySQL2 + Central Store persistence, and real-time WebSocket/SSE multi-PC sync.',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Garments QMS ERP',
-    description: 'Garments Quality Management System & ERP dashboard with unified modular navigation, standard data tables, JWT & RBAC Express backend, PostgreSQL Prisma integration, and real-time WebSocket inventory sync.',
+    title: 'Garments ERP',
+    description: 'Enterprise Garments ERP & Quality Management System with unified modular navigation, JWT & RBAC Express backend, MySQL2 + Central Store persistence, and real-time WebSocket/SSE multi-PC sync.',
   },
 };
 

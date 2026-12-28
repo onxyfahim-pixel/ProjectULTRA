@@ -14,3 +14,7 @@ data/*.tmp.*
 data/.local-backup-config.json
 data/backups/
 data/uploads/
+Garments_ERP_*.mp3
+Garments_ERP_*.mp4
+Garments_ERP_*.pptx
+presentation_slides_30/

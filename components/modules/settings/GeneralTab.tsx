@@ -19,6 +19,9 @@ import {
   ShieldCheck,
   Sparkles,
   ExternalLink,
+  Sun,
+  Moon,
+  RotateCcw,
 } from 'lucide-react';
 
 export interface GeneralSettings {
@@ -26,6 +29,8 @@ export interface GeneralSettings {
   erpName: string;
   erpTagline: string;
   erpLogoUrl: string;
+  loginBgLightUrl?: string;
+  loginBgDarkUrl?: string;
 
   // Company Profile
   companyLegalName: string;
@@ -67,9 +72,11 @@ export interface GeneralSettings {
 }
 
 const DEFAULT_GENERAL_SETTINGS: GeneralSettings = {
-  erpName: 'Project ULTRA Garments QMS ERP',
+  erpName: 'Garments ERP',
   erpTagline: 'Precision Quality, Production & Global Compliance Suite',
   erpLogoUrl: '',
+  loginBgLightUrl: '',
+  loginBgDarkUrl: '',
 
   companyLegalName: 'Valiant Garments Manufacturing Ltd.',
   tradeName: 'Valiant Apparel Global',
@@ -124,6 +131,84 @@ export function GeneralTab() {
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const logoFileInputRef = React.useRef<HTMLInputElement>(null);
+  const loginBgLightInputRef = React.useRef<HTMLInputElement>(null);
+  const loginBgDarkInputRef = React.useRef<HTMLInputElement>(null);
+  const [compressingBg, setCompressingBg] = useState<'light' | 'dark' | null>(null);
+
+  const compressLoginBackground = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Failed to read image file.'));
+      reader.onload = (ev) => {
+        const src = ev.target?.result as string;
+        if (!src) return reject(new Error('Empty image data.'));
+        const img = new window.Image();
+        img.onerror = () => reject(new Error('Invalid image file.'));
+        img.onload = () => {
+          const maxW = 1920;
+          const maxH = 1080;
+          let targetW = img.naturalWidth || img.width;
+          let targetH = img.naturalHeight || img.height;
+          if (targetW > maxW) {
+            targetH = Math.round((targetH * maxW) / targetW);
+            targetW = maxW;
+          }
+          if (targetH > maxH) {
+            targetW = Math.round((targetW * maxH) / targetH);
+            targetH = maxH;
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, targetW);
+          canvas.height = Math.max(1, targetH);
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return resolve(src);
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+          try {
+            const optimized = canvas.toDataURL('image/jpeg', 0.84);
+            resolve(optimized);
+          } catch {
+            resolve(src);
+          }
+        };
+        img.src = src;
+      };
+      reader.readAsDataURL(file);
+    });
+
+  const handleLoginBgUpload = async (
+    variant: 'light' | 'dark',
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setStatusMessage({ type: 'error', text: 'Please select an image file (JPG, PNG, or WebP).' });
+      return;
+    }
+
+    if (file.size > 12 * 1024 * 1024) {
+      setStatusMessage({ type: 'error', text: 'Source wallpaper must be smaller than 12MB.' });
+      return;
+    }
+
+    setCompressingBg(variant);
+    try {
+      const optimizedDataUrl = await compressLoginBackground(file);
+      const fieldKey = variant === 'light' ? 'loginBgLightUrl' : 'loginBgDarkUrl';
+      setForm((prev) => ({ ...prev, [fieldKey]: optimizedDataUrl }));
+      setStatusMessage({
+        type: 'success',
+        text: `${variant === 'light' ? 'Light / Main' : 'Dark Mode'} login wallpaper optimized to HD! Click "Save Settings" to apply globally for all users.`,
+      });
+      setTimeout(() => setStatusMessage(null), 5000);
+    } catch (err: any) {
+      setStatusMessage({ type: 'error', text: err?.message || 'Failed to process background image.' });
+    } finally {
+      setCompressingBg(null);
+    }
+  };
 
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -462,6 +547,187 @@ export function GeneralTab() {
                 className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-hidden font-mono text-[11px]"
               />
             </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 1B. GLOBAL LOGIN PAGE BACKGROUND (APPLIED TO ALL USERS) */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <ImageIcon className="w-4 h-4 text-indigo-600 dark:text-sky-400" />
+            Global Login Page Background
+          </h3>
+          <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold px-2.5 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/70 self-start sm:self-auto">
+            <Globe className="w-3 h-3" /> Applies Globally to All Users
+          </span>
+        </div>
+
+        <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+          Customize the panoramic factory wallpaper shown on the Login screen for every PC and mobile user. Uploaded photos are automatically optimized to 1920×1080 HD for fast loading.
+        </p>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {/* Light / Main Background Card */}
+          <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Sun className="w-4 h-4 text-amber-500" />
+                <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                  Light Mode / Main Wallpaper
+                </span>
+              </div>
+              <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                {form.loginBgLightUrl ? 'Custom Photo' : 'Built-in Factory Daylight'}
+              </span>
+            </div>
+
+            <div className="relative aspect-video w-full rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-200 dark:bg-slate-900 shadow-inner">
+              <img
+                src={form.loginBgLightUrl || '/images/login-factory-light.jpg'}
+                alt="Light Login Background Preview"
+                className="w-full h-full object-cover"
+                onError={(e) => {
+                  (e.target as HTMLImageElement).src = '/images/login-factory-light.jpg';
+                }}
+              />
+              <div className="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-white/90 dark:bg-slate-950/85 text-[10px] font-bold text-slate-800 dark:text-slate-200 border border-white/80 dark:border-slate-700">
+                {form.loginBgLightUrl ? 'Custom Active' : 'Default Daylight'}
+              </div>
+            </div>
+
+            <input
+              ref={loginBgLightInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={(e) => handleLoginBgUpload('light', e)}
+            />
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={compressingBg === 'light'}
+                onClick={() => loginBgLightInputRef.current?.click()}
+                className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-2xs transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {compressingBg === 'light' ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Upload className="w-3.5 h-3.5" />
+                )}
+                <span>{compressingBg === 'light' ? 'Optimizing...' : 'Upload Background'}</span>
+              </button>
+
+              {form.loginBgLightUrl && (
+                <button
+                  type="button"
+                  onClick={() => setForm((prev) => ({ ...prev, loginBgLightUrl: '' }))}
+                  className="flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs transition-colors cursor-pointer"
+                  title="Reset to built-in daylight factory background"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Default</span>
+                </button>
+              )}
+            </div>
+
+            <input
+              type="text"
+              value={form.loginBgLightUrl?.startsWith('data:') ? '' : form.loginBgLightUrl || ''}
+              onChange={(e) => setForm((prev) => ({ ...prev, loginBgLightUrl: e.target.value }))}
+              placeholder={
+                form.loginBgLightUrl?.startsWith('data:')
+                  ? 'Uploaded custom image stored (paste URL to replace)'
+                  : 'Or paste image URL (https://...)'
+              }
+              className="w-full px-3 py-1.5 text-[11px] font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-blue-500 outline-hidden"
+            />
+          </div>
+
+          {/* Dark Mode Background Card */}
+          <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Moon className="w-4 h-4 text-sky-500" />
+                <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                  Dark Mode Wallpaper <span className="font-normal text-slate-400">(Optional)</span>
+                </span>
+              </div>
+              <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                {form.loginBgDarkUrl
+                  ? 'Custom Dark Photo'
+                  : form.loginBgLightUrl
+                    ? 'Inherits Main Custom'
+                    : 'Built-in Factory Night'}
+              </span>
+            </div>
+
+            <div className="relative aspect-video w-full rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-900 shadow-inner">
+              <img
+                src={form.loginBgDarkUrl || form.loginBgLightUrl || '/images/login-factory-dark.jpg'}
+                alt="Dark Login Background Preview"
+                className="w-full h-full object-cover"
+                onError={(e) => {
+                  (e.target as HTMLImageElement).src = '/images/login-factory-dark.jpg';
+                }}
+              />
+              <div className="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-slate-950/85 text-[10px] font-bold text-sky-200 border border-slate-700">
+                {form.loginBgDarkUrl
+                  ? 'Custom Dark Active'
+                  : form.loginBgLightUrl
+                    ? 'Uses Main Custom + Dark Veil'
+                    : 'Default Night-Shift'}
+              </div>
+            </div>
+
+            <input
+              ref={loginBgDarkInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={(e) => handleLoginBgUpload('dark', e)}
+            />
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={compressingBg === 'dark'}
+                onClick={() => loginBgDarkInputRef.current?.click()}
+                className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 dark:bg-sky-600 dark:hover:bg-sky-500 text-white font-bold text-xs shadow-2xs transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {compressingBg === 'dark' ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Upload className="w-3.5 h-3.5" />
+                )}
+                <span>{compressingBg === 'dark' ? 'Optimizing...' : 'Upload Dark Background'}</span>
+              </button>
+
+              {form.loginBgDarkUrl && (
+                <button
+                  type="button"
+                  onClick={() => setForm((prev) => ({ ...prev, loginBgDarkUrl: '' }))}
+                  className="flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs transition-colors cursor-pointer"
+                  title="Reset Dark Mode background to default"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Default</span>
+                </button>
+              )}
+            </div>
+
+            <input
+              type="text"
+              value={form.loginBgDarkUrl?.startsWith('data:') ? '' : form.loginBgDarkUrl || ''}
+              onChange={(e) => setForm((prev) => ({ ...prev, loginBgDarkUrl: e.target.value }))}
+              placeholder={
+                form.loginBgDarkUrl?.startsWith('data:')
+                  ? 'Uploaded custom dark image stored (paste URL to replace)'
+                  : 'Optional dark image URL (or leave empty)'
+              }
+              className="w-full px-3 py-1.5 text-[11px] font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-blue-500 outline-hidden"
+            />
           </div>
         </div>
       </div>

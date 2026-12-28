@@ -338,13 +338,17 @@ export function ErpHeader({
   };
 
   const matchedModules = globalSearch.trim()
-    ? SEARCHABLE_MODULES.filter((m) => {
-      if (m.id !== 'settings' && !can(m.id, 'view')) return false;
-      return (
-        m.label.toLowerCase().includes(globalSearch.toLowerCase()) ||
-        m.category.toLowerCase().includes(globalSearch.toLowerCase())
-      );
-    })
+    ? SEARCHABLE_MODULES.map((m) =>
+        m.id === 'settings' && !canViewSettings
+          ? { ...m, label: 'User Profile & Appearance', category: 'ACCOUNT' }
+          : m
+      ).filter((m) => {
+        if (m.id !== 'settings' && !can(m.id, 'view')) return false;
+        return (
+          m.label.toLowerCase().includes(globalSearch.toLowerCase()) ||
+          m.category.toLowerCase().includes(globalSearch.toLowerCase())
+        );
+      })
     : [];
 
   const { appearance, updateAppearance } = useAppearance();
@@ -377,11 +381,30 @@ export function ErpHeader({
     })
     : '';
 
+  const [mobileBrandLabel, setMobileBrandLabel] = useState('Garments ERP');
+  useEffect(() => {
+    const syncHeaderBrand = (raw?: any) => {
+      try {
+        const parsed = raw || JSON.parse(localStorage.getItem('garments_erp_general_settings') || 'null');
+        if (parsed && typeof parsed === 'object') {
+          const company = (parsed.tradeName || parsed.companyLegalName || '').trim();
+          const cleanCompany = company && company !== 'Garments QMS ERP (Demo)' ? company : '';
+          setMobileBrandLabel(cleanCompany || 'Garments ERP');
+        }
+      } catch {}
+    };
+    syncHeaderBrand();
+    const onUpdated = (e: Event) => syncHeaderBrand((e as CustomEvent).detail);
+    window.addEventListener('erp_general_settings_updated', onUpdated);
+    return () => window.removeEventListener('erp_general_settings_updated', onUpdated);
+  }, []);
+
   const activeModuleTitle = React.useMemo(() => {
+    if (activeTab === 'settings' && !canViewSettings) return 'Profile & Appearance';
     const found = SEARCHABLE_MODULES.find((m) => m.id === activeTab);
-    if (!found) return 'QMS ERP';
+    if (!found) return 'Garments ERP';
     return found.label.split('—')[0].split('(')[0].trim();
-  }, [activeTab]);
+  }, [activeTab, canViewSettings]);
 
   const hasCustomTopbarBg = Boolean(appearance.topbarBgColor && appearance.topbarBgColor.trim());
   const isDarkTopbar = hasCustomTopbarBg
@@ -540,8 +563,8 @@ export function ErpHeader({
 
               {/* Mobile Active Module Context Label */}
               <div className="sm:hidden min-w-0 flex-1 px-0.5">
-                <div className={`text-[9px] font-bold uppercase tracking-wider leading-none ${isDarkTopbar ? 'text-sky-300' : 'text-blue-600 dark:text-blue-400'}`}>
-                  QMS ERP
+                <div className={`text-[9px] font-bold uppercase tracking-wider leading-none truncate ${isDarkTopbar ? 'text-sky-300' : 'text-blue-600 dark:text-blue-400'}`}>
+                  {mobileBrandLabel}
                 </div>
                 <div className={`text-xs font-bold truncate leading-tight mt-0.5 ${isDarkTopbar ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
                   {activeModuleTitle}

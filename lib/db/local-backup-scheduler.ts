@@ -419,7 +419,7 @@ class LocalBackupScheduler {
         version: 2,
         backupCreatedAt: iso,
         backupTrigger: trigger,
-        hostSystem: 'Garments QMS ERP Host Center',
+        hostSystem: 'Garments ERP Host Center',
         databaseEngine: erpStore.isMysqlActive() ? 'MySQL Server 8.0+' : 'Local JSON Disk',
         saveDirectory: targetDir,
         inventory: erpStore.getInventory(),
@@ -428,6 +428,7 @@ class LocalBackupScheduler {
         productionRecords: erpStore.getProductionRecords(),
         buyerOrders: erpStore.getBuyerOrders(),
         auditLogs: erpStore.getAuditLogs(),
+        attachments: erpStore.getHydratedAttachmentsForBackup(),
         modulesData: (erpStore as any).modulesData || {},
         stats: erpStore.getDashboardStats(),
       };

@@ -542,6 +542,7 @@ export function resolveCanonicalRoleId(idOrName: string): string {
 export const MODULE_STORAGE_KEY_TO_RBAC_ID: Record<string, string> = {
   buyer_orders: 'buyer_order',
   erp_buyers_list: 'buyer_order',
+  style_master: 'buyer_order',
   sub_suppliers: 'sub_supplier',
   customer_complaints: 'customer_complaint',
   inventory_receive_records: 'inventory',

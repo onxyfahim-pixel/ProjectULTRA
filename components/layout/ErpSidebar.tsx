@@ -40,6 +40,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ChevronRight,
+  ChevronDown,
   Lightbulb,
   X,
   Sliders,
@@ -118,27 +119,46 @@ export function ErpSidebar({
   onToggleCollapse,
 }: ErpSidebarProps) {
   const { can, user } = useErpAuth();
+  const canViewSystemSettings = can('settings', 'view');
   const [mobileMenuFilter, setMobileMenuFilter] = useState('');
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const saved = localStorage.getItem('erp_sidebar_collapsed_groups');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
   const [brandHeader, setBrandHeader] = useState<{
     title: string;
     subtitle: string;
     logoUrl: string;
   }>({
-    title: 'QMS ERP',
+    title: 'Garments ERP',
     subtitle: 'Garments Quality Management',
     logoUrl: '',
   });
 
   useEffect(() => {
+    const normalizeErpTitle = (val?: string) => {
+      const t = (val || '').trim();
+      if (!t || t === 'QMS ERP' || t === 'Garments QMS ERP' || t === 'Garments QMS ERP (Demo)') {
+        return 'Garments ERP';
+      }
+      return t;
+    };
     const syncBrand = (rawData?: any) => {
       try {
         const parsed =
           rawData ||
           JSON.parse(localStorage.getItem('garments_erp_general_settings') || 'null');
         if (parsed && typeof parsed === 'object') {
+          const company = (parsed.companyLegalName || parsed.tradeName || '').trim();
+          const cleanCompany = company === 'Garments QMS ERP (Demo)' ? '' : company;
           setBrandHeader({
-            title: (parsed.erpName || parsed.tradeName || parsed.companyLegalName || 'QMS ERP').trim(),
-            subtitle: (parsed.companyLegalName || parsed.tradeName || parsed.erpTagline || 'Garments Quality Management').trim(),
+            title: normalizeErpTitle(parsed.erpName),
+            subtitle: (cleanCompany || parsed.erpTagline || 'Garments Quality Management').trim(),
             logoUrl: parsed.erpLogoUrl || '',
           });
         }
@@ -367,16 +387,47 @@ export function ErpSidebar({
       ],
     },
     {
-      groupTitle: 'SYSTEM & SETTINGS',
+      groupTitle: canViewSystemSettings ? 'SYSTEM & SETTINGS' : 'ACCOUNT & PREFERENCES',
       items: [
         {
           id: 'settings',
-          label: 'Settings',
+          label: canViewSystemSettings ? 'Settings' : 'Profile & Appearance',
           icon: Settings,
         },
       ],
     },
   ];
+
+  // Auto-expand group containing activeTab & scroll active module button into view
+  useEffect(() => {
+    const activeGroup = navGroups.find((g) => g.items.some((i) => i.id === activeTab));
+    if (activeGroup && collapsedGroups[activeGroup.groupTitle]) {
+      setCollapsedGroups((prev) => {
+        const next = { ...prev, [activeGroup.groupTitle]: false };
+        try {
+          localStorage.setItem('erp_sidebar_collapsed_groups', JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+    }
+    const timer = setTimeout(() => {
+      const el = document.getElementById(`sidebar-nav-${activeTab}`);
+      if (el) {
+        el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [activeTab, isOpenMobile]);
+
+  const toggleGroupCollapse = (groupTitle: string) => {
+    setCollapsedGroups((prev) => {
+      const next = { ...prev, [groupTitle]: !prev[groupTitle] };
+      try {
+        localStorage.setItem('erp_sidebar_collapsed_groups', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
 
   const { appearance } = useAppearance();
 
@@ -553,13 +604,23 @@ export function ErpSidebar({
             // If no items in this group are permitted for the user's role, hide the entire group
             if (visibleItems.length === 0) return null;
 
+            const isGroupCollapsed = !isCollapsed && !filterText && Boolean(collapsedGroups[group.groupTitle]);
+
             return (
               <div key={gIdx} className="space-y-0.5">
                 {!isCollapsed ? (
-                  <div className={`px-3 pt-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider select-none ${isDarkSidebar ? 'text-slate-400' : 'text-slate-400 dark:text-slate-500'
-                    }`}>
-                    {group.groupTitle}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => toggleGroupCollapse(group.groupTitle)}
+                    aria-expanded={!isGroupCollapsed}
+                    className={`w-full px-3 pt-2.5 pb-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider select-none cursor-pointer transition-colors rounded-lg ${isDarkSidebar ? 'text-slate-400 hover:text-slate-200' : 'text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                      }`}
+                  >
+                    <span className="truncate">{group.groupTitle}</span>
+                    <ChevronDown
+                      className={`w-3 h-3 shrink-0 transition-transform duration-200 ${isGroupCollapsed ? '-rotate-90 opacity-70' : 'rotate-0 opacity-60'}`}
+                    />
+                  </button>
                 ) : (
                   <div className={`my-2 border-t relative group flex justify-center ${isDarkSidebar ? 'border-slate-800' : 'border-slate-100 dark:border-slate-800'}`}>
                     <div className="hidden group-hover:block absolute left-full ml-3 px-2 py-1 bg-slate-900 text-white text-[10px] font-bold uppercase tracking-wider rounded whitespace-nowrap z-50 shadow-lg pointer-events-none">
@@ -568,7 +629,7 @@ export function ErpSidebar({
                   </div>
                 )}
 
-                {visibleItems.map((item) => {
+                {!isGroupCollapsed && visibleItems.map((item) => {
                   const Icon = item.icon;
                   const isActive = activeTab === item.id;
 

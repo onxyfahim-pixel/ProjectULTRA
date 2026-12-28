@@ -10,7 +10,14 @@ import {
   sanitizePermissionsForCatalog,
 } from '../lib/auth/rbac-rules';
 import { signToken, verifyTokenDetailed } from '../lib/auth/token-core';
-import { hasModulePermissionForUser, scopeRecordsForBuyerRep } from '../lib/auth/server-auth';
+import { hasModulePermissionForUser, scopeRecordsForBuyerRep, extractClientIp } from '../lib/auth/server-auth';
+import {
+  filterLiveEventForUser,
+  checkModuleReadAccess,
+  checkModuleWriteAccess,
+  buildSafeAttachmentResponseHeaders,
+  validateAttachmentUploadPayload,
+} from '../lib/auth/live-event-guard';
 import { UserSession } from '../lib/types/erp';
 
 test('resolveCanonicalRoleId maps aliases to canonical role IDs', () => {
@@ -193,4 +200,124 @@ test('scopeRecordsForBuyerRep isolates external Buyer Rep data server-side', () 
 
   // Super Admin sees all records unrestricted
   assert.equal(scopeRecordsForBuyerRep(adminUser, sampleOrders).length, 3);
+});
+
+test('filterLiveEventForUser blocks restricted secrets, masks notification tokens, and isolates Buyer Rep streams', () => {
+  const buyerRep: UserSession = {
+    id: 'usr_buyer_hm_live',
+    name: 'Henrik QA',
+    email: 'henrik@hm.com',
+    role: 'Buyer Representative' as any,
+    department: 'Buyer Portal',
+    assignedBuyer: 'H&M',
+    isSuperAdmin: false,
+  };
+  const adminUser: UserSession = {
+    id: 'usr_admin_live',
+    name: 'Admin',
+    email: 'admin@factory.local',
+    role: 'Super Admin' as any,
+    department: 'QMS',
+    isSuperAdmin: true,
+  };
+
+  // 1. Restricted admin keys must NEVER leak over live streams to non-admins
+  assert.equal(
+    filterLiveEventForUser(
+      { type: 'MODULE_DATA_UPDATED', moduleKey: 'erp_users_list', data: [{ password: 'hash' }] } as any,
+      buyerRep
+    ),
+    null
+  );
+  assert.equal(
+    filterLiveEventForUser(
+      { type: 'MODULE_DATA_UPDATED', moduleKey: 'erp_totp_root_secret', data: { secret: 'BASE32SECRET' } } as any,
+      buyerRep
+    ),
+    null
+  );
+  assert.ok(
+    filterLiveEventForUser(
+      { type: 'MODULE_DATA_UPDATED', moduleKey: 'erp_users_list', data: [] } as any,
+      adminUser
+    )
+  );
+
+  // 2. Notification config secrets must be masked for non-admins on live broadcasts
+  const notifBroadcast = filterLiveEventForUser(
+    {
+      type: 'MODULE_DATA_UPDATED',
+      moduleKey: 'notification_config',
+      data: {
+        inAppEnabled: true,
+        whatsappMetaAccessToken: 'EAA_SUPER_SECRET_META_TOKEN',
+        webhookUrl: 'https://hooks.slack.com/services/SECRET',
+        smtpPass: 'SMTP_SECRET_PASS',
+      },
+    } as any,
+    buyerRep
+  ) as any;
+  assert.ok(notifBroadcast);
+  assert.equal(notifBroadcast.data.whatsappMetaAccessToken, '');
+  assert.equal(notifBroadcast.data.webhookUrl, '');
+  assert.equal(notifBroadcast.data.smtpPass, '');
+  assert.equal(notifBroadcast.data.inAppEnabled, true);
+
+  // 3. Cross-buyer orders must be stripped from Buyer Representative live broadcasts
+  assert.equal(
+    filterLiveEventForUser(
+      { type: 'BUYER_ORDER_UPSERTED', order: { id: 'o-zara', buyerName: 'Inditex / Zara' } } as any,
+      buyerRep
+    ),
+    null
+  );
+  assert.ok(
+    filterLiveEventForUser(
+      { type: 'BUYER_ORDER_UPSERTED', order: { id: 'o-hm', buyerName: 'H&M Group' } } as any,
+      buyerRep
+    )
+  );
+
+  // 4. Write access checks block Buyer Representative from modifying buyer_orders
+  assert.equal(checkModuleWriteAccess(buyerRep, 'buyer_orders', ['create', 'edit']).allowed, false);
+  assert.equal(checkModuleReadAccess(buyerRep, 'erp_users_list').allowed, false);
+});
+
+test('buildSafeAttachmentResponseHeaders prevents inline SVG/HTML stored XSS and enforces 20MB upload cap', () => {
+  // SVG and HTML must be forced to attachment download with nosniff + sandbox CSP even when inline is requested
+  const svgHeaders = buildSafeAttachmentResponseHeaders('image/svg+xml', 'malicious.svg', 'inline');
+  assert.ok(svgHeaders['Content-Disposition'].startsWith('attachment;'));
+  assert.equal(svgHeaders['Content-Type'], 'application/octet-stream');
+  assert.equal(svgHeaders['X-Content-Type-Options'], 'nosniff');
+  assert.ok(svgHeaders['Content-Security-Policy'].includes('sandbox'));
+
+  const htmlHeaders = buildSafeAttachmentResponseHeaders('text/html', 'exploit.html', 'inline');
+  assert.ok(htmlHeaders['Content-Disposition'].startsWith('attachment;'));
+
+  // Safe raster images and PDFs are permitted inline with nosniff + sandbox CSP
+  const pngHeaders = buildSafeAttachmentResponseHeaders('image/png', 'techpack.png', 'inline');
+  assert.ok(pngHeaders['Content-Disposition'].startsWith('inline;'));
+  assert.equal(pngHeaders['Content-Type'], 'image/png');
+
+  // Upload size validation rejects >20 MB payloads
+  const smallCheck = validateAttachmentUploadPayload('data:image/png;base64,iVBORw0KGgo=');
+  assert.equal(smallCheck.valid, true);
+
+  // Simulate >20 MB base64 string (~28 MB characters => ~21 MB decoded)
+  const hugePayload = 'data:application/pdf;base64,' + 'A'.repeat(28 * 1024 * 1024);
+  const hugeCheck = validateAttachmentUploadPayload(hugePayload);
+  assert.equal(hugeCheck.valid, false);
+});
+
+test('extractClientIp ignores spoofed X-Forwarded-For on untrusted direct LAN hosting', () => {
+  const fakeReq = {
+    headers: {
+      get(name: string) {
+        if (name.toLowerCase() === 'x-forwarded-for') return '127.0.0.1';
+        if (name.toLowerCase() === 'x-erp-verified-socket-ip') return '192.168.0.55';
+        return null;
+      },
+    },
+  } as any;
+  assert.equal(extractClientIp(fakeReq), '192.168.0.55');
 });

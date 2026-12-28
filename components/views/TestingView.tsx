@@ -186,6 +186,7 @@ export function TestingView() {
         module: 'testing',
         severity: 'warning',
         linkId: savedTest.id,
+        dedupeKey: `lab_fail:${savedTest.id}:${verdictUpper}`,
       });
     }
   };

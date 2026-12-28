@@ -1,43 +1,53 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { erpStore } from '@/lib/db/store';
+import { isAdminRole } from '@/lib/auth/jwt';
 import { requireAuth } from '@/lib/auth/server-auth';
-
-function isSafeWebhookUrl(rawUrl: string): boolean {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
-    const host = parsed.hostname.toLowerCase();
-    // Block loopback and link-local metadata endpoints
-    if (
-      host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host === '::1' ||
-      host === '0.0.0.0' ||
-      host.startsWith('169.254.')
-    ) {
-      return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
+import { isSafeWebhookUrl } from '@/lib/notifications/webhook-url';
 
 export async function POST(req: NextRequest) {
   try {
     const auth = requireAuth(req);
     if (auth.errorResponse) return auth.errorResponse;
+    const user = auth.user;
+    await erpStore.waitForReady();
 
     const body = await req.json();
-    const webhookUrl = String(body?.webhookUrl || '').trim();
-    const channel = String(body?.channel || '').trim();
-    const title = String(body?.title || 'Garments QMS ERP Alert').trim();
-    const message = String(body?.message || '').trim();
+    const isTest = Boolean(body?.isTest);
+    const savedConfig = erpStore.getModuleData<any>('notification_config', null);
+
+    let webhookUrl = '';
+    let channel = '';
+
+    if (isTest) {
+      // Only Super Admin / Admin can send ad-hoc test payloads to a custom URL
+      if (!isAdminRole(user.role) && !user.isSuperAdmin) {
+        return NextResponse.json(
+          { success: false, error: 'Forbidden: Only Super Admin can test custom webhook URLs.' },
+          { status: 403 }
+        );
+      }
+      webhookUrl = String(body?.webhookUrl || savedConfig?.webhookUrl || '').trim();
+      channel = String(body?.channel || savedConfig?.webhookChannel || '').trim();
+    } else {
+      // Operational alert dispatch ALWAYS uses the server-saved Super Admin webhook config
+      if (!savedConfig || !savedConfig.webhookEnabled || !savedConfig.webhookUrl) {
+        return NextResponse.json(
+          { success: false, error: 'Webhook dispatch is disabled or not configured by Super Admin.' },
+          { status: 400 }
+        );
+      }
+      webhookUrl = String(savedConfig.webhookUrl).trim();
+      channel = String(savedConfig.webhookChannel || '').trim();
+    }
+
+    const title = String(body?.title || 'Garments QMS ERP Alert').trim().slice(0, 220);
+    const message = String(body?.message || '').trim().slice(0, 800);
     const moduleName = String(body?.module || 'system').replace(/_/g, ' ').toUpperCase();
     const severity = String(body?.severity || 'info').toUpperCase();
 
     if (!webhookUrl || !isSafeWebhookUrl(webhookUrl)) {
       return NextResponse.json(
-        { success: false, error: 'Invalid or unsafe webhook URL. Must be a public http(s) endpoint.' },
+        { success: false, error: 'Invalid or blocked webhook URL. Must be a public http(s) endpoint.' },
         { status: 400 }
       );
     }
@@ -45,7 +55,7 @@ export async function POST(req: NextRequest) {
     const emoji =
       severity === 'URGENT' ? '🚨' : severity === 'WARNING' ? '⚠️' : severity === 'SUCCESS' ? '✅' : 'ℹ️';
 
-    // Compatible with Slack, Discord (via /slack or content), Microsoft Teams, and generic webhooks
+    // Compatible with Slack, Discord, Microsoft Teams, and generic webhooks
     const payload = {
       text: `${emoji} *[${severity}] [${moduleName}]* ${title}\n${message}`,
       content: `${emoji} **[${severity}] [${moduleName}]** ${title}\n${message}`,
@@ -84,7 +94,13 @@ export async function POST(req: NextRequest) {
     } catch (fetchErr: any) {
       clearTimeout(timeout);
       return NextResponse.json(
-        { success: false, error: fetchErr?.name === 'AbortError' ? 'Webhook request timed out (8s).' : fetchErr?.message || 'Webhook delivery failed.' },
+        {
+          success: false,
+          error:
+            fetchErr?.name === 'AbortError'
+              ? 'Webhook request timed out (8s).'
+              : fetchErr?.message || 'Webhook delivery failed.',
+        },
         { status: 502 }
       );
     }

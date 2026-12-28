@@ -14,6 +14,7 @@ import { ErpHeader } from '@/components/layout/ErpHeader';
 import { ErpSidebar, NavTab } from '@/components/layout/ErpSidebar';
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
 import { LoginPage } from '@/components/auth/LoginPage';
+import { ErpBootSplash } from '@/components/layout/ErpBootSplash';
 
 const ModuleLoadingFallback = () => (
   <div className="w-full space-y-4 animate-pulse p-1">
@@ -1313,10 +1314,10 @@ function ErpAppContent() {
             }
           };
           NotificationService.runAutomatedScan({
-            buyerOrders: ordersRef.current?.length ? ordersRef.current : readJson('erp_module_buyer_orders'),
-            inventory: inventoryRef.current?.length ? inventoryRef.current : readJson('erp_module_inventory_items'),
+            buyerOrders: ordersRef.current?.length ? ordersRef.current : readJson('erp_buyer_orders_v1'),
+            inventory: inventoryRef.current?.length ? inventoryRef.current : readJson('erp_inventory_v1'),
             capas: readJson('erp_module_capa_records'),
-            calibrations: readJson('erp_module_calibration_records'),
+            calibrations: readJson('erp_module_calibration_devices'),
             audits: readJson('erp_module_audit_records'),
           });
         } catch {}
@@ -2119,7 +2120,7 @@ function ErpAppContent() {
 function ErpAppShell() {
   const { isAuthenticated, isLoading, logout } = useErpAuth();
   const { updateAppearance } = useAppearance();
-  const [brandName, setBrandName] = useState('Garments QMS ERP');
+  const [brandName, setBrandName] = useState('Garments ERP');
   const [setupStatus, setSetupStatus] = useState<{
     loading: boolean;
     setupCompleted: boolean;
@@ -2128,6 +2129,8 @@ function ErpAppShell() {
     erpName?: string;
     erpTagline?: string;
     erpLogoUrl?: string;
+    loginBgLightUrl?: string;
+    loginBgDarkUrl?: string;
   }>({
     loading: true,
     setupCompleted: false,
@@ -2188,6 +2191,8 @@ function ErpAppShell() {
           erpName: data.erpName || undefined,
           erpTagline: data.erpTagline || undefined,
           erpLogoUrl: data.erpLogoUrl || undefined,
+          loginBgLightUrl: data.loginBgLightUrl || undefined,
+          loginBgDarkUrl: data.loginBgDarkUrl || undefined,
         });
       } catch {
         if (isMounted) {
@@ -2206,29 +2211,60 @@ function ErpAppShell() {
       setSetupStatus({ loading: false, setupCompleted: false, mode: null });
     };
 
+    const handleGeneralSettingsUpdated = (evt: Event) => {
+      const detail = (evt as CustomEvent)?.detail;
+      if (!detail || typeof detail !== 'object') return;
+      const nextCompany =
+        (typeof detail.companyLegalName === 'string' && detail.companyLegalName.trim()) ||
+        (typeof detail.tradeName === 'string' && detail.tradeName.trim()) ||
+        undefined;
+      if (nextCompany) setBrandName(nextCompany);
+      setSetupStatus((prev) => ({
+        ...prev,
+        companyName: nextCompany ?? prev.companyName,
+        erpName:
+          typeof detail.erpName === 'string' ? detail.erpName.trim() || undefined : prev.erpName,
+        erpTagline:
+          typeof detail.erpTagline === 'string' ? detail.erpTagline.trim() || undefined : prev.erpTagline,
+        erpLogoUrl:
+          typeof detail.erpLogoUrl === 'string' ? detail.erpLogoUrl.trim() || undefined : prev.erpLogoUrl,
+        loginBgLightUrl:
+          typeof detail.loginBgLightUrl === 'string'
+            ? detail.loginBgLightUrl.trim() || undefined
+            : prev.loginBgLightUrl,
+        loginBgDarkUrl:
+          typeof detail.loginBgDarkUrl === 'string'
+            ? detail.loginBgDarkUrl.trim() || undefined
+            : prev.loginBgDarkUrl,
+      }));
+    };
+
     window.addEventListener('erp_setup_reopened', handleReopened);
+    window.addEventListener('erp_general_settings_updated', handleGeneralSettingsUpdated);
     return () => {
       isMounted = false;
       window.removeEventListener('erp_setup_reopened', handleReopened);
+      window.removeEventListener('erp_general_settings_updated', handleGeneralSettingsUpdated);
     };
   }, [logout, updateAppearance]);
 
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const clean = (brandName || '').trim();
+    document.title =
+      clean && clean !== 'Garments ERP' && clean !== 'Garments QMS ERP' && clean !== 'Garments QMS ERP (Demo)'
+        ? `${clean} — Garments ERP`
+        : 'Garments ERP';
+  }, [brandName]);
+
   if (isLoading || setupStatus.loading) {
     return (
-      <div className="min-h-screen w-full bg-[#EBF1F8] dark:bg-slate-950 flex items-center justify-center p-4 text-slate-900 dark:text-slate-100">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-lg px-8 py-7 max-w-sm w-full flex flex-col items-center text-center">
-          <div className="w-11 h-11 border-4 border-blue-600/20 border-t-blue-600 rounded-full animate-spin mb-4" />
-          <div className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
-            {brandName}
-          </div>
-          <div className="text-xs font-medium text-slate-600 dark:text-slate-300 mt-1">
-            Connecting to ERP Host...
-          </div>
-          <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-1 font-mono">
-            Initializing Security Context
-          </div>
-        </div>
-      </div>
+      <ErpBootSplash
+        brandName={brandName}
+        logoUrl={setupStatus.erpLogoUrl}
+        authReady={!isLoading}
+        setupReady={!setupStatus.loading}
+      />
     );
   }
 
@@ -2237,7 +2273,7 @@ function ErpAppShell() {
       <SetupWizard
         onSetupComplete={(res) => {
           if (res.companyName || res.erpName) {
-            setBrandName(res.companyName || res.erpName || 'Garments QMS ERP');
+            setBrandName(res.companyName || res.erpName || 'Garments ERP');
           }
           setSetupStatus({
             loading: false,
@@ -2262,6 +2298,8 @@ function ErpAppShell() {
           erpName: setupStatus.erpName,
           erpTagline: setupStatus.erpTagline,
           erpLogoUrl: setupStatus.erpLogoUrl,
+          loginBgLightUrl: setupStatus.loginBgLightUrl,
+          loginBgDarkUrl: setupStatus.loginBgDarkUrl,
         }}
       />
     );

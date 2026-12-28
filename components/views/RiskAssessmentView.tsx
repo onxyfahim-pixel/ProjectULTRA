@@ -167,6 +167,7 @@ export function RiskAssessmentView() {
         module: 'risk_assessment',
         severity: 'warning',
         linkId: recordToSave.id,
+        dedupeKey: `fmea_high:${recordToSave.id}:${recordToSave.rpn}`,
       });
     }
     setSubView({ type: 'details', record: recordToSave });

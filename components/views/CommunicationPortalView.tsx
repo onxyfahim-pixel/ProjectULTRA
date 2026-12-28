@@ -152,14 +152,18 @@ export function CommunicationPortalView() {
         summary: `Broadcasted new bulletin ${saved.noticeNumber} (${saved.title})`,
       });
       showToast(`Broadcasted new bulletin ${saved.noticeNumber}`);
-      const prio = String((saved as any).priority || '').toUpperCase();
+      const prio = String((saved as any).urgency || (saved as any).priority || '').toUpperCase();
       NotificationService.triggerAlert({
         alertTypeId: 'floor_notice_broadcast',
         title: `Floor Notice — ${saved.title || saved.noticeNumber}`,
         message: `${saved.author || 'Operations'} broadcasted ${saved.noticeNumber} to factory personnel.`,
         module: 'communication',
-        severity: prio === 'URGENT' || prio === 'CRITICAL' || prio === 'HIGH' ? 'urgent' : 'info',
+        severity:
+          prio === 'HIGH_PRIORITY' || prio === 'URGENT' || prio === 'CRITICAL' || prio === 'HIGH'
+            ? 'urgent'
+            : 'info',
         linkId: saved.id,
+        dedupeKey: `notice:${saved.id}`,
       });
     }
     setSubView({ type: 'none' });

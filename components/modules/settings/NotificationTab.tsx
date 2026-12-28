@@ -31,6 +31,11 @@ import {
   Award,
   ChevronDown,
   RotateCcw,
+  Eye,
+  EyeOff,
+  BookOpen,
+  ExternalLink,
+  Smartphone,
 } from 'lucide-react';
 import { useErpAuth } from '@/hooks/use-erp-auth';
 import { useErpFeedback } from '@/components/ui/ErpFeedbackProvider';
@@ -41,6 +46,11 @@ import {
   ModuleAlertDefinition,
   buildDefaultNotificationConfig,
 } from '@/lib/notifications/notification-service';
+import {
+  parseWhatsAppRecipients,
+  WhatsAppProvider,
+  WhatsAppSeverityFilter,
+} from '@/lib/notifications/whatsapp-provider';
 
 export function NotificationTab() {
   const { user, roles, can } = useErpAuth();
@@ -54,6 +64,14 @@ export function NotificationTab() {
   const [testSentNotice, setTestSentNotice] = useState<string | null>(null);
   const [testAlertId, setTestAlertId] = useState<string>('nearby_crd_order');
   const [webhookTestState, setWebhookTestState] = useState<{ status: 'idle' | 'sending' | 'ok' | 'error'; msg?: string }>({ status: 'idle' });
+  const [waTestState, setWaTestState] = useState<{ status: 'idle' | 'sending' | 'ok' | 'error'; msg?: string }>({ status: 'idle' });
+  const [showWaSecret, setShowWaSecret] = useState(false);
+  const [showWaGuide, setShowWaGuide] = useState(true);
+
+  const parsedWaRecipients = useMemo(
+    () => parseWhatsAppRecipients(config.whatsappRecipients || ''),
+    [config.whatsappRecipients]
+  );
 
   // Load config on mount & listen to updates
   useEffect(() => {
@@ -258,6 +276,7 @@ export function NotificationTab() {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
+          isTest: true,
           webhookUrl: config.webhookUrl.trim(),
           channel: config.webhookChannel,
           title: 'Garments QMS ERP — Webhook Connection Verified',
@@ -274,6 +293,65 @@ export function NotificationTab() {
       }
     } catch (err: any) {
       setWebhookTestState({ status: 'error', msg: err?.message || 'Network error' });
+    }
+  };
+
+  const handleTestWhatsApp = async () => {
+    if (parsedWaRecipients.valid.length === 0) {
+      setWaTestState({
+        status: 'error',
+        msg: 'Enter at least one valid phone number with country code (e.g. 8801712345678).',
+      });
+      return;
+    }
+    setWaTestState({ status: 'sending', msg: 'Sending live WhatsApp message...' });
+    try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
+      const res = await fetch('/api/notifications/whatsapp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          isTest: true,
+          config: {
+            whatsappProvider: config.whatsappProvider,
+            whatsappRecipients: config.whatsappRecipients,
+            whatsappMetaPhoneNumberId: config.whatsappMetaPhoneNumberId,
+            whatsappMetaAccessToken: config.whatsappMetaAccessToken,
+            whatsappMetaMessageMode: config.whatsappMetaMessageMode,
+            whatsappMetaTemplateName: config.whatsappMetaTemplateName,
+            whatsappMetaTemplateLanguage: config.whatsappMetaTemplateLanguage,
+            whatsappMetaTemplateIncludeParams: config.whatsappMetaTemplateIncludeParams,
+            whatsappCallmebotApiKey: config.whatsappCallmebotApiKey,
+            whatsappTwilioAccountSid: config.whatsappTwilioAccountSid,
+            whatsappTwilioAuthToken: config.whatsappTwilioAuthToken,
+            whatsappTwilioFromNumber: config.whatsappTwilioFromNumber,
+            whatsappCustomGatewayUrl: config.whatsappCustomGatewayUrl,
+            whatsappCustomGatewayToken: config.whatsappCustomGatewayToken,
+          },
+          title: 'Garments ERP — WhatsApp Connection Verified',
+          message:
+            'Real-time WhatsApp alert delivery from your Garments ERP Notification Engine is active and working properly.',
+          module: 'settings',
+          severity: 'success',
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setWaTestState({
+          status: 'error',
+          msg: json?.error || `Failed (HTTP ${res.status})`,
+        });
+      } else {
+        setWaTestState({
+          status: 'ok',
+          msg: `Delivered to ${json.deliveredCount}/${json.totalAttempted} WhatsApp recipient(s)!`,
+        });
+      }
+    } catch (err: any) {
+      setWaTestState({ status: 'error', msg: err?.message || 'Network error sending WhatsApp test.' });
     }
   };
 
@@ -685,7 +763,7 @@ export function NotificationTab() {
           Primary Delivery Channels
         </h3>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           {/* In-App Center */}
           <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between space-y-3 bg-slate-50/50 dark:bg-slate-800/40">
             <div className="flex items-center justify-between">
@@ -724,17 +802,41 @@ export function NotificationTab() {
             </div>
           </div>
 
+          {/* WhatsApp Real-Time Alerts */}
+          <div className="p-4 rounded-xl border border-emerald-200/80 dark:border-emerald-900/60 flex flex-col justify-between space-y-3 bg-emerald-50/40 dark:bg-emerald-950/20">
+            <div className="flex items-center justify-between">
+              <div className="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                <MessageSquare className="w-5 h-5" />
+              </div>
+              <input
+                type="checkbox"
+                checked={Boolean(config.whatsappEnabled)}
+                onChange={(e) => setConfig({ ...config, whatsappEnabled: e.target.checked })}
+                className="w-4 h-4 text-emerald-600 accent-emerald-600 rounded cursor-pointer"
+              />
+            </div>
+            <div>
+              <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <span>WhatsApp Alerts</span>
+                <span className="px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-emerald-100 dark:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300">
+                  LIVE
+                </span>
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">Meta Cloud API, CallMeBot &amp; Twilio</div>
+            </div>
+          </div>
+
           {/* Email SMTP */}
           <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between space-y-3 bg-slate-50/50 dark:bg-slate-800/40">
             <div className="flex items-center justify-between">
-              <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
                 <Mail className="w-5 h-5" />
               </div>
               <input
                 type="checkbox"
                 checked={config.emailEnabled}
                 onChange={(e) => setConfig({ ...config, emailEnabled: e.target.checked })}
-                className="w-4 h-4 text-emerald-600 rounded cursor-pointer"
+                className="w-4 h-4 text-sky-600 rounded cursor-pointer"
               />
             </div>
             <div>
@@ -813,7 +915,552 @@ export function NotificationTab() {
         </div>
       </div>
 
-      {/* 5. EMAIL & WEBHOOK DETAILS */}
+      {/* 5. WHATSAPP REAL-TIME ALERT CONFIGURATION & SETUP GUIDE */}
+      <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-200/80 dark:border-emerald-900/50 shadow-xs space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm shadow-emerald-600/25 shrink-0">
+              <MessageSquare className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
+                <span>WhatsApp Business &amp; Floor Alert Dispatch</span>
+                {config.whatsappEnabled ? (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                    Enabled
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 border border-slate-200 dark:border-slate-700">
+                    Disabled
+                  </span>
+                )}
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Send real-time DHU spikes, AQL rejections, CAPA overdue notices, and CRD alerts directly to managers&apos; WhatsApp numbers.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 self-start sm:self-auto">
+            <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <input
+                type="checkbox"
+                checked={Boolean(config.whatsappEnabled)}
+                onChange={(e) => setConfig({ ...config, whatsappEnabled: e.target.checked })}
+                className="w-4 h-4 rounded accent-emerald-600 cursor-pointer"
+              />
+              <span>Enable WhatsApp</span>
+            </label>
+            <button
+              type="button"
+              onClick={() => setShowWaGuide(!showWaGuide)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors cursor-pointer"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>{showWaGuide ? 'Hide Setup Guide' : 'Real Setup Guide'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Provider Selector Tabs */}
+        <div className="space-y-2">
+          <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Select Real Delivery Provider
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {(
+              [
+                {
+                  id: 'meta_cloud',
+                  title: 'Meta Cloud API',
+                  badge: 'Official • Production',
+                  desc: 'Direct Meta Graph API v22.0 (free test tier + enterprise reliability)',
+                },
+                {
+                  id: 'callmebot',
+                  title: 'CallMeBot API',
+                  badge: 'Free • 2-Min Setup',
+                  desc: 'Zero Meta approval needed — activate from WhatsApp in 2 minutes',
+                },
+                {
+                  id: 'twilio',
+                  title: 'Twilio WhatsApp',
+                  badge: 'Sandbox & Global',
+                  desc: 'Official Twilio Messaging API with instant sandbox testing',
+                },
+                {
+                  id: 'custom_gateway',
+                  title: 'Custom Gateway',
+                  badge: 'Ultramsg / Wati / n8n',
+                  desc: 'Connect any public HTTPS WhatsApp bridge or automation webhook',
+                },
+              ] as { id: WhatsAppProvider; title: string; badge: string; desc: string }[]
+            ).map((prov) => {
+              const active = (config.whatsappProvider || 'meta_cloud') === prov.id;
+              return (
+                <button
+                  key={prov.id}
+                  type="button"
+                  onClick={() => {
+                    setConfig({ ...config, whatsappProvider: prov.id });
+                    setWaTestState({ status: 'idle' });
+                  }}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    active
+                      ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 ring-2 ring-emerald-500/15 shadow-2xs'
+                      : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 hover:border-slate-300 dark:hover:border-slate-700'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="text-xs font-extrabold text-slate-900 dark:text-white">{prov.title}</span>
+                    <span
+                      className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold shrink-0 ${
+                        active
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {prov.badge}
+                    </span>
+                  </div>
+                  <p className="text-[10.5px] text-slate-500 dark:text-slate-400 mt-1 leading-snug">{prov.desc}</p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Main Form Grid: Left = Credentials & Recipients, Right = Step-by-Step Real Setup Guide */}
+        <div className={`grid grid-cols-1 ${showWaGuide ? 'lg:grid-cols-12' : ''} gap-5 items-start`}>
+          <div className={`${showWaGuide ? 'lg:col-span-7' : ''} space-y-3.5`}>
+            {/* Recipient Numbers + Severity Filter */}
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div className="sm:col-span-8">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                    Recipient WhatsApp Number(s) <span className="text-rose-500">*</span>
+                  </label>
+                  <span
+                    className={`text-[10px] font-bold ${
+                      parsedWaRecipients.invalid.length > 0
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : parsedWaRecipients.valid.length > 0
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-slate-400'
+                    }`}
+                  >
+                    {parsedWaRecipients.valid.length > 0
+                      ? `${parsedWaRecipients.valid.length} valid E.164`
+                      : 'Include country code'}
+                    {parsedWaRecipients.invalid.length > 0
+                      ? ` • ${parsedWaRecipients.invalid.length} invalid`
+                      : ''}
+                  </span>
+                </div>
+                <input
+                  type="text"
+                  value={config.whatsappRecipients || ''}
+                  onChange={(e) => setConfig({ ...config, whatsappRecipients: e.target.value })}
+                  placeholder="8801712345678, 8801811223344 (country code, no leading 0)"
+                  className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500 font-mono text-[11px]"
+                />
+              </div>
+
+              <div className="sm:col-span-4">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Send Alerts When
+                </label>
+                <select
+                  value={config.whatsappSeverityFilter || 'warning_and_urgent'}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      whatsappSeverityFilter: e.target.value as WhatsAppSeverityFilter,
+                    })
+                  }
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500 font-medium"
+                >
+                  <option value="warning_and_urgent">Urgent &amp; Warning (Rec.)</option>
+                  <option value="urgent_only">Urgent Critical Only</option>
+                  <option value="all">All Alerts (Incl. Info)</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Provider-Specific Real Credentials */}
+            {(config.whatsappProvider || 'meta_cloud') === 'meta_cloud' && (
+              <div className="p-4 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/70 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Phone Number ID <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={config.whatsappMetaPhoneNumberId || ''}
+                      onChange={(e) => setConfig({ ...config, whatsappMetaPhoneNumberId: e.target.value })}
+                      placeholder="e.g. 109482716253418"
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500 font-mono text-[11px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Message Format
+                    </label>
+                    <select
+                      value={config.whatsappMetaMessageMode || 'text'}
+                      onChange={(e) =>
+                        setConfig({
+                          ...config,
+                          whatsappMetaMessageMode: e.target.value === 'template' ? 'template' : 'text',
+                        })
+                      }
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500 font-medium"
+                    >
+                      <option value="text">Free-Form Text (24h Window / Active Chat)</option>
+                      <option value="template">Approved Template (Proactive Alerts / hello_world)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                      Meta Access Token (System User / Permanent) <span className="text-rose-500">*</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowWaSecret(!showWaSecret)}
+                      className="text-[10.5px] font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      {showWaSecret ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                      <span>{showWaSecret ? 'Hide' : 'Show'}</span>
+                    </button>
+                  </div>
+                  <input
+                    type={showWaSecret ? 'text' : 'password'}
+                    value={config.whatsappMetaAccessToken || ''}
+                    onChange={(e) => setConfig({ ...config, whatsappMetaAccessToken: e.target.value })}
+                    placeholder="EAAG..."
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500 font-mono text-[11px]"
+                  />
+                </div>
+
+                {config.whatsappMetaMessageMode === 'template' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-200/80 dark:border-slate-700/60">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Template Name
+                      </label>
+                      <input
+                        type="text"
+                        value={config.whatsappMetaTemplateName || 'hello_world'}
+                        onChange={(e) => setConfig({ ...config, whatsappMetaTemplateName: e.target.value })}
+                        placeholder="hello_world"
+                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500 font-mono text-[11px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Template Language Code
+                      </label>
+                      <input
+                        type="text"
+                        value={config.whatsappMetaTemplateLanguage || 'en_US'}
+                        onChange={(e) => setConfig({ ...config, whatsappMetaTemplateLanguage: e.target.value })}
+                        placeholder="en_US"
+                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500 font-mono text-[11px]"
+                      />
+                    </div>
+                    <label className="sm:col-span-2 inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(config.whatsappMetaTemplateIncludeParams)}
+                        onChange={(e) =>
+                          setConfig({ ...config, whatsappMetaTemplateIncludeParams: e.target.checked })
+                        }
+                        className="w-4 h-4 rounded accent-emerald-600 cursor-pointer"
+                      />
+                      <span>
+                        Pass 3 alert body parameters (<code className="text-[11px]">{'{{1}}'}</code> Severity,{' '}
+                        <code className="text-[11px]">{'{{2}}'}</code> Title,{' '}
+                        <code className="text-[11px]">{'{{3}}'}</code> Message — leave unchecked for <code>hello_world</code>)
+                      </span>
+                    </label>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {config.whatsappProvider === 'callmebot' && (
+              <div className="p-4 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/70 space-y-3">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                      CallMeBot Personal API Key <span className="text-rose-500">*</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowWaSecret(!showWaSecret)}
+                      className="text-[10.5px] font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      {showWaSecret ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                      <span>{showWaSecret ? 'Hide' : 'Show'}</span>
+                    </button>
+                  </div>
+                  <input
+                    type={showWaSecret ? 'text' : 'password'}
+                    value={config.whatsappCallmebotApiKey || ''}
+                    onChange={(e) => setConfig({ ...config, whatsappCallmebotApiKey: e.target.value })}
+                    placeholder="e.g. 4829104"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500 font-mono text-[11px]"
+                  />
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
+                    Note: CallMeBot links 1 API Key to 1 personal WhatsApp phone number. For multiple managers, use Meta Cloud API or Twilio.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {config.whatsappProvider === 'twilio' && (
+              <div className="p-4 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/70 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Twilio Account SID <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={config.whatsappTwilioAccountSid || ''}
+                      onChange={(e) => setConfig({ ...config, whatsappTwilioAccountSid: e.target.value })}
+                      placeholder="ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500 font-mono text-[11px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      WhatsApp From Number <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={config.whatsappTwilioFromNumber || ''}
+                      onChange={(e) => setConfig({ ...config, whatsappTwilioFromNumber: e.target.value })}
+                      placeholder="+14155238886 (Sandbox) or your sender"
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500 font-mono text-[11px]"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                      Twilio Auth Token <span className="text-rose-500">*</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowWaSecret(!showWaSecret)}
+                      className="text-[10.5px] font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      {showWaSecret ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                      <span>{showWaSecret ? 'Hide' : 'Show'}</span>
+                    </button>
+                  </div>
+                  <input
+                    type={showWaSecret ? 'text' : 'password'}
+                    value={config.whatsappTwilioAuthToken || ''}
+                    onChange={(e) => setConfig({ ...config, whatsappTwilioAuthToken: e.target.value })}
+                    placeholder="Twilio Auth Token"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500 font-mono text-[11px]"
+                  />
+                </div>
+              </div>
+            )}
+
+            {config.whatsappProvider === 'custom_gateway' && (
+              <div className="p-4 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/70 space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Gateway HTTPS Endpoint URL <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="url"
+                    value={config.whatsappCustomGatewayUrl || ''}
+                    onChange={(e) => setConfig({ ...config, whatsappCustomGatewayUrl: e.target.value })}
+                    placeholder="https://api.ultramsg.com/instance.../messages/chat"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500 font-mono text-[11px]"
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                      Bearer Token / API Key (Optional)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowWaSecret(!showWaSecret)}
+                      className="text-[10.5px] font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      {showWaSecret ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                      <span>{showWaSecret ? 'Hide' : 'Show'}</span>
+                    </button>
+                  </div>
+                  <input
+                    type={showWaSecret ? 'text' : 'password'}
+                    value={config.whatsappCustomGatewayToken || ''}
+                    onChange={(e) => setConfig({ ...config, whatsappCustomGatewayToken: e.target.value })}
+                    placeholder="Optional Authorization Bearer token"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500 font-mono text-[11px]"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Live Test WhatsApp Action Row */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                disabled={waTestState.status === 'sending'}
+                onClick={handleTestWhatsApp}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold shadow-sm shadow-emerald-600/20 transition-colors cursor-pointer"
+              >
+                <Smartphone className="w-3.5 h-3.5" />
+                <span>{waTestState.status === 'sending' ? 'Sending WhatsApp...' : 'Send Live Test WhatsApp'}</span>
+              </button>
+
+              {waTestState.msg && (
+                <span
+                  className={`text-[11px] font-semibold leading-snug ${
+                    waTestState.status === 'ok'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : waTestState.status === 'error'
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'text-slate-500'
+                  }`}
+                >
+                  {waTestState.msg}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Real Step-by-Step Setup Instructions Panel */}
+          {showWaGuide && (
+            <div className="lg:col-span-5 p-4 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/25 border border-emerald-200/80 dark:border-emerald-900/60 space-y-3 text-xs">
+              <div className="flex items-center justify-between border-b border-emerald-200/70 dark:border-emerald-900/60 pb-2">
+                <span className="font-extrabold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
+                  <BookOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <span>
+                    {(config.whatsappProvider || 'meta_cloud') === 'meta_cloud'
+                      ? 'Real Setup: Meta WhatsApp Cloud API'
+                      : config.whatsappProvider === 'callmebot'
+                        ? 'Real Setup: CallMeBot (Free 2-Min)'
+                        : config.whatsappProvider === 'twilio'
+                          ? 'Real Setup: Twilio WhatsApp API'
+                          : 'Real Setup: Custom HTTPS Gateway'}
+                  </span>
+                </span>
+              </div>
+
+              {(config.whatsappProvider || 'meta_cloud') === 'meta_cloud' && (
+                <ol className="space-y-2 text-[11.5px] text-slate-700 dark:text-slate-300 list-decimal pl-4 leading-relaxed">
+                  <li>
+                    Go to{' '}
+                    <a
+                      href="https://developers.facebook.com/apps"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-bold text-emerald-700 dark:text-emerald-300 underline inline-flex items-center gap-0.5"
+                    >
+                      Meta for Developers <ExternalLink className="w-3 h-3" />
+                    </a>{' '}
+                    → Create a <strong>Business</strong> app and add the <strong>WhatsApp</strong> product.
+                  </li>
+                  <li>
+                    Open <strong>WhatsApp → API Setup</strong> and copy your <strong>Phone Number ID</strong> (digits) and <strong>Access Token</strong>.
+                  </li>
+                  <li>
+                    Under <strong>To → Manage phone number list</strong>, add &amp; verify your phone number (e.g. <code>88017XXXXXXXX</code>).
+                  </li>
+                  <li>
+                    For your first test, switch Message Format to <strong>Approved Template</strong> (<code>hello_world</code> / <code>en_US</code>) and click <strong>Send Live Test WhatsApp</strong>.
+                  </li>
+                  <li>
+                    For permanent 24/7 production use, create a <strong>System User</strong> in Meta Business Settings → Generate a non-expiring token with <code>whatsapp_business_messaging</code> permission, then click <strong>Save Configuration</strong>.
+                  </li>
+                </ol>
+              )}
+
+              {config.whatsappProvider === 'callmebot' && (
+                <ol className="space-y-2 text-[11.5px] text-slate-700 dark:text-slate-300 list-decimal pl-4 leading-relaxed">
+                  <li>
+                    Save the phone number <strong>+34 644 71 81 99</strong> in your phone contacts as <strong>CallMeBot</strong>.
+                  </li>
+                  <li>
+                    Open WhatsApp and send the exact message:
+                    <div className="mt-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800 font-mono text-[11px] font-bold text-slate-900 dark:text-emerald-300 select-all">
+                      I allow callmebot to send me messages
+                    </div>
+                  </li>
+                  <li>
+                    Within ~10 seconds CallMeBot will reply on WhatsApp with your free numeric <strong>API Key</strong>.
+                  </li>
+                  <li>
+                    Paste your phone number with country code (<code>8801XXXXXXXXX</code>) and the API Key on the left, click <strong>Send Live Test WhatsApp</strong>, then click <strong>Save Configuration</strong>!
+                  </li>
+                </ol>
+              )}
+
+              {config.whatsappProvider === 'twilio' && (
+                <ol className="space-y-2 text-[11.5px] text-slate-700 dark:text-slate-300 list-decimal pl-4 leading-relaxed">
+                  <li>
+                    Sign in at{' '}
+                    <a
+                      href="https://console.twilio.com/"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-bold text-emerald-700 dark:text-emerald-300 underline inline-flex items-center gap-0.5"
+                    >
+                      Twilio Console <ExternalLink className="w-3 h-3" />
+                    </a>{' '}
+                    and copy your <strong>Account SID</strong> (<code>AC...</code>) and <strong>Auth Token</strong>.
+                  </li>
+                  <li>
+                    Navigate to <strong>Messaging → Try it out → Send a WhatsApp message</strong> and send the join code from your phone to activate the Sandbox.
+                  </li>
+                  <li>
+                    Enter <code>+14155238886</code> (Sandbox) or your approved Twilio Business WhatsApp sender in <strong>From Number</strong>.
+                  </li>
+                  <li>
+                    Enter recipient numbers with country code, click <strong>Send Live Test WhatsApp</strong>, then <strong>Save Configuration</strong>.
+                  </li>
+                </ol>
+              )}
+
+              {config.whatsappProvider === 'custom_gateway' && (
+                <div className="space-y-2 text-[11.5px] text-slate-700 dark:text-slate-300 leading-relaxed">
+                  <p>
+                    Connect <strong>Ultramsg</strong>, <strong>Wati</strong>, <strong>Green-API</strong>, <strong>Evolution API</strong>, or an <strong>n8n / Zapier</strong> WhatsApp workflow using any public <code>https://</code> endpoint.
+                  </p>
+                  <p className="font-bold text-slate-800 dark:text-slate-200">JSON Payload Sent (POST):</p>
+                  <pre className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800 font-mono text-[10px] overflow-x-auto text-slate-800 dark:text-emerald-200">{`{
+  "to": "8801712345678",
+  "phone": "+8801712345678",
+  "message": "🚨 [URGENT] [PRODUCTION] ...",
+  "title": "DHU Quality Spike Alert",
+  "module": "production",
+  "severity": "urgent"
+}`}</pre>
+                </div>
+              )}
+
+              <div className="pt-2 border-t border-emerald-200/70 dark:border-emerald-900/60 text-[10.5px] text-emerald-800 dark:text-emerald-300 font-medium">
+                🔒 Credentials are stored in your ERP database (MySQL / Central Store) and dispatched server-side — never exposed to non-admin users.
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 6. EMAIL & WEBHOOK DETAILS */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-3.5">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">

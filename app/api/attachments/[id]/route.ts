@@ -3,6 +3,7 @@ import { erpStore } from '@/lib/db/store';
 import { mysqlManager } from '@/lib/db/mysql-client';
 import { requireAuth, hasModulePermissionForUser } from '@/lib/auth/server-auth';
 import { ALL_MODULE_IDS, resolveRbacModuleId } from '@/lib/auth/rbac-rules';
+import { buildSafeAttachmentResponseHeaders } from '@/lib/auth/live-event-guard';
 
 export async function GET(
   req: NextRequest,
@@ -48,14 +49,8 @@ export async function GET(
       if (matches && matches.length === 3) {
         const contentType = matches[1];
         const buffer = Buffer.from(matches[2], 'base64');
-        const disposition = action === 'inline' ? 'inline' : 'attachment';
-        const safeFileName = (att.fileName || 'attachment').replace(/["\\\r\n]/g, '_');
         return new NextResponse(buffer, {
-          headers: {
-            'Content-Type': contentType,
-            'Content-Disposition': `${disposition}; filename="${safeFileName}"`,
-            'Cache-Control': 'private, max-age=3600',
-          },
+          headers: buildSafeAttachmentResponseHeaders(contentType, att.fileName, action),
         });
       }
     }

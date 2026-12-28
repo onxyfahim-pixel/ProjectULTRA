@@ -1,12 +1,15 @@
 import { NextRequest } from 'next/server';
 import { erpStore } from '@/lib/db/store';
 import { requireAuth } from '@/lib/auth/server-auth';
+import { filterLiveEventForUser } from '@/lib/auth/live-event-guard';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   const auth = requireAuth(req);
   if (auth.errorResponse) return auth.errorResponse;
+  const subscriberUser = auth.user;
+  const subscriberJti = auth.jti;
   const encoder = new TextEncoder();
 
   let unsubscribe: (() => void) | null = null;
@@ -20,7 +23,9 @@ export async function GET(req: NextRequest) {
 
       unsubscribe = erpStore.subscribe((event) => {
         try {
-          const payload = `data: ${JSON.stringify(event)}\n\n`;
+          const safeEvent = filterLiveEventForUser(event, subscriberUser, subscriberJti);
+          if (!safeEvent) return;
+          const payload = `data: ${JSON.stringify(safeEvent)}\n\n`;
           controller.enqueue(encoder.encode(payload));
         } catch {
           // Stream might be closed

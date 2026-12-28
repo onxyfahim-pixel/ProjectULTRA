@@ -483,6 +483,27 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
       effectiveRatio <= 0.92 ? 'compact' : effectiveRatio >= 1.07 ? 'touch' : 'balanced';
 
     // 4. Functional Application Typography Family (sets CSS custom properties + Tailwind --font-sans + body)
+    // Lazy-load optional Google Fonts only when selected so initial boot stays ultra-fast
+    const OPTIONAL_FONT_URLS: Partial<Record<FontFamily, string>> = {
+      jakarta: 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap',
+      poppins: 'https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap',
+      roboto: 'https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap',
+      outfit: 'https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap',
+      dm_sans: 'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap',
+      space_grotesk: 'https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap',
+    };
+    const optFontUrl = OPTIONAL_FONT_URLS[cfg.fontFamily];
+    if (optFontUrl && typeof document !== 'undefined') {
+      const linkId = `erp-font-${cfg.fontFamily}`;
+      if (!document.getElementById(linkId)) {
+        const link = document.createElement('link');
+        link.id = linkId;
+        link.rel = 'stylesheet';
+        link.href = optFontUrl;
+        document.head.appendChild(link);
+      }
+    }
+
     const activeFontStack = FONT_FAMILY_STACKS[cfg.fontFamily] || FONT_FAMILY_STACKS.inter;
     root.style.setProperty('--erp-font-family', activeFontStack);
     root.style.setProperty('--font-sans', activeFontStack);

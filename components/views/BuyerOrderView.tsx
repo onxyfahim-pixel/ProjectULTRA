@@ -34,12 +34,15 @@ import {
   FileSpreadsheet,
   ClipboardCheck,
   Upload,
+  ChevronDown,
+  ChevronUp,
+  Paperclip,
 } from 'lucide-react';
 import { DataTable, ColumnDef, BatchAction } from '@/components/ui/DataTable';
 import { StatCard } from '@/components/ui/StatCard';
 import { StatusBadge } from '@/components/ui/Badge';
 import { ModuleHeader, ModuleViewMode } from '@/components/ui/ModuleHeader';
-import { BuyerOrder, BuyerProfile } from '@/lib/types/modules';
+import { BuyerOrder, BuyerProfile, StyleMasterRecord } from '@/lib/types/modules';
 import { MOCK_BUYER_ORDERS, MOCK_BUYER_PROFILES } from '@/lib/db/modules-mock-data';
 import { BuyerOrderDetailsPage } from '../modules/buyer-order/BuyerOrderDetailsPage';
 import { BuyerOrderAddPage } from '../modules/buyer-order/BuyerOrderAddPage';
@@ -50,6 +53,14 @@ import { ReceiveMaterialModal } from '../modules/inventory/ReceiveMaterialModal'
 import { BuyerOrderExportModal } from '../modules/buyer-order/BuyerOrderExportModal';
 import { BuyerOrderSingleExportModal } from '../modules/buyer-order/BuyerOrderSingleExportModal';
 import { BulkPoImportModal } from '../modules/buyer-order/BulkPoImportModal';
+import { StyleVaultManagerModal } from '../modules/buyer-order/StyleVaultManagerModal';
+import {
+  buildEffectiveStyleCatalog,
+  findStyleMasterForOrder,
+  groupOrdersByStyle,
+  normalizeStyleKey,
+  upsertStyleMasterFromOrder,
+} from '../modules/buyer-order/style-master-utils';
 import { InventoryItem, ReceiveRecord, InspectionRecord, CombinedPoItem } from '@/lib/types/erp';
 import { calculateAqlInspection } from '@/lib/aql';
 import { deriveSizeBreakdownFromOrders } from '../modules/inspection/inspection-size-utils';
@@ -74,6 +85,7 @@ export interface BuyerOrderViewProps {
 }
 
 const EMPTY_BUYER_PROFILES: BuyerProfile[] = [];
+const EMPTY_STYLE_MASTERS: StyleMasterRecord[] = [];
 
 type OrderSubView =
   | { type: 'none' }
@@ -118,6 +130,29 @@ export function BuyerOrderView({
     'erp_buyers_list',
     MOCK_BUYER_PROFILES,
     'erp_buyer_profiles_v1'
+  );
+  const [styleMasters, setStyleMasters] = useLiveModuleData<StyleMasterRecord[]>(
+    'style_master',
+    EMPTY_STYLE_MASTERS,
+    'erp_style_master_v1'
+  );
+  const [preselectedStyleForAdd, setPreselectedStyleForAdd] = useState<StyleMasterRecord | null>(null);
+  const [styleVaultModal, setStyleVaultModal] = useState<{
+    isOpen: boolean;
+    style: StyleMasterRecord | null;
+  }>({ isOpen: false, style: null });
+  const [styleSearch, setStyleSearch] = useState('');
+  const [styleBuyerFilter, setStyleBuyerFilter] = useState('ALL');
+  const [expandedStyleKeys, setExpandedStyleKeys] = useState<Record<string, boolean>>({});
+
+  const effectiveStyles = React.useMemo(
+    () => buildEffectiveStyleCatalog(styleMasters, orders),
+    [styleMasters, orders]
+  );
+
+  const styleGroups = React.useMemo(
+    () => groupOrdersByStyle(orders, effectiveStyles),
+    [orders, effectiveStyles]
   );
 
   const { user } = useErpAuth();
@@ -433,6 +468,115 @@ export function BuyerOrderView({
     showToast(`Successfully created purchase order ${newOrder.orderNumber}`);
   };
 
+  // Save updated Style Master Vault (Photo, Tech Pack, Measurement Sheet synced to all sibling POs)
+  const handleSaveStyleVault = (updatedStyle: StyleMasterRecord) => {
+    const key = normalizeStyleKey(updatedStyle.buyerName, updatedStyle.styleNumber);
+    const enriched: StyleMasterRecord = {
+      ...updatedStyle,
+      id: updatedStyle.id || key,
+      updatedBy: user?.name || updatedStyle.updatedBy || 'Merchandiser',
+      updatedAt: new Date().toISOString(),
+    };
+
+    const exists = styleMasters.some(
+      (s) => s.id === enriched.id || normalizeStyleKey(s.buyerName, s.styleNumber) === key
+    );
+    const nextStyles = exists
+      ? styleMasters.map((s) =>
+          s.id === enriched.id || normalizeStyleKey(s.buyerName, s.styleNumber) === key ? enriched : s
+        )
+      : [enriched, ...styleMasters];
+    setStyleMasters(nextStyles);
+
+    // Sync styleMasterId & shared photo onto child POs that don't have a custom override photo
+    const updatedOrders = orders.map((o) => {
+      if (normalizeStyleKey(o.buyerName, o.styleNumber) !== key) return o;
+      return {
+        ...o,
+        styleMasterId: enriched.id,
+        productImage: enriched.productImage || o.productImage,
+      };
+    });
+    setOrders(updatedOrders);
+    onUpdateOrders?.(updatedOrders);
+    if (orderSubView.type === 'details' && normalizeStyleKey(orderSubView.order.buyerName, orderSubView.order.styleNumber) === key) {
+      const refreshed = updatedOrders.find((o) => o.id === orderSubView.order.id);
+      if (refreshed) setOrderSubView({ type: 'details', order: refreshed });
+    }
+
+    showToast(`Updated Style Vault for ${enriched.styleNumber} (${enriched.attachments.length} shared docs synced)`);
+  };
+
+  // Create Single or Multi-PO Batch linked to Style Master
+  const handleCreateMultipleOrders = async (
+    newOrders: BuyerOrder[],
+    styleMasterUpdate?: StyleMasterRecord
+  ) => {
+    if (!newOrders || newOrders.length === 0) return;
+
+    if (styleMasterUpdate) {
+      const key = normalizeStyleKey(styleMasterUpdate.buyerName, styleMasterUpdate.styleNumber);
+      const exists = styleMasters.some(
+        (s) => s.id === styleMasterUpdate.id || normalizeStyleKey(s.buyerName, s.styleNumber) === key
+      );
+      const nextStyles = exists
+        ? styleMasters.map((s) =>
+            s.id === styleMasterUpdate.id || normalizeStyleKey(s.buyerName, s.styleNumber) === key
+              ? { ...styleMasterUpdate, updatedBy: user?.name || styleMasterUpdate.updatedBy }
+              : s
+          )
+        : [{ ...styleMasterUpdate, updatedBy: user?.name || styleMasterUpdate.updatedBy }, ...styleMasters];
+      setStyleMasters(nextStyles);
+    }
+
+    if (newOrders.length === 1) {
+      handleCreateOrder(newOrders[0], 'table');
+      setPreselectedStyleForAdd(null);
+      return;
+    }
+
+    const updatedOrders = [...newOrders, ...orders];
+    setOrders(updatedOrders);
+    ensureBuyerRegisteredFromOrder(newOrders[0]);
+
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('erp_zero_state');
+        localStorage.setItem('erp_buyer_orders_v1', JSON.stringify(updatedOrders));
+        localStorage.setItem('erp_buyer_orders', JSON.stringify(updatedOrders));
+        window.dispatchEvent(new CustomEvent('erp_buyer_orders_updated'));
+      }
+      const storedToken = typeof window !== 'undefined' ? localStorage.getItem('erp_token') : null;
+      await fetch('/api/buyer-orders', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
+        },
+        body: JSON.stringify({ orders: newOrders, duplicateMode: 'skip' }),
+      });
+    } catch {}
+
+    onUpdateOrders?.(updatedOrders);
+    for (const o of newOrders) {
+      trackEntityCreate('ORDER', o.id, o.orderNumber, o, {
+        userName: user?.name || o.merchandiserName || 'Merchandiser',
+        userRole: user?.role || 'MERCHANDISER',
+        userId: user?.id,
+        summary: `Created PO ${o.orderNumber} under Style ${o.styleNumber} (${o.orderQuantity.toLocaleString()} pcs)`,
+      });
+    }
+
+    setPreselectedStyleForAdd(null);
+    setOrderSubView({ type: 'none' });
+    setViewMode('styles');
+    const styleKey = normalizeStyleKey(newOrders[0].buyerName, newOrders[0].styleNumber);
+    if (styleKey) {
+      setExpandedStyleKeys((prev) => ({ ...prev, [styleKey]: true }));
+    }
+    showToast(`Created ${newOrders.length} POs linked to Style ${newOrders[0].styleNumber}`);
+  };
+
   // Bulk PO Import Handler (Excel / CSV / Copy-Paste)
   const handleBulkImportOrders = async (
     incomingOrders: BuyerOrder[],
@@ -454,7 +598,20 @@ export function BuyerOrderView({
     const newlyUpdated: BuyerOrder[] = [];
     let skippedCount = 0;
 
-    for (const inc of incomingOrders) {
+    let nextStylesAfterBulk = [...styleMasters];
+    for (const rawInc of incomingOrders) {
+      const matchedStyle = findStyleMasterForOrder(effectiveStyles, rawInc);
+      const styleKey = normalizeStyleKey(rawInc.buyerName, rawInc.styleNumber);
+      const inc: BuyerOrder = {
+        ...rawInc,
+        styleMasterId: matchedStyle?.id || rawInc.styleMasterId || styleKey || undefined,
+        productImage: rawInc.productImage || matchedStyle?.productImage,
+        smv: rawInc.smv ?? matchedStyle?.smv,
+        bomItems: rawInc.bomItems && rawInc.bomItems.length > 0 ? rawInc.bomItems : matchedStyle?.bomItems,
+      };
+      if (styleKey) {
+        nextStylesAfterBulk = upsertStyleMasterFromOrder(nextStylesAfterBulk, inc, user?.name || 'Bulk Import');
+      }
       const poKey = (inc.orderNumber || '').trim().toLowerCase();
       if (!poKey) continue;
       const existing = existingByPo.get(poKey);
@@ -490,6 +647,9 @@ export function BuyerOrderView({
     ];
 
     setOrders(finalOrders);
+    if (nextStylesAfterBulk.length > 0) {
+      setStyleMasters(nextStylesAfterBulk);
+    }
 
     // Auto-register any new Buyer Profiles found in the imported POs
     const seenBuyers = new Set<string>();
@@ -1385,6 +1545,7 @@ export function BuyerOrderView({
           customTabs={[
             { id: 'summary', label: 'Summary' },
             { id: 'list', label: 'Order List', count: orders.length },
+            { id: 'styles', label: 'By Style', count: styleGroups.length },
             { id: 'buyer', label: 'Buyer List', count: buyers.length },
           ]}
           actions={
@@ -1410,6 +1571,14 @@ export function BuyerOrderView({
       {orderSubView.type === 'details' ? (
         <BuyerOrderDetailsPage
           order={orderSubView.order}
+          styleMaster={findStyleMasterForOrder(effectiveStyles, orderSubView.order)}
+          siblingOrders={orders.filter(
+            (o) =>
+              normalizeStyleKey(o.buyerName, o.styleNumber) ===
+              normalizeStyleKey(orderSubView.order.buyerName, orderSubView.order.styleNumber)
+          )}
+          onSelectOrder={(ord) => setOrderSubView({ type: 'details', order: ord })}
+          onManageStyleVault={(style) => setStyleVaultModal({ isOpen: true, style })}
           onBack={() => setOrderSubView({ type: 'none' })}
           onEdit={(ord) => setOrderSubView({ type: 'edit', order: ord })}
           onDuplicate={(ord) => {
@@ -1434,10 +1603,17 @@ export function BuyerOrderView({
         <BuyerOrderAddPage
           buyerNames={buyers.map((b) => b.name)}
           buyers={buyers}
+          existingStyles={effectiveStyles}
+          preselectedStyle={preselectedStyleForAdd}
           onSave={(newOrder) => {
             handleCreateOrder(newOrder, 'table');
+            setPreselectedStyleForAdd(null);
           }}
-          onCancel={() => setOrderSubView({ type: 'none' })}
+          onSaveMultiple={handleCreateMultipleOrders}
+          onCancel={() => {
+            setPreselectedStyleForAdd(null);
+            setOrderSubView({ type: 'none' });
+          }}
           showToast={showToast}
         />
       ) : orderSubView.type === 'edit' ? (
@@ -1738,6 +1914,245 @@ export function BuyerOrderView({
                     : []),
                 ]}
               />
+            </div>
+          )}
+
+          {/* TAB: BY STYLE (GROUPED STYLE VAULT + MULTI-PO TREE) */}
+          {viewMode === 'styles' && (
+            <div className="space-y-4 animate-in fade-in duration-200">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+                <div className="flex flex-wrap items-center gap-2 flex-1">
+                  <div className="relative w-full sm:flex-1 sm:min-w-[220px] sm:max-w-sm">
+                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder="Search style #, description, buyer, or PO #..."
+                      value={styleSearch}
+                      onChange={(e) => setStyleSearch(e.target.value)}
+                      className="w-full pl-9 pr-3 py-2 sm:py-1.5 text-xs rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                  <select
+                    value={styleBuyerFilter}
+                    onChange={(e) => setStyleBuyerFilter(e.target.value)}
+                    className="px-3 py-2 sm:py-1.5 text-xs font-semibold rounded-xl bg-slate-50 border border-slate-200 text-slate-700"
+                  >
+                    <option value="ALL">All Buyers</option>
+                    {Array.from(new Set(styleGroups.map((g) => g.styleMaster.buyerName))).sort().map((b) => (
+                      <option key={b} value={b}>
+                        {b}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {canCreate && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreselectedStyleForAdd(null);
+                      setOrderSubView({ type: 'add' });
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer shrink-0"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>New Style / Multi-PO</span>
+                  </button>
+                )}
+              </div>
+
+              {(() => {
+                const q = styleSearch.trim().toLowerCase();
+                const visibleGroups = styleGroups.filter((g) => {
+                  if (styleBuyerFilter !== 'ALL' && g.styleMaster.buyerName !== styleBuyerFilter) return false;
+                  if (q) {
+                    const hay = `${g.styleMaster.styleNumber} ${g.styleMaster.styleDescription} ${g.styleMaster.buyerName} ${g.orders.map((o) => o.orderNumber).join(' ')}`.toLowerCase();
+                    if (!hay.includes(q)) return false;
+                  }
+                  return true;
+                });
+
+                if (visibleGroups.length === 0) {
+                  return (
+                    <div className="p-10 rounded-2xl bg-white dark:bg-slate-900 border border-dashed border-slate-200 text-center text-xs text-slate-500">
+                      No styles match your filter.
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="space-y-3.5">
+                    {visibleGroups.map((group) => {
+                      const isExpanded = expandedStyleKeys[group.key] ?? group.poCount > 1;
+                      const st = group.styleMaster;
+                      return (
+                        <div
+                          key={group.key}
+                          className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden"
+                        >
+                          {/* Style Master Header Card */}
+                          <div className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                            <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                              <div className="w-14 h-16 rounded-xl border border-slate-200 bg-slate-50 overflow-hidden shrink-0 flex items-center justify-center">
+                                {st.productImage ? (
+                                  <img src={st.productImage} alt={st.styleNumber} className="w-full h-full object-cover" />
+                                ) : (
+                                  <Package className="w-5 h-5 text-slate-400" />
+                                )}
+                              </div>
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="font-mono text-sm font-black text-slate-900 dark:text-white">
+                                    {st.styleNumber}
+                                  </span>
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                    {group.poCount} {group.poCount === 1 ? 'PO' : 'POs'}
+                                  </span>
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                                    {st.buyerName}
+                                  </span>
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                    <Paperclip className="w-3 h-3" />
+                                    {group.sharedDocsCount} Shared Doc{group.sharedDocsCount === 1 ? '' : 's'}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-slate-600 dark:text-slate-300 truncate">
+                                  {st.styleDescription || 'Garment Production Style'}
+                                </p>
+                                <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 pt-0.5">
+                                  <span>
+                                    Total Qty: <strong className="font-mono text-slate-800 dark:text-slate-200">{group.totalOrderQty.toLocaleString()} pcs</strong>
+                                  </span>
+                                  <span>
+                                    Total Value: <strong className="font-mono text-emerald-700">${group.totalFobValueUsd.toLocaleString()}</strong>
+                                  </span>
+                                  <span>
+                                    Earliest CRD: <strong className="font-mono text-slate-800 dark:text-slate-200">{group.earliestShipDate}</strong>
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              {(canCreate || canEdit) && (
+                                <button
+                                  type="button"
+                                  onClick={() => setStyleVaultModal({ isOpen: true, style: st })}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold cursor-pointer"
+                                >
+                                  <Paperclip className="w-3.5 h-3.5" />
+                                  <span>Style Docs ({group.sharedDocsCount})</span>
+                                </button>
+                              )}
+                              {canCreate && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPreselectedStyleForAdd(st);
+                                    setOrderSubView({ type: 'add' });
+                                  }}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+                                >
+                                  <Plus className="w-3.5 h-3.5" />
+                                  <span>Add PO</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedStyleKeys((prev) => ({ ...prev, [group.key]: !isExpanded }))
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer"
+                              >
+                                <span>{isExpanded ? 'Hide POs' : `Show ${group.poCount} POs`}</span>
+                                {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Child POs List */}
+                          {isExpanded && (
+                            <div className="border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/30 overflow-x-auto">
+                              <table className="w-full text-left border-collapse text-xs">
+                                <thead className="text-[10px] uppercase tracking-wider text-slate-400 border-b border-slate-200/80">
+                                  <tr>
+                                    <th className="px-4 py-2 font-bold">PO Number</th>
+                                    <th className="px-3 py-2 font-bold text-right">Order Qty</th>
+                                    <th className="px-3 py-2 font-bold text-right">FOB / Value</th>
+                                    <th className="px-3 py-2 font-bold">Cut Start / CRD</th>
+                                    <th className="px-3 py-2 font-bold text-center">Status</th>
+                                    <th className="px-4 py-2 font-bold text-right">Actions</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                                  {group.orders.map((ord) => (
+                                    <tr key={ord.id} className="hover:bg-white dark:hover:bg-slate-900 transition-colors">
+                                      <td className="px-4 py-2.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => setOrderSubView({ type: 'details', order: ord })}
+                                          className="font-mono font-bold text-blue-700 hover:underline cursor-pointer"
+                                        >
+                                          {ord.orderNumber}
+                                        </button>
+                                      </td>
+                                      <td className="px-3 py-2.5 text-right font-mono font-semibold text-slate-800 dark:text-slate-200">
+                                        {ord.orderQuantity.toLocaleString()} pcs
+                                      </td>
+                                      <td className="px-3 py-2.5 text-right font-mono">
+                                        <span className="font-bold text-emerald-700">${(ord.orderQuantity * ord.fobPrice).toLocaleString()}</span>
+                                        <span className="text-[10px] text-slate-400 ml-1">@${ord.fobPrice.toFixed(2)}</span>
+                                      </td>
+                                      <td className="px-3 py-2.5 font-mono text-[11px] text-slate-500">
+                                        {ord.cuttingStartDate || '—'} &rarr; <strong className="text-slate-800 dark:text-slate-200">{ord.shipDate || '—'}</strong>
+                                      </td>
+                                      <td className="px-3 py-2.5 text-center">
+                                        <StatusBadge status={ord.status} />
+                                      </td>
+                                      <td className="px-4 py-2.5 text-right">
+                                        <div className="inline-flex items-center gap-1">
+                                          <button
+                                            type="button"
+                                            onClick={() => setOrderSubView({ type: 'details', order: ord })}
+                                            className="p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 cursor-pointer"
+                                            title="View PO Details"
+                                          >
+                                            <Eye className="w-3.5 h-3.5" />
+                                          </button>
+                                          {canEdit && (
+                                            <button
+                                              type="button"
+                                              onClick={() => setOrderSubView({ type: 'edit', order: ord })}
+                                              className="p-1.5 rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-100 cursor-pointer"
+                                              title="Edit PO"
+                                            >
+                                              <Edit className="w-3.5 h-3.5" />
+                                            </button>
+                                          )}
+                                          {canStartInspection && !isOrderFinalAuditPassedOrShipped(ord) && (
+                                            <button
+                                              type="button"
+                                              onClick={() => handleLaunchInspectionForOrders([ord])}
+                                              className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100 cursor-pointer"
+                                              title="Start QC Inspection"
+                                            >
+                                              <ClipboardCheck className="w-3.5 h-3.5" />
+                                            </button>
+                                          )}
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
             </div>
           )}
 
@@ -2124,6 +2539,35 @@ export function BuyerOrderView({
           preSelectedStyleNumber={orderForReceiveModal?.styleNumber}
         />
       )}
+
+      {/* SHARED STYLE VAULT MANAGER MODAL (Photo, Tech Pack, Measurement Sheet synced across all POs) */}
+      <StyleVaultManagerModal
+        isOpen={styleVaultModal.isOpen}
+        styleMaster={styleVaultModal.style}
+        linkedPoCount={
+          styleVaultModal.style
+            ? orders.filter(
+                (o) =>
+                  normalizeStyleKey(o.buyerName, o.styleNumber) ===
+                  normalizeStyleKey(styleVaultModal.style!.buyerName, styleVaultModal.style!.styleNumber)
+              ).length
+            : 0
+        }
+        linkedPoNumbers={
+          styleVaultModal.style
+            ? orders
+                .filter(
+                  (o) =>
+                    normalizeStyleKey(o.buyerName, o.styleNumber) ===
+                    normalizeStyleKey(styleVaultModal.style!.buyerName, styleVaultModal.style!.styleNumber)
+                )
+                .map((o) => o.orderNumber)
+            : []
+        }
+        onClose={() => setStyleVaultModal({ isOpen: false, style: null })}
+        onSave={handleSaveStyleVault}
+        showToast={showToast}
+      />
 
       {/* BULK PO IMPORT MODAL: Excel / CSV Upload & Clipboard Copy-Paste */}
       {isBulkImportOpen && (

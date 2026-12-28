@@ -172,6 +172,7 @@ export const MODULE_KEY_META: Record<string, { entity: string; moduleName: strin
   cloud_integration: { entity: 'CloudIntegration', moduleName: 'Cloud Integration' },
   erp_users_list: { entity: 'UserManagement', moduleName: 'Users & RBAC' },
   erp_roles_matrix: { entity: 'RBAC', moduleName: 'Users & RBAC' },
+  style_master: { entity: 'StyleMaster', moduleName: 'Style Master Vault' },
 };
 
 export function normalizeEntityName(entity?: string): string {

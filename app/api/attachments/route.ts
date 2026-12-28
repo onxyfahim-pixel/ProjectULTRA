@@ -4,6 +4,7 @@ import { mysqlManager } from '@/lib/db/mysql-client';
 import { requireAuth, hasModulePermissionForUser } from '@/lib/auth/server-auth';
 import { isAdminRole } from '@/lib/auth/jwt';
 import { ALL_MODULE_IDS, resolveRbacModuleId } from '@/lib/auth/rbac-rules';
+import { validateAttachmentUploadPayload } from '@/lib/auth/live-event-guard';
 
 const PUBLIC_BRANDING_ENTITIES = new Set(['COMPANY_LOGO', 'BRAND_LOGO', 'USER_PROFILE', 'PDF_HEADER']);
 
@@ -88,6 +89,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { success: false, error: 'fileName and fileData are required for attachment upload.' },
         { status: 400 }
+      );
+    }
+
+    const payloadCheck = validateAttachmentUploadPayload(att.fileData);
+    if (!payloadCheck.valid) {
+      return NextResponse.json(
+        { success: false, error: payloadCheck.error || 'Invalid attachment payload.' },
+        { status: 413 }
       );
     }
 

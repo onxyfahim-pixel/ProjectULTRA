@@ -10,7 +10,7 @@ export async function POST(req: NextRequest) {
     if (auth.errorResponse) return auth.errorResponse;
     const body = await req.json();
 
-    if (!body || (!body.inventory && !body.inspections && !body.modulesData)) {
+    if (!body || (!body.inventory && !body.inspections && !body.modulesData && !body.attachments)) {
       return NextResponse.json(
         { success: false, error: 'Invalid backup file: Missing ERP entities.' },
         { status: 400 }
@@ -23,27 +23,31 @@ export async function POST(req: NextRequest) {
     const productionRecords = Array.isArray(body.productionRecords) ? body.productionRecords : [];
     const buyerOrders = Array.isArray(body.buyerOrders) ? body.buyerOrders : [];
     const auditLogs = Array.isArray(body.auditLogs) ? body.auditLogs : [];
+    const rawAttachments = Array.isArray(body.attachments) ? body.attachments : [];
     const modulesData = body.modulesData && typeof body.modulesData === 'object' ? { ...body.modulesData } : {};
 
     if (buyerOrders.length > 0) modulesData.buyer_orders = buyerOrders;
     if (productionRecords.length > 0) modulesData.production_records = productionRecords;
 
-    // 1. Save to local central storage
+    const diskPreparedAttachments = erpStore.prepareRestoredAttachmentsForDisk(rawAttachments);
+
+    // 1. Save to local central storage (with disk-offloaded attachment files hydrated into data/uploads/)
     CentralStorageManager.saveCentralData({
       version: 2,
       lastSavedAt: new Date().toISOString(),
-      hostSystem: 'Garments QMS ERP Host Center (Restored)',
+      hostSystem: 'Garments ERP Host Center (Restored)',
       inventory,
       inspections,
       productionOrders,
       auditLogs,
       modulesData,
+      attachments: diskPreparedAttachments,
     });
 
     // 2. Reload erpStore cache
     erpStore.loadFromDisk();
 
-    // 3. Sync to MySQL if active
+    // 3. Sync to MySQL if active (persist full raw base64 payloads into MySQL attachments table)
     if (erpStore.isMysqlActive()) {
       for (const item of inventory) {
         await mysqlManager.upsertInventoryItem(item);
@@ -57,6 +61,9 @@ export async function POST(req: NextRequest) {
       for (const bo of buyerOrders) {
         await mysqlManager.upsertBuyerOrder(bo);
       }
+      for (const att of rawAttachments) {
+        await mysqlManager.upsertAttachment(att);
+      }
       for (const [key, data] of Object.entries(modulesData)) {
         await mysqlManager.saveModuleData(key, data);
       }
@@ -69,7 +76,7 @@ export async function POST(req: NextRequest) {
       entityId: 'backup_restore',
       performedBy: auth.user.name,
       userRole: auth.user.role,
-      details: `Restored ${inventory.length} inventory items, ${inspections.length} inspections, and ${Object.keys(modulesData).length} modules.`,
+      details: `Restored ${inventory.length} inventory items, ${inspections.length} inspections, ${buyerOrders.length} orders, ${rawAttachments.length} attachments, and ${Object.keys(modulesData).length} modules.`,
     });
 
     return NextResponse.json({
@@ -77,6 +84,8 @@ export async function POST(req: NextRequest) {
       message: 'Database backup successfully restored!',
       restoredInventoryCount: inventory.length,
       restoredInspectionsCount: inspections.length,
+      restoredOrdersCount: buyerOrders.length,
+      restoredAttachmentsCount: rawAttachments.length,
       restoredModulesCount: Object.keys(modulesData).length,
     });
   } catch (err: any) {

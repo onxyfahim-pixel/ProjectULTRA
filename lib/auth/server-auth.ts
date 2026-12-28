@@ -25,11 +25,30 @@ export {
 };
 
 export function extractClientIp(req: NextRequest): string {
-  return (
-    req.headers.get('x-forwarded-for') ||
-    req.headers.get('x-real-ip') ||
-    '127.0.0.1'
+  // 1. Authoritative raw TCP socket IP stamped by server.ts (LAN / PC Host mode)
+  const verifiedSocketIp = req.headers.get('x-erp-verified-socket-ip')?.trim();
+  if (verifiedSocketIp) {
+    return verifiedSocketIp;
+  }
+
+  // 2. Only trust proxy forwarding headers on verified serverless/reverse-proxy platforms
+  const trustProxy = Boolean(
+    process.env.TRUST_PROXY === 'true' ||
+      process.env.VERCEL ||
+      process.env.NETLIFY ||
+      process.env.AWS_LAMBDA_FUNCTION_NAME
   );
+  if (trustProxy) {
+    return (
+      req.headers.get('x-vercel-forwarded-for') ||
+      req.headers.get('x-nf-client-connection-ip') ||
+      req.headers.get('x-forwarded-for') ||
+      req.headers.get('x-real-ip') ||
+      '127.0.0.1'
+    );
+  }
+
+  return '127.0.0.1';
 }
 
 export function getVerifiedRequesterDetailed(req: NextRequest): VerifiedTokenResult | null {

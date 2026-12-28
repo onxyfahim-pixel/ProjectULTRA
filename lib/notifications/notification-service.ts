@@ -1,3 +1,10 @@
+import {
+  MetaMessageMode,
+  shouldDispatchWhatsAppSeverity,
+  WhatsAppProvider,
+  WhatsAppSeverityFilter,
+} from './whatsapp-provider';
+
 export type AlertSeverity = 'urgent' | 'warning' | 'info' | 'success';
 
 export interface ModuleAlertDefinition {
@@ -49,6 +56,23 @@ export interface NotificationConfig {
   smtpHost: string;
   webhookUrl: string;
   webhookChannel: string;
+  // WhatsApp Real-Time Alerts (Meta Cloud API, CallMeBot, Twilio, or Custom Gateway)
+  whatsappEnabled: boolean;
+  whatsappProvider: WhatsAppProvider;
+  whatsappRecipients: string;
+  whatsappSeverityFilter: WhatsAppSeverityFilter;
+  whatsappMetaPhoneNumberId: string;
+  whatsappMetaAccessToken: string;
+  whatsappMetaMessageMode: MetaMessageMode;
+  whatsappMetaTemplateName: string;
+  whatsappMetaTemplateLanguage: string;
+  whatsappMetaTemplateIncludeParams: boolean;
+  whatsappCallmebotApiKey: string;
+  whatsappTwilioAccountSid: string;
+  whatsappTwilioAuthToken: string;
+  whatsappTwilioFromNumber: string;
+  whatsappCustomGatewayUrl: string;
+  whatsappCustomGatewayToken: string;
   // Threshold values
   dhuThresholdPercent: number; // default: 3.0%
   nearbyCrdDays: number; // default: 10 days
@@ -323,6 +347,22 @@ export function buildDefaultNotificationConfig(): NotificationConfig {
     smtpHost: '',
     webhookUrl: '',
     webhookChannel: '',
+    whatsappEnabled: false,
+    whatsappProvider: 'meta_cloud',
+    whatsappRecipients: '',
+    whatsappSeverityFilter: 'warning_and_urgent',
+    whatsappMetaPhoneNumberId: '',
+    whatsappMetaAccessToken: '',
+    whatsappMetaMessageMode: 'text',
+    whatsappMetaTemplateName: 'hello_world',
+    whatsappMetaTemplateLanguage: 'en_US',
+    whatsappMetaTemplateIncludeParams: false,
+    whatsappCallmebotApiKey: '',
+    whatsappTwilioAccountSid: '',
+    whatsappTwilioAuthToken: '',
+    whatsappTwilioFromNumber: '',
+    whatsappCustomGatewayUrl: '',
+    whatsappCustomGatewayToken: '',
     dhuThresholdPercent: 3.0,
     nearbyCrdDays: 10,
     targetDeficitPercent: 15,
@@ -400,6 +440,8 @@ function getAuthHeaders(): Record<string, string> {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 }
+
+let sharedAudioCtx: AudioContext | null = null;
 
 // Browser-safe, Multi-PC Server-Synced Central Notification Manager
 export class NotificationService {
@@ -561,16 +603,21 @@ export class NotificationService {
     if (!('AudioContext' in window || 'webkitAudioContext' in window)) return;
     try {
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      const ctx = new AudioCtx();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
+      if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+        sharedAudioCtx = new AudioCtx();
+      }
+      if (sharedAudioCtx.state === 'suspended') {
+        sharedAudioCtx.resume().catch(() => {});
+      }
+      const osc = sharedAudioCtx.createOscillator();
+      const gain = sharedAudioCtx.createGain();
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(sharedAudioCtx.destination);
       osc.frequency.value = severity === 'urgent' ? 987.77 : severity === 'warning' ? 783.99 : 659.25;
-      gain.gain.setValueAtTime(0.07, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
+      gain.gain.setValueAtTime(0.07, sharedAudioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, sharedAudioCtx.currentTime + 0.22);
       osc.start();
-      osc.stop(ctx.currentTime + 0.22);
+      osc.stop(sharedAudioCtx.currentTime + 0.22);
     } catch {}
   }
 
@@ -731,12 +778,10 @@ export class NotificationService {
       this.playChime(sev);
     }
 
-    // Live Slack / Teams / Discord Webhook dispatch (if configured and enabled)
+    // Live Slack / Teams / Discord Webhook dispatch (server reads Super Admin webhookUrl from notification_config)
     if (
       !payload.skipWebhook &&
       cfg.webhookEnabled &&
-      cfg.webhookUrl &&
-      /^https?:\/\//i.test(cfg.webhookUrl.trim()) &&
       !isWithinQuietHours(cfg) &&
       typeof window !== 'undefined'
     ) {
@@ -744,8 +789,26 @@ export class NotificationService {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({
-          webhookUrl: cfg.webhookUrl.trim(),
-          channel: cfg.webhookChannel,
+          title: newAlert.title,
+          message: newAlert.message,
+          module: newAlert.module,
+          severity: newAlert.severity,
+        }),
+      }).catch(() => {});
+    }
+
+    // Live WhatsApp dispatch (server reads Super Admin WhatsApp credentials & recipients from notification_config)
+    if (
+      !payload.skipWebhook &&
+      cfg.whatsappEnabled &&
+      shouldDispatchWhatsAppSeverity(sev, cfg.whatsappSeverityFilter || 'warning_and_urgent') &&
+      !isWithinQuietHours(cfg) &&
+      typeof window !== 'undefined'
+    ) {
+      fetch('/api/notifications/whatsapp', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
           title: newAlert.title,
           message: newAlert.message,
           module: newAlert.module,
@@ -782,16 +845,18 @@ export class NotificationService {
       for (const order of sources.buyerOrders) {
         const status = String(order.status || '').toUpperCase();
         if (['SHIPPED', 'COMPLETED', 'CANCELLED', 'FINAL_AUDIT_PASS'].includes(status)) continue;
-        const crdStr = order.crdDate || order.shipmentDate || order.deliveryDate;
+        const crdStr = order.shipDate || order.crdDate || order.shipmentDate || order.deliveryDate;
         if (!crdStr) continue;
         const crdTime = Date.parse(crdStr);
         if (Number.isNaN(crdTime)) continue;
         const daysLeft = Math.ceil((crdTime - now.getTime()) / (1000 * 60 * 60 * 24));
         if (daysLeft >= 0 && daysLeft <= maxDays) {
+          const orderRef = order.orderNumber || order.poNumber || order.styleNumber || order.id;
+          const styleRef = order.styleNumber || order.styleNo || '';
           const res = this.triggerAlert({
             alertTypeId: 'nearby_crd_order',
-            title: `Nearby CRD (${daysLeft}d left) — ${order.poNumber || order.styleNo || order.id}`,
-            message: `${order.buyerName || 'Buyer'} style ${order.styleNo || ''} has CRD on ${crdStr} (${daysLeft === 0 ? 'due today' : `${daysLeft} days remaining`}).`,
+            title: `Nearby CRD (${daysLeft}d left) — ${orderRef}`,
+            message: `${order.buyerName || 'Buyer'} ${styleRef ? `style ${styleRef} ` : ''}has CRD on ${crdStr} (${daysLeft === 0 ? 'due today' : `${daysLeft} days remaining`}).`,
             module: 'buyer_order',
             severity: daysLeft <= 3 ? 'urgent' : 'warning',
             linkId: order.id,
@@ -806,16 +871,38 @@ export class NotificationService {
 
     // 2. Low Stock Inventory
     if (Array.isArray(sources.inventory)) {
+      const DEFAULT_LOW_STOCK_QTY = 500;
       for (const item of sources.inventory) {
-        const qty = Number(item.currentStock ?? item.quantity ?? 0);
+        const qty = Number(item.quantityMeters ?? item.currentStock ?? item.quantity ?? 0);
         const min = Number(item.minStockLevel ?? item.reorderLevel ?? 0);
-        if (min > 0 && qty <= min) {
+        const status = String(item.status || '').toUpperCase();
+        const rollCount = Number(item.rollCount ?? 999);
+        const belowDefaultFloor = min <= 0 && qty <= DEFAULT_LOW_STOCK_QTY;
+        const isLow =
+          (min > 0 && qty <= min) ||
+          belowDefaultFloor ||
+          status.includes('LOW') ||
+          status.includes('OUT') ||
+          qty <= 0 ||
+          (rollCount > 0 && rollCount <= 1);
+        if (isLow) {
+          const itemLabel = item.fabricType || item.itemName || item.name || item.sku || item.itemCode || item.id;
+          const reason =
+            qty <= 0
+              ? 'out of stock (0 remaining)'
+              : min > 0 && qty <= min
+                ? `at or below safety threshold (${min} ${item.unit || 'units'})`
+                : status.includes('LOW') || status.includes('OUT')
+                  ? `flagged as ${status}`
+                  : belowDefaultFloor
+                    ? `below default reorder threshold (${DEFAULT_LOW_STOCK_QTY} ${item.unit || 'units'})`
+                    : `down to ${rollCount} roll remaining`;
           const res = this.triggerAlert({
             alertTypeId: 'low_stock_warning',
-            title: `Low Stock Warning — ${item.itemName || item.name || item.itemCode || item.id}`,
-            message: `Current stock (${qty} ${item.unit || 'units'}) is at or below safety threshold (${min} ${item.unit || 'units'}).`,
+            title: `Low Stock Warning — ${itemLabel}`,
+            message: `Current stock (${qty} ${item.unit || 'units'}) is ${reason}.`,
             module: 'inventory',
-            severity: qty <= 0 ? 'urgent' : 'warning',
+            severity: qty <= 0 || status.includes('OUT') ? 'urgent' : 'warning',
             linkId: item.id,
             dedupeKey: `scan:low_stock:${item.id}:${todayKey}`,
             silent: true,
@@ -855,16 +942,18 @@ export class NotificationService {
     // 4. Overdue / Due-Soon Equipment Calibrations
     if (Array.isArray(sources.calibrations)) {
       for (const cal of sources.calibrations) {
-        const nextDue = cal.nextCalibrationDate || cal.dueDate;
+        const nextDue = cal.nextDueDate || cal.nextCalibrationDate || cal.dueDate;
         if (!nextDue) continue;
         const dueMs = Date.parse(nextDue);
         if (Number.isNaN(dueMs)) continue;
         const daysLeft = Math.ceil((dueMs - now.getTime()) / (1000 * 60 * 60 * 24));
         if (daysLeft <= 7) {
+          const calName = cal.deviceName || cal.equipmentName || cal.instrumentName || cal.id;
+          const calTag = cal.deviceTag || cal.equipmentId || cal.serialNumber || '';
           const res = this.triggerAlert({
             alertTypeId: 'calibration_overdue',
-            title: `${daysLeft < 0 ? 'Calibration Overdue' : 'Calibration Due Soon'} — ${cal.equipmentName || cal.instrumentName || cal.id}`,
-            message: `Instrument ${cal.equipmentId || cal.serialNumber || ''} ISO 17025 calibration ${daysLeft < 0 ? `is overdue by ${Math.abs(daysLeft)} day(s)` : `is due in ${daysLeft} day(s)`} (${nextDue}).`,
+            title: `${daysLeft < 0 ? 'Calibration Overdue' : 'Calibration Due Soon'} — ${calName}`,
+            message: `Instrument ${calTag} ISO 17025 calibration ${daysLeft < 0 ? `is overdue by ${Math.abs(daysLeft)} day(s)` : `is due in ${daysLeft} day(s)`} (${nextDue}).`,
             module: 'calibration',
             severity: daysLeft < 0 ? 'urgent' : 'warning',
             linkId: cal.id,

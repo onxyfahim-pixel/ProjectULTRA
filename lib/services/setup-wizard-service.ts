@@ -48,6 +48,8 @@ export interface SetupGeneralPayload {
   erpName?: string;
   erpTagline?: string;
   erpLogoUrl?: string;
+  loginBgLightUrl?: string;
+  loginBgDarkUrl?: string;
   companyLegalName?: string;
   tradeName?: string;
   companyDescription?: string;
@@ -126,19 +128,24 @@ export async function getSetupStatus() {
   const sysSettings = erpStore.getModuleData<Record<string, any> | null>('system_settings', null);
   const appearanceDefaults = erpStore.getModuleData<Record<string, any> | null>(APPEARANCE_MODULE_KEY, null);
 
+  const configuredCompanyName =
+    (typeof sysSettings?.companyLegalName === 'string' && sysSettings.companyLegalName.trim()) ||
+    (typeof sysSettings?.tradeName === 'string' && sysSettings.tradeName.trim()) ||
+    null;
+
   return {
     success: true,
     setupCompleted: Boolean(state?.setupCompleted),
     mode: state?.mode || null,
     completedAt: state?.completedAt || null,
-    companyName:
-      state?.companyName ||
-      sysSettings?.companyLegalName ||
-      sysSettings?.tradeName ||
-      null,
-    erpName: sysSettings?.erpName || null,
-    erpTagline: sysSettings?.erpTagline || null,
-    erpLogoUrl: sysSettings?.erpLogoUrl || null,
+    companyName: configuredCompanyName || state?.companyName || null,
+    erpName: (typeof sysSettings?.erpName === 'string' && sysSettings.erpName.trim()) || null,
+    erpTagline: (typeof sysSettings?.erpTagline === 'string' && sysSettings.erpTagline.trim()) || null,
+    erpLogoUrl: (typeof sysSettings?.erpLogoUrl === 'string' && sysSettings.erpLogoUrl.trim()) || null,
+    loginBgLightUrl:
+      (typeof sysSettings?.loginBgLightUrl === 'string' && sysSettings.loginBgLightUrl.trim()) || null,
+    loginBgDarkUrl:
+      (typeof sysSettings?.loginBgDarkUrl === 'string' && sysSettings.loginBgDarkUrl.trim()) || null,
     appearanceDefaults: appearanceDefaults || null,
     isZeroState: erpStore.isZeroState(),
     isMysqlConnected: erpStore.isMysqlActive(),

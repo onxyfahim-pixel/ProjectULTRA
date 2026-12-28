@@ -1023,6 +1023,7 @@ export function InspectionsView({
         module: 'inspections',
         severity: 'urgent',
         linkId: reconciledData.id,
+        dedupeKey: `aql_fail:${reconciledData.id}:${statusUpper}`,
       });
     }
 

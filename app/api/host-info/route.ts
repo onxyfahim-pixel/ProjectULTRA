@@ -2,11 +2,21 @@ import { NextRequest, NextResponse } from 'next/server';
 import os from 'os';
 import { erpStore } from '@/lib/db/store';
 import { mysqlManager } from '@/lib/db/mysql-client';
-import { requireAuth } from '@/lib/auth/server-auth';
+import { requireAuth, hasModulePermissionForUser } from '@/lib/auth/server-auth';
 
 export async function GET(req: NextRequest) {
   const auth = requireAuth(req);
   if (auth.errorResponse) return auth.errorResponse;
+  const canViewSystemSettings = hasModulePermissionForUser(auth.user, 'settings', 'view');
+  if (!canViewSystemSettings) {
+    const isMysql = erpStore.isMysqlActive();
+    return NextResponse.json({
+      success: true,
+      databaseEngine: isMysql ? 'MySQL Server 8.0+ (Host Database)' : 'Local JSON File (Offline Fallback)',
+      isMysqlConnected: isMysql,
+      restricted: true,
+    });
+  }
   const startTime = Date.now();
   const interfaces = os.networkInterfaces();
   const lanIps: string[] = [];

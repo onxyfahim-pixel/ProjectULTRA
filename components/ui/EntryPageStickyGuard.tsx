@@ -41,6 +41,25 @@ export function EntryPageStickyGuard({
   const isDirtyRef = useRef(false);
   isDirtyRef.current = isDirty;
 
+  const handleGuardedExit = useCallback(async () => {
+    if (!onSafeExit) return;
+    if (!isDirtyRef.current) {
+      onSafeExit();
+      return;
+    }
+    const confirmed = await confirmAction({
+      title: 'Discard Unsaved Changes?',
+      message: 'You have unsaved edits on this form. Are you sure you want to leave without saving?',
+      confirmLabel: 'Discard & Leave',
+      cancelLabel: 'Keep Editing',
+      tone: 'danger',
+    });
+    if (confirmed) {
+      setIsDirty(false);
+      onSafeExit();
+    }
+  }, [onSafeExit, confirmAction]);
+
   // Track any user edit inside the entry form automatically
   useEffect(() => {
     const el = containerRef.current;
@@ -62,16 +81,49 @@ export function EntryPageStickyGuard({
       setIsDirty(false);
     };
 
+    // Intercept in-page Back / Cancel / Return buttons inside Entry Pages when dirty
+    const handleCaptureClick = (e: MouseEvent) => {
+      if (!isDirtyRef.current || !onSafeExit) return;
+      const target = e.target as HTMLElement | null;
+      const btn = target?.closest('button') as HTMLButtonElement | null;
+      if (!btn || btn.disabled) return;
+      if (btn.hasAttribute('data-sticky-guard-btn')) return;
+      // Ignore buttons inside open modals / popups
+      if (btn.closest('[role="dialog"], [aria-modal="true"], .fixed.inset-0')) return;
+
+      const text = (btn.textContent || '').trim();
+      const titleOrAria = `${btn.getAttribute('title') || ''} ${btn.getAttribute('aria-label') || ''}`.trim();
+      const isExcluded = /\b(remove|delete|clear|filter|reset|photo|image|row|item|modal)\b/i.test(
+        `${text} ${titleOrAria}`
+      );
+      if (isExcluded) return;
+
+      const isExitText = /^(back|cancel|go back|return|discard)$/i.test(text);
+      const isExitMeta = !text && /\b(back|return|cancel)\b/i.test(titleOrAria);
+      const isIconBack =
+        Boolean(btn.querySelector('svg')) &&
+        /\b(back|return|cancel)\b/i.test(titleOrAria) &&
+        (!text || /^(back|cancel|return)$/i.test(text));
+
+      if (isExitText || isExitMeta || isIconBack) {
+        e.preventDefault();
+        e.stopPropagation();
+        handleGuardedExit();
+      }
+    };
+
     el.addEventListener('input', markDirty, true);
     el.addEventListener('change', markDirty, true);
     el.addEventListener('submit', markSubmitted, true);
+    el.addEventListener('click', handleCaptureClick, true);
 
     return () => {
       el.removeEventListener('input', markDirty, true);
       el.removeEventListener('change', markDirty, true);
       el.removeEventListener('submit', markSubmitted, true);
+      el.removeEventListener('click', handleCaptureClick, true);
     };
-  }, []);
+  }, [onSafeExit, handleGuardedExit]);
 
   // Browser refresh / tab-close warning when unsaved edits exist
   useEffect(() => {
@@ -83,25 +135,6 @@ export function EntryPageStickyGuard({
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [isDirty]);
-
-  const handleGuardedExit = useCallback(async () => {
-    if (!onSafeExit) return;
-    if (!isDirtyRef.current) {
-      onSafeExit();
-      return;
-    }
-    const confirmed = await confirmAction({
-      title: 'Discard Unsaved Changes?',
-      message: 'You have unsaved edits on this form. Are you sure you want to leave without saving?',
-      confirmLabel: 'Discard & Leave',
-      cancelLabel: 'Keep Editing',
-      tone: 'danger',
-    });
-    if (confirmed) {
-      setIsDirty(false);
-      onSafeExit();
-    }
-  }, [onSafeExit, confirmAction]);
 
   const triggerPrimarySave = useCallback(() => {
     if (onSave) {
@@ -143,6 +176,13 @@ export function EntryPageStickyGuard({
         e.preventDefault();
         triggerPrimarySave();
       } else if (e.key === 'Escape' && onSafeExit && isDirtyRef.current) {
+        // Let open nested modals, dialogs, or lightboxes handle Escape first
+        const hasOpenOverlay = Boolean(
+          document.querySelector('[role="dialog"], [aria-modal="true"]') ||
+            containerRef.current?.querySelector('.fixed.inset-0')
+        );
+        if (hasOpenOverlay) return;
+
         // Intercept ESC only when dirty so users never lose form work silently
         e.preventDefault();
         e.stopPropagation();

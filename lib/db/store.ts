@@ -1555,6 +1555,46 @@ class ErpDataStore {
     return att;
   }
 
+  /**
+   * Hydrates all attachments (including >16 KB disk-offloaded blobs) so exported JSON backups
+   * are 100% self-contained and portable across machines.
+   */
+  public getHydratedAttachmentsForBackup(): AttachmentRecord[] {
+    return this.attachments.map((att) => this.getAttachment(att.id) || att);
+  }
+
+  /**
+   * Re-materializes disk-offloaded attachment files (`data/uploads/*.dat`) during backup restore
+   * while returning the storage-optimized records for `erp-central-store.json`.
+   */
+  public prepareRestoredAttachmentsForDisk(incoming: AttachmentRecord[]): AttachmentRecord[] {
+    if (!Array.isArray(incoming) || incoming.length === 0) return [];
+    return incoming.map((att, idx) => {
+      const cleanId = att.id || `att-restored-${Date.now()}-${idx}`;
+      if (
+        typeof att.fileData === 'string' &&
+        att.fileData.startsWith('data:') &&
+        att.fileData.length > 16384
+      ) {
+        try {
+          if (!fs.existsSync(UPLOADS_DIR)) {
+            fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+          }
+          const diskPath = getDiskAttachmentPath(cleanId);
+          fs.writeFileSync(diskPath, att.fileData, 'utf-8');
+          return {
+            ...att,
+            id: cleanId,
+            fileData: `__DISK_FILE__:${cleanId}`,
+          };
+        } catch {
+          return { ...att, id: cleanId };
+        }
+      }
+      return { ...att, id: cleanId };
+    });
+  }
+
   public upsertAttachment(att: AttachmentRecord, user?: UserSession): AttachmentRecord {
     const cleanId = att.id || `att-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
     const fullAtt: AttachmentRecord = {

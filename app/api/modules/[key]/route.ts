@@ -1,43 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { erpStore } from '@/lib/db/store';
-import { isAdminRole } from '@/lib/auth/jwt';
-import { requireAuth, hasModulePermissionForUser, scopeRecordsForBuyerRep } from '@/lib/auth/server-auth';
-import { ALL_MODULE_IDS, resolveRbacModuleId } from '@/lib/auth/rbac-rules';
+import { requireAuth } from '@/lib/auth/server-auth';
+import {
+  checkModuleReadAccess,
+  checkModuleWriteAccess,
+  formatModuleReadDataForUser,
+} from '@/lib/auth/live-event-guard';
+import { RbacPermissionAction } from '@/lib/auth/rbac-rules';
 import { UserSession } from '@/lib/types/erp';
-
-const RESTRICTED_ADMIN_MODULE_KEYS = new Set([
-  'erp_users_list',
-  'erp_roles_matrix',
-  'erp_totp_root_secret',
-  'erp_active_sessions',
-  'cloud_integration',
-]);
-const ADMIN_ONLY_WRITE_KEYS = new Set([
-  'system_settings',
-  'pdf_header_settings',
-  'notification_config',
-  'security_settings',
-  'cloud_integration',
-  'erp_setup_state',
-  'appearance_settings',
-]);
-const MANAGEMENT_TAB_MODULE_KEYS = new Set([
-  'production_floors',
-  'production_units',
-  'production_sections',
-  'production_lines',
-  'production_defects',
-  'audit_types',
-  'audit_questions',
-]);
-const BUYER_SCOPED_MODULE_KEYS = new Set([
-  'buyer_orders',
-  'erp_buyers_list',
-  'ppm_meetings',
-  'testing_records',
-  'traceability_records',
-  'customer_complaints',
-]);
 
 export async function GET(
   req: NextRequest,
@@ -50,16 +20,16 @@ export async function GET(
     await erpStore.waitForReady();
 
     const { key } = await params;
-    if (RESTRICTED_ADMIN_MODULE_KEYS.has(key) && !isAdminRole(user.role) && !user.isSuperAdmin) {
-      return NextResponse.json({ success: false, error: 'Forbidden: Admin access required.' }, { status: 403 });
+    const readCheck = checkModuleReadAccess(user, key);
+    if (!readCheck.allowed) {
+      return NextResponse.json({ success: false, error: readCheck.error }, { status: readCheck.status });
     }
+
     const defaultFallback =
       key === 'inventory_receive_records' || key === 'inventory_issue_records' ? [] : null;
     const rawData = erpStore.getModuleData(key, defaultFallback);
-    const data =
-      BUYER_SCOPED_MODULE_KEYS.has(key) && Array.isArray(rawData)
-        ? scopeRecordsForBuyerRep(user, rawData)
-        : rawData;
+    const data = formatModuleReadDataForUser(user, key, rawData);
+
     return NextResponse.json(
       {
         success: true,
@@ -78,66 +48,22 @@ export async function GET(
 function authorizeModuleWrite(
   req: NextRequest,
   key: string,
-  requiredActions: ('create' | 'edit' | 'delete' | 'manage' | 'approve' | 'review')[] = ['create', 'edit']
+  requiredActions: RbacPermissionAction[] = ['create', 'edit']
 ): { errorResponse: NextResponse; user?: never } | { errorResponse?: never; user: UserSession } {
   const auth = requireAuth(req);
   if (auth.errorResponse) {
     return { errorResponse: auth.errorResponse };
   }
-  const user = auth.user;
-
-  if (RESTRICTED_ADMIN_MODULE_KEYS.has(key) || ADMIN_ONLY_WRITE_KEYS.has(key)) {
-    if (!isAdminRole(user.role) && !user.isSuperAdmin) {
-      return {
-        errorResponse: NextResponse.json(
-          { success: false, error: 'Forbidden: System configuration requires Super Admin.' },
-          { status: 403 }
-        ),
-      };
-    }
-    return { user };
+  const writeCheck = checkModuleWriteAccess(auth.user, key, requiredActions);
+  if (!writeCheck.allowed) {
+    return {
+      errorResponse: NextResponse.json(
+        { success: false, error: writeCheck.error },
+        { status: writeCheck.status }
+      ),
+    };
   }
-
-  const rbacModuleId = resolveRbacModuleId(key);
-  if (MANAGEMENT_TAB_MODULE_KEYS.has(key)) {
-    if (!hasModulePermissionForUser(user, rbacModuleId, 'manage')) {
-      return {
-        errorResponse: NextResponse.json(
-          {
-            success: false,
-            error: `RBAC Forbidden: Role '${user.role}' requires 'manage' (Management Tab) permission for '${rbacModuleId}'.`,
-          },
-          { status: 403 }
-        ),
-      };
-    }
-    return { user };
-  }
-  if (ALL_MODULE_IDS.includes(rbacModuleId)) {
-    if (!hasModulePermissionForUser(user, rbacModuleId, requiredActions)) {
-      return {
-        errorResponse: NextResponse.json(
-          {
-            success: false,
-            error: `RBAC Forbidden: Role '${user.role}' lacks '${requiredActions.join('/')}' permission for '${rbacModuleId}'.`,
-          },
-          { status: 403 }
-        ),
-      };
-    }
-  } else if (!isAdminRole(user.role) && !user.isSuperAdmin) {
-    const hasAnyWrite = ALL_MODULE_IDS.some((id) => hasModulePermissionForUser(user, id, requiredActions));
-    if (!hasAnyWrite) {
-      return {
-        errorResponse: NextResponse.json(
-          { success: false, error: `Forbidden: Role '${user.role}' cannot modify module data.` },
-          { status: 403 }
-        ),
-      };
-    }
-  }
-
-  return { user };
+  return { user: auth.user };
 }
 
 export async function POST(

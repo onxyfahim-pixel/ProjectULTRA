@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
       const backupData = {
         version: 2,
         exportedAt: new Date().toISOString(),
-        hostSystem: 'Garments QMS ERP Host Center',
+        hostSystem: 'Garments ERP Host Center',
         databaseEngine: erpStore.isMysqlActive() ? 'MySQL' : 'JSON',
         inventory: erpStore.getInventory(),
         inspections: erpStore.getInspections(),
@@ -35,6 +35,7 @@ export async function GET(req: NextRequest) {
         productionRecords: erpStore.getProductionRecords(),
         buyerOrders: erpStore.getBuyerOrders(),
         auditLogs: erpStore.getAuditLogs(),
+        attachments: erpStore.getHydratedAttachmentsForBackup(),
         modulesData: (erpStore as any).modulesData || {},
       };
 
@@ -85,7 +86,7 @@ export async function POST(req: NextRequest) {
     const snapshot = {
       version: 2,
       backupCreatedAt: new Date().toISOString(),
-      hostSystem: 'Garments QMS ERP Host Center',
+      hostSystem: 'Garments ERP Host Center',
       databaseEngine: erpStore.isMysqlActive() ? 'MySQL Server 8.0+' : 'Local JSON Disk',
       inventory: erpStore.getInventory(),
       inspections: erpStore.getInspections(),
@@ -93,6 +94,7 @@ export async function POST(req: NextRequest) {
       productionRecords: erpStore.getProductionRecords(),
       buyerOrders: erpStore.getBuyerOrders(),
       auditLogs: erpStore.getAuditLogs(),
+      attachments: erpStore.getHydratedAttachmentsForBackup(),
       modulesData: (erpStore as any).modulesData || {},
       stats: erpStore.getDashboardStats(),
     };

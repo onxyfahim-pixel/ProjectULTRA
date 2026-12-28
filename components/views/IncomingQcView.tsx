@@ -182,6 +182,7 @@ export function IncomingQcView({
       showToast(`Updated inspection certificate for ${savedLot.lotNumber}`);
     } else {
       showToast(`Logged new incoming QC certificate for ${savedLot.lotNumber}`);
+    }
 
     const resUpper = String(savedLot.result || '').toUpperCase();
     if (resUpper === 'FAIL' || resUpper === 'REJECTED' || resUpper === 'QUARANTINED' || Number((savedLot as any).pointsPer100SqYd || 0) > 28) {
@@ -192,8 +193,8 @@ export function IncomingQcView({
         module: 'incoming_qc',
         severity: 'warning',
         linkId: savedLot.id,
+        dedupeKey: `iqc_quarantine:${savedLot.id}:${resUpper}`,
       });
-    }
     }
 
     // Sync Quality Grade and QC verification to linked Inventory item

@@ -1158,20 +1158,41 @@ select {
 
 /* ========================================================
    7. MOBILE MODAL & TABLE VIEWPORT SAFETY NET (< 768px)
+      + DETAILS PAGE STICKY TOP CURTAIN
    Prevents tall dialogs from clipping top/bottom buttons
-   behind phone browser bars or bottom navigation.
+   without flattening nested popup z-indices, and hides
+   scrolled Details content above rounded sticky top bars.
    ======================================================== */
+div.fixed.inset-0.overflow-y-auto .sticky.top-0.z-30::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  top: -2.25rem;
+  height: 2.5rem;
+  background: #f8fafc;
+  z-index: -1;
+  pointer-events: none;
+}
+
+html.dark div.fixed.inset-0.overflow-y-auto .sticky.top-0.z-30::before {
+  background: #020617;
+}
+
 @media (max-width: 767px) {
-  div.fixed.inset-0.items-center.justify-center:not([class*="z-[999999]"]) {
+  div.fixed.inset-0.z-50.items-center.justify-center:not([role="dialog"]) {
     z-index: 65;
+  }
+
+  div.fixed.inset-0.items-center.justify-center:not([class*="z-[999999]"]):not([role="dialog"]) {
     padding: 0.75rem !important;
     padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px)) !important;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
 
-  div.fixed.inset-0.items-center.justify-center:not([class*="z-[999999]"]) > div.rounded-2xl:not(.flex-col),
-  div.fixed.inset-0.items-center.justify-center:not([class*="z-[999999]"]) > form.rounded-2xl:not(.flex-col) {
+  div.fixed.inset-0.items-center.justify-center:not([class*="z-[999999]"]):not([role="dialog"]) > div.rounded-2xl:not(.flex-col),
+  div.fixed.inset-0.items-center.justify-center:not([class*="z-[999999]"]):not([role="dialog"]) > form.rounded-2xl:not(.flex-col) {
     max-height: calc(100dvh - 1.5rem - env(safe-area-inset-bottom, 0px)) !important;
     overflow-y: auto !important;
     -webkit-overflow-scrolling: touch;
@@ -1180,5 +1201,108 @@ select {
 
   .erp-table .overflow-x-auto {
     -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* Shop-Floor Tablet Touch Hit-Target Enhancement (768px – 1024px touch screens) */
+@media (min-width: 768px) and (max-width: 1024px) and (pointer: coarse) {
+  table button.p-1,
+  table button.p-1\.5,
+  .erp-card button.p-1,
+  .erp-card button.p-1\.5 {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+/* ========================================================
+   8. LOGIN PANORAMIC 2.5x PARALLAX & RAZOR-SHARP BEAM CARD
+   Zero 3D transform on form text; GPU keyframes only.
+   ======================================================== */
+@keyframes loginBeamSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes loginBtnShine {
+  0% { transform: translateX(-130%) skewX(-18deg); }
+  100% { transform: translateX(250%) skewX(-18deg); }
+}
+
+@keyframes loginShakeErr {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(2px); }
+}
+
+.login-sharp-card {
+  transform: none !important;
+  filter: none !important;
+  -webkit-font-smoothing: auto;
+  text-rendering: optimizeLegibility;
+}
+
+.login-beam-frame {
+  position: relative;
+  padding: 1.5px;
+  border-radius: 26px;
+  overflow: hidden;
+  background: rgba(148, 163, 184, 0.28);
+}
+
+.login-beam-frame::before {
+  content: '';
+  position: absolute;
+  inset: -65%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 255deg,
+    #2563eb 298deg,
+    #38bdf8 330deg,
+    #10b981 352deg,
+    transparent 360deg
+  );
+  animation: loginBeamSpin 5.5s linear infinite;
+  pointer-events: none;
+}
+
+.login-beam-inner {
+  position: relative;
+  z-index: 1;
+  border-radius: 24.5px;
+}
+
+.login-btn-shine {
+  position: relative;
+  overflow: hidden;
+}
+
+.login-btn-shine::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 40%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.25), transparent);
+  animation: loginBtnShine 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.login-shake {
+  animation: loginShakeErr 0.38s ease-in-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-beam-frame::before,
+  .login-btn-shine::after,
+  .login-shake {
+    animation: none !important;
   }
 }
